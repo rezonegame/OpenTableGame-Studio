@@ -212,6 +212,8 @@ async function checkLibraryMovedAway(product) {
   child.kill()
   await new Promise(resolve => setTimeout(resolve, 1500))
   try { run('taskkill', ['/PID', String(child.pid), '/T', '/F']) } catch { /* 已退出 */ }
+  // 兜底：cmd 杀掉了，但真正在跑的 node 进程未必跟着走，按目录再扫一遍
+  killPortableServers('opencard-portable-check')
   await new Promise(resolve => setTimeout(resolve, 500))
   const log = fs.existsSync(logPath) ? fs.readFileSync(logPath, 'utf8') : ''
   try { fs.closeSync(logFd) } catch { /* 已关闭 */ }
@@ -243,7 +245,28 @@ checkDataPlacement(productRoot)
 checkRepackage(productRoot)
 const fixture = path.join(process.env.LOCALAPPDATA, 'Temp', 'opencard-update-fixture')
 // 更新与「资料库移走」两个用例各用一份全新副本，避免互相干扰。
+/**
+ * 把指向校验临时目录的便携版服务进程结束掉。
+ * 这些进程会锁住目录里的 node.exe，导致下一次校验在「复制副本」这一步直接 EBUSY 崩掉。
+ */
+function killPortableServers(dirFragment) {
+  // 用 -File 而不是 -Command：命令行里带管道与引号，-Command 那条路在 Windows 上会把参数吃掉。
+  const ps1 = path.join(toolRoot, 'kill-portable-servers.ps1')
+  const script = [
+    "$ErrorActionPreference = 'SilentlyContinue'",
+    "Get-CimInstance Win32_Process -Filter \"Name='node.exe'\" |",
+    "  Where-Object { $_.CommandLine -like '*" + dirFragment + "*' } |",
+    "  ForEach-Object { Stop-Process -Id $_.ProcessId -Force }",
+  ].join('\n')
+  try {
+    fs.mkdirSync(toolRoot, { recursive: true })
+    fs.writeFileSync(ps1, script, 'utf8')
+    execFileSync('powershell', ['-NoProfile', '-NonInteractive', '-ExecutionPolicy', 'Bypass', '-File', ps1], { stdio: 'ignore', timeout: 30000 })
+  } catch { /* 没有 PowerShell 就算了 */ }
+}
 const scratchRoot = path.join(process.env.LOCALAPPDATA, 'Temp', 'opencard-portable-check')
+// 上一次校验可能还留着没结束干净的服务，先把它们停掉，否则删不掉目录
+killPortableServers('opencard-portable-check')
 try {
   removeTree(scratchRoot)
 } catch (error) {

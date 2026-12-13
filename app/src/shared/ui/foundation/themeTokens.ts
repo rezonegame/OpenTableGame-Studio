@@ -147,6 +147,7 @@ export const OC_THEME_TOKEN_KEYS = [
   '--oc-space-sm',
   '--oc-space-md',
   '--oc-space-lg',
+  '--oc-space-2xl',
   '--oc-indent-step',
 
   // 控件高度
@@ -243,12 +244,14 @@ export const OC_THEME_TOKEN_KEYS = [
   // 圆角
   '--oc-radius-control',
   '--oc-radius-surface',
+  '--oc-radius-lg',
   '--oc-radius-pill',
 
   // 阴影
   '--oc-shadow-sm',
   '--oc-shadow-md',
   '--oc-shadow-lg',
+  '--oc-shadow-xl',
 
   // 动效
   '--oc-duration-quick',

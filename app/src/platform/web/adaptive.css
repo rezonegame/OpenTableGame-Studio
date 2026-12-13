@@ -1,0 +1,109 @@
+/*
+ * 纸墨工坊 · 适配层
+ *
+ * 只做两件事：
+ *   1. 把视觉体系里的「尺寸类」变量按屏幕宽度分级（大屏更松、小屏更紧）；
+ *   2. 兜住缩放与窄屏下的溢出、遮挡、点不准。
+ *
+ * 规则尽量只用 :root 变量，必要时才用 !important 压过行内样式；
+ * 不去改上游组件的选择器，上游升版时这块几乎不用动。
+ */
+
+/* ---- 宽屏（2K / 4K）：内容更松，不把表单拉成一整行 ---- */
+@media (min-width: 1680px) {
+  :root {
+    --oc-content-width-md: 880px;
+    --oc-album-card-min-width: 200px;
+    --oc-welcome-cover-tile-width: 200px;
+    --oc-data-grid-column-width: 320px;
+    --oc-data-grid-key-column-width: 260px;
+  }
+}
+
+@media (min-width: 2200px) {
+  :root {
+    --oc-content-width-md: 960px;
+    --oc-album-card-min-width: 220px;
+    --oc-welcome-cover-tile-width: 220px;
+    --oc-space-2xl: 36px;
+  }
+}
+
+/* ---- 中屏（1080p / 2K 笔记本）：内容收一点，别顶到边 ---- */
+@media (max-width: 1440px) {
+  :root {
+    --oc-content-width-md: 680px;
+    --oc-album-card-min-width: 150px;
+  }
+}
+
+/* ---- 小屏笔记本与系统缩放（CSS 视口 < 1200）：对话框不再超出屏幕 ---- */
+@media (max-width: 1200px) {
+  :root {
+    --oc-dialog-width-sm: min(380px, 92vw);
+    --oc-dialog-width-md: min(560px, 94vw);
+    --oc-dialog-width-lg: min(800px, 96vw);
+    --oc-dialog-width-xl: min(960px, 96vw);
+    --oc-dialog-max-height: min(720px, 86vh);
+    --oc-dialog-height-workspace: min(720px, 84vh);
+    --oc-content-width-md: min(680px, 100%);
+  }
+  /* 侧栏不跟着用户拖宽把内容挤没：上限压在 232px，折叠时仍然是 0 */
+  .shell-main {
+    grid-template-columns: var(--shell-space-rail-width) minmax(0, min(var(--shell-sidebar-width, 264px), 232px)) minmax(0, 1fr) !important;
+  }
+}
+
+/* ---- 更窄（1280×720 这类 CSS 视口，常见于 150% 缩放的 1080p） ---- */
+@media (max-width: 1000px) {
+  :root {
+    --oc-space-2xl: 20px;
+    --oc-album-card-min-width: 132px;
+    --oc-welcome-cover-tile-width: 132px;
+  }
+  .shell-main {
+    grid-template-columns: calc(var(--oc-size-md) + var(--oc-space-sm)) minmax(0, min(var(--shell-sidebar-width, 264px), 200px)) minmax(0, 1fr) !important;
+  }
+  .shell-space-rail__item {
+    min-height: var(--oc-size-md);
+    max-height: var(--oc-size-md);
+  }
+}
+
+/* ---- 屏高很矮（768 及以下）：弹窗与底部面板别把内容压没 ---- */
+@media (max-height: 820px) {
+  :root {
+    --oc-dialog-max-height: min(720px, 84vh);
+    --oc-dialog-height-lg: min(560px, 76vh);
+    --oc-dialog-height-workspace: min(720px, 80vh);
+  }
+}
+
+/* ---- 全局质感：焦点、选中、裁切、动效 ---- */
+:root {
+  --oc-focus-ring: 0 0 0 2px color-mix(in srgb, var(--oc-accent) 45%, transparent);
+}
+.shell-root :focus-visible {
+  outline: 2px solid var(--oc-accent);
+  outline-offset: 1px;
+  border-radius: var(--oc-radius-control);
+}
+::selection {
+  background: color-mix(in srgb, var(--oc-accent) 26%, transparent);
+  color: var(--oc-fg-default);
+}
+/* 窄屏下长词换行，不裁掉半个字 */
+.shell-root .oc-text {
+  overflow-wrap: anywhere;
+}
+/* 尊重系统的「减少动态效果」 */
+@media (prefers-reduced-motion: reduce) {
+  .shell-root *,
+  .shell-root *::before,
+  .shell-root *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+}

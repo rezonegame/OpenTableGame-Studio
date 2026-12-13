@@ -44,18 +44,30 @@ page.on('request', request => report.requests.push(request.url()))
 
 const railLabels = () => page.evaluate(() => Array.from(document.querySelectorAll('.shell-space-rail__item')).map(e => e.getAttribute('aria-label')))
 
-async function dismissOverlays() {
-  for (const label of ['暂时跳过', '知道了', '结束引导']) {
-    const button = page.getByRole('button', { name: label }).first()
-    if (await button.count() > 0 && await button.isVisible().catch(() => false)) {
-      await button.click().catch(() => {})
-      await page.waitForTimeout(400)
+async function dismissOverlays(page) {
+  // 上游的「更新说明 / 教程」弹窗会给 #app 加 inert，导致 #app 内的按钮点不动
+  // （playwright 直接报 element is inert）。ESC 能让这类弹窗退场，是最稳的退场方式。
+  // 注意：只处理 #app 内的东西；我们自己那层上手引导挂在 #app 之外，不受影响。
+  for (let round = 0; round < 8; round += 1) {
+    const blocked = await page.evaluate(() => !!document.querySelector('#app[inert], .oc-dialog-layout, .oc-tutorial, [role="dialog"][aria-modal="true"]'));
+    if (!blocked) return;
+    await page.keyboard.press('Escape').catch(() => {});
+    await page.waitForTimeout(700);
+    let acted = false;
+    for (const label of ['暂时跳过', '结束引导', '完成', '知道了', '关闭', '跳过']) {
+      const button = page.locator('#app').getByRole('button', { name: label }).first();
+      if (await button.count() > 0 && await button.isVisible().catch(() => false)) {
+        await button.click({ timeout: 4000 }).catch(() => {});
+        await page.waitForTimeout(400);
+        acted = true;
+      }
     }
+    if (!acted) await page.waitForTimeout(500);
   }
 }
 
 async function clickRail(label) {
-  await dismissOverlays()
+  await dismissOverlays(page)
   const item = page.locator(`.shell-space-rail__item[aria-label="${label}"]`)
   if (await item.count() === 0) return false
   await item.first().click().catch(() => {})
@@ -66,7 +78,7 @@ async function clickRail(label) {
 try {
   await page.goto(baseUrl + '/', { waitUntil: 'domcontentloaded', timeout: 60000 })
   await page.waitForTimeout(6000)
-  await dismissOverlays()
+  await dismissOverlays(page)
   const bodyText = await page.evaluate(() => document.body.innerText)
   log('欢迎页', bodyText.includes('欢迎来到') ? '渲染正常' : '异常：' + bodyText.slice(0, 200))
   await page.screenshot({ path: path.join(shotDir, '40-portable-welcome.png') })
@@ -90,7 +102,7 @@ try {
   await page.waitForTimeout(1200)
   await dialog.getByRole('button', { name: '选择' }).click()
   await page.waitForTimeout(8000)
-  await dismissOverlays()
+  await dismissOverlays(page)
   const afterOpen = await page.evaluate(() => document.body.innerText)
   log('打开资料库里的项目', afterOpen.includes('DemoCards') ? '项目已打开' : '未打开：' + afterOpen.slice(0, 200))
   log('导航项', JSON.stringify(await railLabels()))

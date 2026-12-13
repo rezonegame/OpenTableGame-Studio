@@ -6,6 +6,7 @@
  */
 import { decodeBase64, encodePathSegment, postJson } from './http'
 import { showNotice } from './notice'
+import './adaptive.css'
 
 interface InvokeEnvelope {
   ok: boolean
@@ -59,6 +60,23 @@ function reportLimitedCapability(command: string, value: unknown): void {
   if (result.error?.code !== 'git-missing') return
   showNotice(result.error.message ?? '版本控制功能不可用。', { tone: 'warning', timeoutMs: 20000 })
 }
+
+/**
+ * 便携版自带的两层：适配层（断点与系统缩放）随包生效，
+ * 上手引导层在应用挂载后异步装上（不阻塞首屏）。
+ */
+function bootstrapOnboarding(): void {
+  if (typeof window === 'undefined' || typeof document === 'undefined') return
+  const start = () => {
+    void import('./onboarding')
+      .then(module => module.mountOnboarding())
+      .catch(error => console.warn('[OpenCard/Web] 上手引导未启动', error))
+  }
+  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', start, { once: true })
+  else start()
+}
+
+bootstrapOnboarding()
 
 /** 进度通道：Web 版不需要流式回传，保留接口形状即可。 */
 export class Channel<T> {

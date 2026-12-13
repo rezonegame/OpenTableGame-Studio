@@ -276,7 +276,15 @@ async function handleFs(request, response, body) {
     }
     case 'readDir': {
       const directory = requireString(body.path, 'path')
-      const names = await fs.readdir(directory)
+      let names = []
+      try {
+        names = await fs.readdir(directory)
+      } catch (error) {
+        // 目录不存在：当成「这里还没有东西」，不要给前端一个 500。
+        // （前端适配层会把 missing 翻译成异常，界面提示照旧，但控制台不再报错。）
+        if (error && error.code === 'ENOENT') return sendJson(response, 200, { entries: [], missing: true })
+        throw error
+      }
       const entries = []
       for (const name of names) {
         try {

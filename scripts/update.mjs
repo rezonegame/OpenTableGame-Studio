@@ -175,6 +175,12 @@ async function main() {
     }
     removeTree(cloneDir)
     removeTree(snapshot)
+    // 回滚点用完了，连空目录一起收掉，程序目录保持干净
+    try {
+      fs.rmdirSync(rollbackRoot)
+    } catch {
+      // 里面还有别的东西就算了，不影响使用
+    }
     say('[更新] 更新完成。重启本应用即可使用新版本。')
   } catch (error) {
     say(`[更新] 更新失败：${error && error.message ? error.message : error}`)

@@ -19,7 +19,7 @@ import path from 'node:path'
 import { fileURLToPath, pathToFileURL } from 'node:url'
 
 const scriptDir = path.dirname(fileURLToPath(import.meta.url))
-const { copyTree, emptyDirectory } = await import(pathToFileURL(path.join(scriptDir, 'scripts', 'fs-util.mjs')).href)
+const { copyTree, emptyDirectory, removeTree } = await import(pathToFileURL(path.join(scriptDir, 'scripts', 'fs-util.mjs')).href)
 
 const webRoot = scriptDir
 const workbenchRoot = path.resolve(webRoot, '..')
@@ -45,7 +45,11 @@ function copyFileInto(relativeSource, relativeTarget) {
   fs.copyFileSync(source, path.join(exportRoot, relativeTarget))
 }
 
-emptyDirectory(exportRoot)
+// 清空导出目录，但保留已有的 .git（导出目录往往就是仓库本身，别把 git 历史连根拔掉）
+for (const entry of fs.readdirSync(exportRoot)) {
+  if (entry === '.git') continue
+  removeTree(path.join(exportRoot, entry))
+}
 fs.mkdirSync(exportRoot, { recursive: true })
 
 // 程序部分：更新脚本从仓库根取的就是这些

@@ -1,0 +1,52 @@
+{
+  "name": "opencard-web-app",
+  "private": true,
+  "version": "0.5.0-web",
+  "description": "OpenCard 本地 Web 版前端（上游业务代码 + 本地适配层）",
+  "type": "module",
+  "scripts": {
+    "dev": "vite",
+    "build": "vue-tsc --noEmit && vite build",
+    "preview": "vite preview"
+  },
+  "dependencies": {
+    "@floating-ui/vue": "^2.0.1",
+    "@mdi/js": "^7.4.47",
+    "@tiptap/core": "2.27.1",
+    "@tiptap/extension-color": "2.27.1",
+    "@tiptap/extension-font-family": "2.27.1",
+    "@tiptap/extension-highlight": "2.27.1",
+    "@tiptap/extension-text-align": "2.27.1",
+    "@tiptap/extension-text-style": "2.27.1",
+    "@tiptap/extension-underline": "2.27.1",
+    "@tiptap/starter-kit": "2.27.1",
+    "@tiptap/vue-3": "2.27.1",
+    "exceljs": "^4.4.0",
+    "fflate": "^0.8.3",
+    "fontkit": "^2.0.4",
+    "markdown-it": "^14.3.0",
+    "markdown-it-attrs": "^5.0.0",
+    "monaco-editor": "^0.55.1",
+    "pinyin-pro": "^3.28.2",
+    "qrcode": "^1.5.4",
+    "vue": "^3.5.13",
+    "vue-i18n": "^11.3.2"
+  },
+  "devDependencies": {
+    "@types/fontkit": "^2.0.9",
+    "@types/markdown-it": "^14.1.2",
+    "@types/qrcode": "^1.5.6",
+    "@vitejs/plugin-vue": "^5.2.1",
+    "@vue/test-utils": "^2.4.6",
+    "jsdom": "^28.1.0",
+    "typescript": "~5.6.2",
+    "vite": "^6.0.3",
+    "vitest": "^4.1.4",
+    "vue-tsc": "^2.1.10"
+  },
+  "overrides": {
+    "exceljs": {
+      "uuid": "11.1.1"
+    }
+  }
+}

@@ -1,0 +1,5 @@
+{
+  "remote": "https://github.com/rezonegame/opencard-portable.git",
+  "branch": "main",
+  "说明": "remote 填公开仓库地址（本地 git 仓库目录也可以，方便离线自测）；留空表示不启用更新，更新脚本不会联网、不会改动任何文件。"
+}

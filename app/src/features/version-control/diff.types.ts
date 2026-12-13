@@ -1,0 +1,17 @@
+import type { ResourceEnvironment } from '../workspace/services/projectResourceEnvironment'
+
+export interface DiffSnapshot {
+  commitId: string | null
+  label: string
+  content: string
+  resourceRootPath?: string | null
+  sourceFilePath?: string | null
+  resourceEnvironment?: ResourceEnvironment | null
+}
+
+export interface DiffRevisionOption {
+  commitId: string | null
+  label: string
+  shortId?: string
+  authoredAtSeconds?: number
+}

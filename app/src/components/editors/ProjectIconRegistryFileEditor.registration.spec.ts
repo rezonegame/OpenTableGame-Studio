@@ -1,0 +1,346 @@
+import { createTestSession } from '../../features/editor-runtime/editorTestSession'
+import { flushPromises, mount } from '@vue/test-utils'
+import { beforeEach, describe, expect, it, vi } from 'vitest'
+import ProjectIconRegistryFileEditor from './ProjectIconRegistryFileEditor.vue'
+import ProjectIconRegistryWorkbench from './ProjectIconRegistryWorkbench.vue'
+import ProjectIconRegistrationDialog from './ProjectIconRegistrationDialog.vue'
+import { useShellProgressTasks } from '../../features/shell/composables/useShellProgressTasks'
+
+const mocks = vi.hoisted(() => ({
+  readBinaryFile: vi.fn(),
+  writeBinaryFile: vi.fn(),
+  fileExists: vi.fn(),
+  createDirectory: vi.fn(),
+  readDirectory: vi.fn(),
+  inspectProjectIconFile: vi.fn(),
+}))
+
+const notificationMocks = vi.hoisted(() => ({ notifyAppError: vi.fn(), notifySuccess: vi.fn() }))
+const TASK_KEY = 'project-icon-import'
+
+vi.mock('vue-i18n', () => ({ useI18n: () => ({ t: (key: string) => key }) }))
+vi.mock('./MonacoEditor.vue', () => ({ default: { template: '<div class="monaco-stub" />' } }))
+vi.mock('../../features/notifications/titlebarNotices', () => notificationMocks)
+vi.mock('../../features/workspace/services/fileSystemService', () => ({
+  fileSystemService: {
+    readBinaryFile: mocks.readBinaryFile,
+    writeBinaryFile: mocks.writeBinaryFile,
+    fileExists: mocks.fileExists,
+    createDirectory: mocks.createDirectory,
+    readDirectory: mocks.readDirectory,
+  },
+}))
+vi.mock('../../features/workspace/services/projectIconCatalog', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('../../features/workspace/services/projectIconCatalog')>()
+  return { ...actual, buildProjectIconCatalog: vi.fn(() => ({ series: [], entries: [] })) }
+})
+vi.mock('../../features/workspace/services/projectIconFileFacts', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('../../features/workspace/services/projectIconFileFacts')>()
+  return { ...actual, inspectProjectIconFile: mocks.inspectProjectIconFile }
+})
+vi.mock('../../features/workspace/store/projectStore', () => ({
+  useProjectStore: () => ({
+    projectPath: { value: 'D:/Demo' },
+    projectIconCatalog: { value: { series: [], entries: [] } },
+    resolveResourceAssetSrcFromFile: (_file: string, source: string) => `asset://${source}`,
+    resolveResourcePathFromFile: (file: string, source: string) => `${file}/../${source}`,
+    resolveProjectInternalPath: (relative: string) => `D:/Demo/.opencard/${relative}`,
+  }),
+}))
+
+const progress = useShellProgressTasks()
+
+function mountEditor() {
+  return mount(ProjectIconRegistryFileEditor, {
+    props: { session: createTestSession({ path: 'D:/Demo/.opencard/icons/icons.json', draftContent: '{}' }),  },
+  })
+}
+
+function lastRegistry(wrapper: ReturnType<typeof mountEditor>) {
+  const updates = wrapper.props('session').state.draftContent
+  return JSON.parse(updates as string)
+}
+
+describe('ProjectIconRegistryFileEditor icon registration', () => {
+  beforeEach(() => {
+    vi.clearAllMocks()
+    progress.removeTask(TASK_KEY)
+    mocks.fileExists.mockResolvedValue(false)
+    mocks.readDirectory.mockResolvedValue([])
+    mocks.readBinaryFile.mockResolvedValue(new Uint8Array([1, 2, 3]))
+    mocks.inspectProjectIconFile.mockImplementation(async (source: string) => (
+      /\.png$/i.test(source) ? { tint: 'original', pixelated: true } : { tint: 'context' }
+    ))
+  })
+
+  it('refuses a leftover folder instead of mixing two sets in one directory', async () => {
+    // A set's folder is named by its Key, so a folder an earlier set left files in cannot be reused.
+    const existing = new Set(['D:/Demo/.opencard/icons/outline'])
+    mocks.fileExists.mockImplementation(async (path: string) => existing.has(path))
+    mocks.readDirectory.mockResolvedValue([{ name: 'old.svg', isFile: true, isDirectory: false }])
+    const wrapper = mountEditor()
+
+    wrapper.getComponent(ProjectIconRegistrationDialog).vm.$emit('submit', {
+      name: 'Outline icons', key: 'outline',
+      icons: [{ sourcePath: 'D:/Icons/Warn.svg', iconKey: 'warn', name: 'Warn' }],
+    })
+    await flushPromises()
+
+    expect(mocks.writeBinaryFile).not.toHaveBeenCalled()
+    expect(notificationMocks.notifyAppError).toHaveBeenCalledWith('OC-E3011', expect.objectContaining({
+      message: expect.stringContaining('projectConfig.icons.setFolderOccupied'),
+    }))
+  })
+
+  it('reuses an empty leftover folder so removing and re-creating a set keeps its folder', async () => {
+    // Removing a set leaves its folder behind; re-creating the set must reuse it.
+    const existing = new Set(['D:/Demo/.opencard/icons/outline'])
+    mocks.fileExists.mockImplementation(async (path: string) => existing.has(path))
+    mocks.readDirectory.mockResolvedValue([])
+    const wrapper = mountEditor()
+
+    wrapper.getComponent(ProjectIconRegistrationDialog).vm.$emit('submit', {
+      name: 'Outline icons', key: 'outline',
+      icons: [{ sourcePath: 'D:/Icons/Warn.svg', iconKey: 'warn', name: 'Warn' }],
+    })
+    await flushPromises()
+
+    expect(mocks.writeBinaryFile.mock.calls.map(call => call[0]))
+      .toEqual(['D:/Demo/.opencard/icons/outline/warn.svg'])
+  })
+
+  it('stores every imported icon under its Key and derives each file its own tint', async () => {
+    const wrapper = mountEditor()
+
+    wrapper.getComponent(ProjectIconRegistrationDialog).vm.$emit('submit', {
+      name: 'Outline icons',
+      key: 'outline',
+      icons: [
+        { sourcePath: 'D:/Icons/Warn.svg', iconKey: 'warn', name: 'Warn' },
+        { sourcePath: 'D:/Icons/Coin.PNG', iconKey: 'coin', name: 'Coin' },
+      ],
+    })
+    await flushPromises()
+
+    expect(mocks.readBinaryFile.mock.calls.map(call => call[0]))
+      .toEqual(['D:/Icons/Warn.svg', 'D:/Icons/Coin.PNG'])
+    // The Key names the file, and the original extension is preserved.
+    expect(mocks.writeBinaryFile.mock.calls.map(call => call[0])).toEqual([
+      'D:/Demo/.opencard/icons/outline/warn.svg',
+      'D:/Demo/.opencard/icons/outline/coin.png',
+    ])
+    expect(lastRegistry(wrapper)).toEqual({
+      iconSeries: [{
+        name: 'Outline icons',
+        key: 'outline',
+        icons: [
+          { iconKey: 'warn', name: 'Warn', source: '.opencard/icons/outline/warn.svg', tint: 'context' },
+          { iconKey: 'coin', name: 'Coin', source: '.opencard/icons/outline/coin.png', tint: 'original', pixelated: true },
+        ],
+      }],
+    })
+  })
+
+  it('prepares every icon before copying any of them', async () => {
+    // Observable order: every read and probe, then every write.
+    const order: string[] = []
+    mocks.readBinaryFile.mockImplementation(async (path: string) => {
+      order.push(`read:${path}`)
+      return new Uint8Array([1, 2, 3])
+    })
+    mocks.inspectProjectIconFile.mockImplementation(async (source: string) => {
+      order.push(`probe:${source}`)
+      return { tint: 'context' }
+    })
+    mocks.writeBinaryFile.mockImplementation(async (path: string) => {
+      order.push(`write:${path}`)
+    })
+    const wrapper = mountEditor()
+
+    wrapper.getComponent(ProjectIconRegistrationDialog).vm.$emit('submit', {
+      name: 'Outline icons',
+      key: 'outline',
+      icons: [
+        { sourcePath: 'D:/Icons/Warn.svg', iconKey: 'warn', name: 'Warn' },
+        { sourcePath: 'D:/Icons/Coin.svg', iconKey: 'coin', name: 'Coin' },
+        { sourcePath: 'D:/Icons/Gem.svg', iconKey: 'gem', name: 'Gem' },
+      ],
+    })
+    await flushPromises()
+
+    const firstWrite = order.findIndex(step => step.startsWith('write:'))
+    expect(firstWrite).toBeGreaterThan(-1)
+    expect(order.slice(0, firstWrite).every(step => !step.startsWith('write:'))).toBe(true)
+    expect(order.filter(step => step.startsWith('read:'))).toHaveLength(3)
+    // The copy still happens in the order the icons were picked.
+    expect(order.slice(firstWrite)).toEqual([
+      'write:D:/Demo/.opencard/icons/outline/warn.svg',
+      'write:D:/Demo/.opencard/icons/outline/coin.svg',
+      'write:D:/Demo/.opencard/icons/outline/gem.svg',
+    ])
+  })
+
+  it('writes nothing at all when one icon cannot be prepared', async () => {
+    // Preparing first keeps a failed import from leaving copied files with no registry entry.
+    mocks.readBinaryFile.mockImplementation(async (path: string) => {
+      if (path === 'D:/Icons/Coin.svg') throw new Error('read failed')
+      return new Uint8Array([1])
+    })
+    const wrapper = mountEditor()
+
+    wrapper.getComponent(ProjectIconRegistrationDialog).vm.$emit('submit', {
+      name: 'Outline icons',
+      key: 'outline',
+      icons: [
+        { sourcePath: 'D:/Icons/Warn.svg', iconKey: 'warn', name: 'Warn' },
+        { sourcePath: 'D:/Icons/Coin.svg', iconKey: 'coin', name: 'Coin' },
+      ],
+    })
+    await flushPromises()
+
+    expect(mocks.writeBinaryFile).not.toHaveBeenCalled()
+    expect(wrapper.props('session').state.isDirty).toBe(false)
+    expect(notificationMocks.notifyAppError).toHaveBeenCalledWith('OC-E3011', expect.any(Error))
+  })
+
+  it('runs the copy on the global progress bar and notifies when it finishes', async () => {
+    const wrapper = mountEditor()
+
+    wrapper.getComponent(ProjectIconRegistrationDialog).vm.$emit('submit', {
+      name: 'Outline icons', key: 'outline',
+      icons: [{ sourcePath: 'D:/Icons/Warn.svg', iconKey: 'warn', name: 'Warn' }],
+    })
+    // The dialog closes immediately so the popup never blocks on the copy.
+    expect(wrapper.getComponent(ProjectIconRegistrationDialog).props('open')).toBe(false)
+    await flushPromises()
+
+    expect(notificationMocks.notifySuccess).toHaveBeenCalledWith('projectConfig.icons.setCreated')
+    expect(notificationMocks.notifyAppError).not.toHaveBeenCalled()
+    // The task is released once it settles.
+    expect(progress.tasks.value.some(task => task.key === TASK_KEY)).toBe(false)
+  })
+
+  it('reports a failed copy as an instant message and leaves the registry unchanged', async () => {
+    mocks.readBinaryFile.mockRejectedValue(new Error('read failed'))
+    const wrapper = mountEditor()
+
+    wrapper.getComponent(ProjectIconRegistrationDialog).vm.$emit('submit', {
+      name: 'Outline icons', key: 'outline',
+      icons: [{ sourcePath: 'D:/Icons/Warn.svg', iconKey: 'warn', name: 'Warn' }],
+    })
+    await flushPromises()
+
+    expect(wrapper.props('session').state.isDirty).toBe(false)
+    expect(notificationMocks.notifyAppError).toHaveBeenCalledWith('OC-E3011', expect.any(Error))
+    expect(notificationMocks.notifySuccess).not.toHaveBeenCalled()
+    expect(progress.tasks.value.some(task => task.key === TASK_KEY)).toBe(false)
+  })
+
+  it('refuses a second pack command while one is running', async () => {
+    let release: () => void = () => undefined
+    mocks.readBinaryFile.mockImplementation(() => new Promise(resolve => {
+      release = () => resolve(new Uint8Array([1]))
+    }))
+    const wrapper = mountEditor()
+
+    wrapper.getComponent(ProjectIconRegistrationDialog).vm.$emit('submit', {
+      name: 'First', key: 'first',
+      icons: [{ sourcePath: 'D:/Icons/Warn.svg', iconKey: 'warn', name: 'Warn' }],
+    })
+    await flushPromises()
+
+    // Related commands are disabled for the duration of the task.
+    const actions = wrapper.vm.collectionActions as { disabled?: boolean }[]
+    expect(actions.every(action => action.disabled)).toBe(true)
+    expect(progress.tasks.value.some(task => task.key === TASK_KEY)).toBe(true)
+
+    wrapper.getComponent(ProjectIconRegistrationDialog).vm.$emit('submit', {
+      name: 'Second', key: 'second',
+      icons: [{ sourcePath: 'D:/Icons/Logo.svg', iconKey: 'logo', name: 'Logo' }],
+    })
+    await flushPromises()
+    expect(mocks.readBinaryFile).toHaveBeenCalledTimes(1)
+
+    release()
+    await flushPromises()
+    expect(progress.tasks.value.some(task => task.key === TASK_KEY)).toBe(false)
+  })
+
+  it('adds new icons to the set folder that its Key names', async () => {
+    const wrapper = mount(ProjectIconRegistryFileEditor, {
+      props: { session: createTestSession({ path: 'D:/Demo/.opencard/icons/icons.json', draftContent: JSON.stringify({
+          iconSeries: [{
+            name: 'Outline', key: 'outline',
+            icons: [{ iconKey: 'warn', name: 'Warn', source: '.opencard/icons/outline/warn.svg', tint: 'context' }],
+          }],
+        }) }),  },
+    })
+
+    wrapper.getComponent(ProjectIconRegistryWorkbench).vm.$emit('add-icons', 'outline')
+    await wrapper.vm.$nextTick()
+    expect(wrapper.getComponent(ProjectIconRegistrationDialog).props('targetSeries'))
+      .toMatchObject({ key: 'outline' })
+
+    wrapper.getComponent(ProjectIconRegistrationDialog).vm.$emit('submit', {
+      name: 'Outline', key: 'outline',
+      icons: [{ sourcePath: 'D:/Icons/Gem.svg', iconKey: 'gem', name: 'Gem' }],
+    })
+    await flushPromises()
+
+    expect(mocks.writeBinaryFile.mock.calls.map(call => call[0]))
+      .toEqual(['D:/Demo/.opencard/icons/outline/gem.svg'])
+    expect(lastRegistry(wrapper).iconSeries[0].icons.map((icon: { iconKey: string }) => icon.iconKey))
+      .toEqual(['warn', 'gem'])
+    expect(notificationMocks.notifySuccess).toHaveBeenCalledWith('projectConfig.icons.iconsAdded')
+  })
+
+  it('copies a sprite sheet once and stores every cell as a crop of that one file', async () => {
+    mocks.inspectProjectIconFile.mockResolvedValue({ tint: 'original' })
+    const wrapper = mountEditor()
+    const sheet = 'D:/Art/Pixel Hero.png'
+    const cell = (index: number) => ({ x: index * 16, y: 0, w: 16, h: 16 })
+
+    wrapper.getComponent(ProjectIconRegistrationDialog).vm.$emit('submit', {
+      name: 'Pixel', key: 'pixel',
+      icons: [0, 1, 2].map(index => ({ sourcePath: sheet, iconKey: `hero-${index + 1}`, name: `Hero ${index + 1}`, crop: cell(index) })),
+    })
+    await flushPromises()
+
+    expect(mocks.readBinaryFile).toHaveBeenCalledTimes(1)
+    expect(mocks.writeBinaryFile.mock.calls.map(call => call[0])).toEqual(['D:/Demo/.opencard/icons/pixel/pixel-hero.png'])
+    expect(lastRegistry(wrapper).iconSeries[0].icons).toEqual([0, 1, 2].map(index => ({
+      iconKey: `hero-${index + 1}`, name: `Hero ${index + 1}`,
+      source: '.opencard/icons/pixel/pixel-hero.png', tint: 'original',
+      // A 16-pixel cell is pixel art by its own size, whatever the sheet around it measures.
+      pixelated: true, crop: cell(index),
+    })))
+  })
+
+  it('still delivers the new set when the editor is rebuilt mid-copy', async () => {
+    // The shell rebuilds this editor when the active file changes; the result must still reach the session.
+    let release: () => void = () => undefined
+    mocks.readBinaryFile.mockImplementation(() => new Promise(resolve => {
+      release = () => resolve(new Uint8Array([1]))
+    }))
+    const wrapper = mount(ProjectIconRegistryFileEditor, {
+      props: { session: createTestSession({ path: 'D:/Demo/.opencard/icons/icons.json', draftContent: '{}', id: 'session-1' }) },
+    })
+
+    wrapper.getComponent(ProjectIconRegistrationDialog).vm.$emit('submit', {
+      name: 'Outline icons', key: 'outline',
+      icons: [{ sourcePath: 'D:/Icons/Warn.svg', iconKey: 'warn', name: 'Warn' }],
+    })
+    await flushPromises()
+    // Simulate the user switching to another file while the copy runs.
+    wrapper.unmount()
+    release()
+    await flushPromises()
+
+    const content = wrapper.props('session').state.draftContent
+    expect(JSON.parse(content as string).iconSeries).toEqual([{
+      name: 'Outline icons', key: 'outline',
+      icons: [{ iconKey: 'warn', name: 'Warn', source: '.opencard/icons/outline/warn.svg', tint: 'context' }],
+    }])
+  })
+
+})

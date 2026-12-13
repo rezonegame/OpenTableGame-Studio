@@ -1,0 +1,37 @@
+{
+  "compilerOptions": {
+    "target": "ES2020",
+    "useDefineForClassFields": true,
+    "module": "ESNext",
+    "lib": ["ES2020", "DOM", "DOM.Iterable"],
+    "skipLibCheck": true,
+
+    "moduleResolution": "bundler",
+    "allowImportingTsExtensions": true,
+    "resolveJsonModule": true,
+    "isolatedModules": true,
+    "noEmit": true,
+    "jsx": "preserve",
+
+    "baseUrl": ".",
+    "paths": {
+      "@tauri-apps/api/core": ["src/platform/web/core.ts"],
+      "@tauri-apps/api/event": ["src/platform/web/event.ts"],
+      "@tauri-apps/api/path": ["src/platform/web/path.ts"],
+      "@tauri-apps/api/window": ["src/platform/web/window.ts"],
+      "@tauri-apps/plugin-fs": ["src/platform/web/fs.ts"],
+      "@tauri-apps/plugin-dialog": ["src/platform/web/dialog.ts"],
+      "@tauri-apps/plugin-store": ["src/platform/web/store.ts"],
+      "@tauri-apps/plugin-updater": ["src/platform/web/updater.ts"],
+      "@tauri-apps/plugin-process": ["src/platform/web/process.ts"]
+    },
+
+    "strict": true,
+    "noUnusedLocals": true,
+    "noUnusedParameters": true,
+    "noFallthroughCasesInSwitch": true
+  },
+  "include": ["src/**/*.ts", "src/**/*.d.ts", "src/**/*.tsx", "src/**/*.vue"],
+  "exclude": ["src/**/*.spec.ts", "src/**/*.spec.vue"],
+  "references": [{ "path": "./tsconfig.node.json" }]
+}

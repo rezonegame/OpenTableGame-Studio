@@ -1,4 +1,6 @@
-import { computed, watch } from 'vue'
+import { computed } from 'vue'
+import { useAppStateStore } from '../../app-state/store/appStateStore'
+import { recentProjectKey } from './useRecentProjectSnapshots'
 import { useProjectStore } from '../../workspace/store/projectStore'
 import { useAppSettingsStore } from '../../settings/store/appSettingsStore'
 import WelcomePageContent from '../components/WelcomePageContent.vue'
@@ -18,16 +20,16 @@ export function createWelcomePage(): SpacePage {
     projectPath, isWelcomeMode: isWelcome,
     openRecentProject: app.openRecentProject, relocateRecentProject: app.relocateRecentProject,
   })
-  watch(() => settings.isReady.value && isWelcome.value
-    && !tutorial.session.value
-    && !settings.settings.value.tutorials.seen.includes('overview'), ready => {
-    if (ready) tutorial.start('overview')
-  }, { immediate: true })
+  const recent = computed(() => useAppStateStore().state.value.projects.recent.find(path =>
+    feature.recentProjectAvailability.value.get(recentProjectKey(path)) === true))
   return {
     key: 'welcome',
-    navigation: { key: 'welcome', icon: 'mdiHumanGreeting', labelKey: 'app.shell.space.welcome' },
+    navigation: { key: 'welcome', icon: 'mdiCardsOutline', labelKey: 'app.shell.space.welcome' },
     content: WelcomePageContent,
     contentProps: computed(() => ({
+      recentPath: recent.value,
+      onContinueProject: () => { if (recent.value) void app.openRecentProject(recent.value) },
+      onTour: () => tutorial.start('overview'),
       covers: feature.welcomeCoverWallCovers.value,
       highlightKeys: feature.selectedRecentProjectKeys.value,
       backgroundVisible: settings.settings.value.workspace.showWelcomeBackground,

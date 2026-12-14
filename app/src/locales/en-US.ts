@@ -98,9 +98,9 @@ export default {
     shell: {
       space: {
         navigation: 'Spaces',
-        welcome: 'Welcome',
-        workbench: 'Workbench',
-        collaboration: 'Collaboration',
+        welcome: 'Home',
+        workbench: 'Studio',
+        collaboration: 'Versions',
         export: 'Export',
         market: 'Market',
         test: 'Playtest',

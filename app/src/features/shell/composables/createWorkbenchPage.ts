@@ -76,7 +76,7 @@ export function createWorkbenchPage(options: {
     if (tutorial.session.value?.tutorialId === 'workbench' && (page !== 'workbench' || path !== previousPath)) tutorial.exit()
   })
   watch(() => settingsStore.isReady.value && projectOpen.value && shellPage.value === 'workbench'
-    && !tutorial.session.value && !settingsStore.settings.value.tutorials.seen.includes('workbench'), ready => {
+    && !tutorial.session.value && settingsStore.settings.value.tutorials.seen.includes('overview') && !settingsStore.settings.value.tutorials.seen.includes('workbench'), ready => {
     if (ready) tutorial.start('workbench')
   }, { immediate: true })
   const {
@@ -543,6 +543,7 @@ export function createWorkbenchPage(options: {
   async function openFileFromPicker(): Promise<void> {
     const path = await fileSystemService.pickFile({
       title: t('app.menu.openFile'),
+      defaultPath: projectPath.value || undefined,
       fileTypeName: t('app.menu.file'),
     })
     if (path) { await handleOpenFile(path); showPrimarySpacePage('workbench') }
@@ -684,6 +685,7 @@ export function createWorkbenchPage(options: {
       const session = activeSession.value
       return {
         hasActiveEditor: Boolean(session), hasProject: Boolean(projectPath.value), onOpenProject: app.openProject,
+        onNewCard: createUntitledOpenCard, onOpenFile: openFileFromPicker,
         editor: currentEditorMount.value,
       }
     }),

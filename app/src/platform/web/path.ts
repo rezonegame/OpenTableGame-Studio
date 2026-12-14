@@ -73,8 +73,10 @@ export async function basename(target: string, extension?: string): Promise<stri
 
 /** 取所在目录。 */
 export async function dirname(target: string): Promise<string> {
+  if (/^(?:[a-z]:)?[\\/]$/i.test(target)) return target
   const normalized = target.replace(/[\\/]+$/, '')
   const index = Math.max(normalized.lastIndexOf('\\'), normalized.lastIndexOf('/'))
+  if (index === 2 && /^[a-z]:/i.test(normalized)) return normalized.slice(0, 3)
   if (index <= 0) return normalized.slice(0, 1)
   return normalized.slice(0, index)
 }

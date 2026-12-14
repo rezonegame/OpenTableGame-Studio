@@ -7,6 +7,7 @@
  * 与桌面版的 ~/.opencard **不是**同一份文件。
  */
 import { exists, readTextFile, writeTextFile } from './fs'
+import { restoreRoots } from './portablePaths'
 import { serverEnvironment } from './http'
 
 /** 盘根目录（C:\）不是一个可用的默认位置。 */
@@ -23,7 +24,7 @@ function isDriveRoot(target: string): boolean {
  */
 async function resolveDefaultParentPath(stored: unknown): Promise<string> {
   const environment = await serverEnvironment()
-  const fallback = environment.portable && environment.libraryRoot ? environment.libraryRoot : environment.homeDir
+  const fallback = environment.projectRoot || (environment.portable && environment.libraryRoot ? environment.libraryRoot : environment.homeDir)
   const value = String(stored ?? '').trim()
   if (!value || isDriveRoot(value)) return fallback
   if (await exists(value)) return value
@@ -67,6 +68,8 @@ export class LazyStore<T = Record<string, unknown>> {
         const parsed = JSON.parse(text)
         if (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) {
           const values = { ...this.defaults, ...(parsed as Record<string, unknown>) }
+          const env = await serverEnvironment()
+          if (env.portable) restoreRoots(values, env)
           await normalizeParentPaths(values)
           return values
         }
@@ -120,7 +123,9 @@ export class LazyStore<T = Record<string, unknown>> {
   /** 立刻落盘。 */
   async save(): Promise<void> {
     const values = await this.load()
-    await writeTextFile(this.filePath, JSON.stringify(values, null, 2))
+    const env = await serverEnvironment()
+    const output = env.portable && values['app-state'] ? { ...values, portableRoots: { libraryRoot: env.libraryRoot, projectRoot: env.projectRoot } } : values
+    await writeTextFile(this.filePath, JSON.stringify(output, null, 2))
   }
 
   /** 从磁盘重新读一遍。 */

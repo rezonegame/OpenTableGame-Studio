@@ -2,7 +2,7 @@ import { readonly, ref } from 'vue'
 import { describeError } from '../../../shared/model/error'
 import { APP_STATE_FILE_NAME, resolveAppStoragePath } from '../../../shared/storage/appStoragePaths'
 import { createJsonPersistence, type JsonPersistence } from '../../../shared/storage/jsonPersistence'
-import { createDefaultAppState, normalizeAppState, type AppState } from '../model/appState'
+import { createDefaultAppState, normalizeAppState, projectIdentity, type AppState } from '../model/appState'
 
 export function createAppStateStore(persistence: JsonPersistence = createJsonPersistence(
   () => resolveAppStoragePath(APP_STATE_FILE_NAME), 'app-state',
@@ -41,14 +41,14 @@ export function createAppStateStore(persistence: JsonPersistence = createJsonPer
   function rememberRecentProject(path: string): void {
     const normalized = path.trim().replace(/\\/g, '/').replace(/\/+$/, '')
     if (!normalized) return
-    updateProjects({ recent: [normalized, ...state.value.projects.recent.filter(item => item.toLocaleLowerCase() !== normalized.toLocaleLowerCase())] })
+    updateProjects({ recent: [normalized, ...state.value.projects.recent.filter(item => projectIdentity(item) !== projectIdentity(normalized))] })
   }
   function forgetRecentProject(path: string): void {
-    const identity = path.trim().replace(/\\/g, '/').replace(/\/+$/, '').toLocaleLowerCase()
+    const identity = projectIdentity(path.trim().replace(/\\/g, '/').replace(/\/+$/, ''))
     const workspaces = { ...state.value.projects.workspaces }
-    const key = Object.keys(workspaces).find(item => item.toLocaleLowerCase() === identity)
+    const key = Object.keys(workspaces).find(item => projectIdentity(item) === identity)
     if (key) delete workspaces[key]
-    updateProjects({ recent: state.value.projects.recent.filter(item => item.toLocaleLowerCase() !== identity), workspaces })
+    updateProjects({ recent: state.value.projects.recent.filter(item => projectIdentity(item) !== identity), workspaces })
   }
   async function flush(): Promise<void> { await writes; await persistence.flush() }
 

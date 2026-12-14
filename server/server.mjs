@@ -43,6 +43,9 @@ import {
   unpackPackage,
 } from './lib/ocpack.mjs'
 
+import { spawn } from 'node:child_process'
+import { packageRoot } from './lib/env.mjs'
+
 const PORT = Number(process.env.OPENCARD_WEB_PORT || 1420)
 const HOST = process.env.OPENCARD_WEB_HOST || '127.0.0.1'
 
@@ -53,6 +56,18 @@ const HOST = process.env.OPENCARD_WEB_HOST || '127.0.0.1'
  * 这里只负责把路径排队交给它。
  */
 const pendingExternalOpens = []
+
+// Optional sibling directory configured per device, never created or cleaned automatically.
+function projectRoot() {
+  let value = process.env.OPENCARD_PROJECTS_DIR?.trim()
+  if (!value && isPortableLayout) {
+    try { value = fsSync.readFileSync(path.join(packageRoot, '项目目录.txt'), 'utf8').trim() } catch { return null }
+  }
+  if (!value) return null
+  const target = path.resolve(packageRoot, value.replaceAll('\\', '/'))
+  try { return fsSync.statSync(target, { throwIfNoEntry: false })?.isDirectory() ? target : null }
+  catch { return null }
+}
 
 const MIME_TYPES = {
   '.html': 'text/html; charset=utf-8',
@@ -307,10 +322,9 @@ async function handleFs(request, response, body) {
     case 'roots': {
       const roots = []
       if (process.platform === 'win32') {
-        for (let letter = 'A'.charCodeAt(0); letter <= 'Z'.charCodeAt(0); letter += 1) {
-          const drive = String.fromCharCode(letter) + ':\\'
-          if (fsSync.existsSync(drive + '\\')) roots.push(drive)
-        }
+        const drives = Array.from('ABCDEFGHIJKLMNOPQRSTUVWXYZ', letter => letter + ':\\')
+        const available = await Promise.all(drives.map(drive => fs.access(drive).then(() => true, () => false)))
+        roots.push(...drives.filter((_, i) => available[i]))
       } else {
         roots.push('/')
       }
@@ -537,16 +551,24 @@ function serveEvents(request, response) {
  * ------------------------------------------------------------------ */
 
 const server = http.createServer(async (request, response) => {
-  const url = new URL(request.url || '/', `http://${request.headers.host || 'localhost'}`)
-  const urlPath = decodeURIComponent(url.pathname)
   try {
+    const host = request.headers.host
+    const allowed = [HOST, '127.0.0.1', 'localhost'].map(name => name + ':' + PORT)
+    const origin = request.headers.origin
+    if (!(allowed.includes(host) || (process.env.OPENCARD_WEB_DEV === '1' && ['localhost:5173', '127.0.0.1:5173'].includes(host))) || (origin && !allowed.some(name => origin === 'http://' + name) &&
+        !(process.env.OPENCARD_WEB_DEV === '1' && /^http:\/\/(localhost|127\.0\.0\.1):5173$/.test(origin)))) {
+      return sendError(response, 403, '请从本机 OpenCard 窗口访问')
+    }
+    const url = new URL(request.url || '/', 'http://' + host)
+    const urlPath = decodeURIComponent(url.pathname)
     if (urlPath === '/api/env') {
       return sendJson(response, 200, {
         homeDir: homeDirectory(),
         appStorageRoot: appStorageRoot(),
         resourcesRoot: resourcesRoot,
         platform: process.platform,
-        version: '0.5.0-web',
+        version: '0.6.0-portable',
+        projectRoot: projectRoot(),
         // 便携版：前端要把 homeDir 指到资料库，软件存储才会落在包内。
         portable: isPortableLayout,
         libraryRoot,
@@ -605,9 +627,18 @@ server.on('error', error => {
 })
 
 server.listen(PORT, HOST, () => {
+  if (process.env.OPENCARD_LAUNCH && !process.env.OPENCARD_WEB_NO_BROWSER) {
+    const url = 'http://127.0.0.1:' + PORT
+    const [cmd, args] = process.platform === 'win32' ? ['rundll32.exe', ['url.dll,FileProtocolHandler', url]]
+      : process.platform === 'darwin' ? ['open', [url]] : ['xdg-open', [url]]
+    const browser = spawn(cmd, args, { detached: true, stdio: 'ignore', windowsHide: true })
+    browser.on('error', () => console.warn('请手动打开 ' + url))
+    browser.unref()
+  }
   console.log(`OpenCard Web 版已启动：http://${HOST}:${PORT}`)
   console.log(`  前端目录：${distRoot}`)
   console.log(`  资料库：${libraryRoot}`)
+  if (projectRoot()) console.log('  项目目录：' + projectRoot())
   console.log(`  软件存储：${appStorageRoot()}`)
   if (isPortableLayout && !fsSync.existsSync(libraryRoot)) {
     console.log('  [提示] 没有找到资料库目录：' + libraryRoot)

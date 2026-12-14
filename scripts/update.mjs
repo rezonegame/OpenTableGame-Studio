@@ -14,6 +14,7 @@
  */
 import fs from 'node:fs'
 import path from 'node:path'
+import { githubProgram } from './fetch-program.mjs'
 import { execFile } from 'node:child_process'
 import { fileURLToPath } from 'node:url'
 import { promisify } from 'node:util'
@@ -26,6 +27,7 @@ const packageRoot = path.resolve(programRoot, '..')
 const configPath = path.join(programRoot, '更新配置.json')
 const libraryRoot = path.join(packageRoot, '资料库')
 const libraryBackupRoot = path.join(libraryRoot, '备份')
+/** Rollback covers only program files. */
 const rollbackRoot = path.join(programRoot, '.更新回滚')
 
 /** 属于「程序」的部分：更新时会被替换。资料库不在其中。
@@ -44,7 +46,7 @@ const PROGRAM_DIRS = [
   ['docs', 'docs'],
   ['scripts', 'scripts'],
 ]
-const PROGRAM_ROOT_FILES = ['启动.cmd', '更新.cmd', '导入旧数据.cmd', 'README.md', 'LICENSE', 'NOTICE.md']
+const PROGRAM_ROOT_FILES = ['run.sh', 'run.cmd', '启动.cmd', '更新.cmd', '导入旧数据.cmd', 'README.md', 'LICENSE', 'NOTICE.md']
 
 function stamp() {
   const now = new Date()
@@ -71,9 +73,10 @@ function backupLibrary() {
     say('[更新] 包内没有资料库目录，跳过资料库备份。')
     return null
   }
+  // Do not duplicate transient caches or follow links into external projects.
   const target = path.join(libraryBackupRoot, `资料库-${stamp()}`)
   fs.mkdirSync(libraryBackupRoot, { recursive: true })
-  copyTree(libraryRoot, target, { filter: source => !source.startsWith(libraryBackupRoot) })
+  copyTree(libraryRoot, target, { filter: source => !source.startsWith(libraryBackupRoot) && source !== path.join(libraryRoot, '.opencard', 'cache') && !fs.lstatSync(source).isSymbolicLink() })
   say(`[更新] 资料库已备份到：${path.relative(packageRoot, target)}`)
   return target
 }
@@ -131,28 +134,27 @@ async function main() {
     say('[更新] 资料库不会被更新影响；程序文件只在你主动执行更新时才会被替换。')
     return
   }
-  if (!(await hasGit())) {
-    say('[更新] 没有找到系统 git，无法拉取更新。请先安装 Git for Windows（https://git-scm.com/download/win）。')
-    process.exitCode = 1
-    return
-  }
 
   const cloneDir = path.join(programRoot, '.更新临时')
   removeTree(cloneDir)
   let snapshot = null
   try {
-    snapshot = snapshotProgram()
-    backupLibrary()
     say(`[更新] 正在从 ${remote} 拉取...（branch=${String(config.branch ?? 'main')}）`)
-    await execFileAsync('git', ['clone', '--depth', '1', '--branch', String(config.branch ?? 'main'), remote, cloneDir], {
-      windowsHide: true,
-      timeout: 300000,
-    })
+    const branch = String(config.branch ?? 'main')
+    if (!await githubProgram(remote, branch, cloneDir, PROGRAM_DIRS.map(([dir]) => dir), PROGRAM_ROOT_FILES)) {
+      if (!await hasGit()) throw Error('自定义仓库需要 Git，请安装 Git 后重试。')
+      await execFileAsync('git', ['clone', '--depth', '1', '--branch', branch, '--', remote, cloneDir], {windowsHide:true, timeout:300000})
+    }
     const distIndex = path.join(cloneDir, 'app', 'dist', 'index.html')
     const serverDir = path.join(cloneDir, 'server')
     if (!fs.existsSync(distIndex) || !fs.existsSync(serverDir)) {
       throw new Error('远程仓库里没有可直接使用的程序产物（需要 app/dist 与 server）。请在开发机上运行「打包便携版」后，把成品里的「程序」部分放进远程仓库。')
     }
+    for (const required of ['run.sh', 'run.cmd', 'scripts/update.mjs', 'scripts/fetch-program.mjs', 'server/server.mjs']) {
+      if (!fs.existsSync(path.join(cloneDir, required))) throw Error('更新源尚未提供兼容的跨平台版本，已保留本机版本。')
+    }
+    backupLibrary()
+    snapshot = snapshotProgram()
     for (const [relative] of PROGRAM_DIRS) {
       const source = path.join(cloneDir, relative)
       if (!fs.existsSync(source)) continue
@@ -184,7 +186,8 @@ async function main() {
     say('[更新] 更新完成。重启本应用即可使用新版本。')
   } catch (error) {
     say(`[更新] 更新失败：${error && error.message ? error.message : error}`)
-    restoreProgram(snapshot)
+    if (snapshot) restoreProgram(snapshot)
+    removeTree(cloneDir)
     process.exitCode = 1
   }
 }

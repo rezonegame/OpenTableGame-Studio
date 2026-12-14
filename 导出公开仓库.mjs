@@ -46,6 +46,7 @@ function copyFileInto(relativeSource, relativeTarget) {
 }
 
 // 清空导出目录，但保留已有的 .git（导出目录往往就是仓库本身，别把 git 历史连根拔掉）
+fs.mkdirSync(exportRoot, { recursive: true })
 for (const entry of fs.readdirSync(exportRoot)) {
   if (entry === '.git') continue
   removeTree(path.join(exportRoot, entry))
@@ -58,14 +59,16 @@ copyInto('server', 'server')
 copyInto('scripts', 'scripts')
 copyInto('docs', 'docs')
 
+copyInto('便携版模板', '便携版模板')
+copyInto('.github', '.github')
 // 产品根目录的固定文件
-for (const name of ['启动.cmd', '更新.cmd', '导入旧数据.cmd', '更新配置.json']) {
+for (const name of ['启动.cmd', '更新.cmd', '导入旧数据.cmd', '更新配置.json', 'run.sh', 'run.cmd']) {
   copyFileInto(path.join('便携版模板', name), name)
 }
 
 // 开发源码与脚本
 copyInto('测试', '测试', { filter: skip(['截图']) })
-for (const name of ['打包便携版.mjs', 'build.ps1', '导出公开仓库.mjs', 'LICENSE', 'NOTICE.md', 'README.md']) {
+for (const name of ['打包便携版.mjs', '跨平台打包.mjs', '.gitattributes', 'build.ps1', '导出公开仓库.mjs', 'LICENSE', 'NOTICE.md', 'README.md']) {
   copyFileInto(name, name)
 }
 

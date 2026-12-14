@@ -313,7 +313,7 @@ export const DEFAULT_APP_SETTINGS: Readonly<AppSettings> = Object.freeze({
     tipsIntervalMinutes: 5,
   }),
   updates: Object.freeze({
-    showReleaseNotesAfterUpdate: true,
+    showReleaseNotesAfterUpdate: false,
   }),
   exporting: Object.freeze({
     openCdeWorkbookAfterExport: true,

@@ -21,9 +21,11 @@ if ($LASTEXITCODE -ge 8) { throw '复制源码到构建目录失败' }
 Write-Host '[2/4] 安装依赖（首次较慢，之后有缓存）'
 Push-Location $work
 try {
-  npm install --no-audit --no-fund
+  npm ci --no-audit --no-fund
+    if ($LASTEXITCODE -ne 0) { throw '依赖安装失败' }
   Write-Host '[3/4] 构建（类型检查 + 打包）'
   npm run build
+    if ($LASTEXITCODE -ne 0) { throw '前端构建失败，保留原有产物' }
 } finally {
   Pop-Location
 }

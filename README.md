@@ -1,3 +1,15 @@
+# OpenCard 0.6.0 · 跨平台便携版
+
+请先看 [跨平台使用说明](docs/跨平台使用.md)。包根目录提供 Windows、macOS、Linux 启动和更新入口，支持 x64、ARM64。GitHub 源码仓库不带运行时。使用 Node 24 时可直接运行 node server/server.mjs，再打开 http://127.0.0.1:1420 。
+
+## 构建与验证
+
+在 OneDrive 外的开发副本中进入 app，执行 npm ci 和 npm run build。返回项目根目录运行 node 跨平台打包.mjs --target=all。也可用 win、darwin、linux 或 linux-arm64 等平台名。可用 --cache=路径 指定已校验的官方归档，--offline 只用缓存，--out=目录 选择新的输出路径。不要把开发工作目录作为发行目录。旧的打包便携版.mjs 仍是 Windows x64 专用脚本。
+
+执行 node 测试/跨平台自检.mjs ../发行包/OpenCard-all 检查本机服务、读写、更新包解析和运行时。GitHub Actions 工作流另提供三系统检查。版本管理需要系统 Git，默认 GitHub 更新不需要。以下是原 Windows 版的历史说明，冲突处以新版说明为准。
+
+---
+
 # OpenCard 本地 Web 版
 
 把 OpenCard 桌面版（Vue 3 + Tauri 2）改造成**只用浏览器就能用**的本地应用：

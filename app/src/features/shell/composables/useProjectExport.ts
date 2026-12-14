@@ -89,6 +89,11 @@ export function useProjectExport(options: UseProjectExportOptions) {
     return /^(?:[a-z]:[\\/]|[\\/])/i.test(directory) ? directory : options.resolveProjectPath(directory)
   }
 
+  function documentKey(path: string) {
+    const normalized = normalizePath(path)
+    return /^(?:[a-z]:|\/\/)/i.test(normalized) ? normalized.toLowerCase() : normalized
+  }
+
   async function planProfile(source: ExportProfile, signal: AbortSignal): Promise<ExportPreparationResult> {
     const environment = options.renderEnvironment.value
     const expanded = expandExportVariables(source, options.projectInfo(), new Date())
@@ -98,14 +103,14 @@ export function useProjectExport(options: UseProjectExportOptions) {
     for (const path of matchExportDocuments(profile.documents, paths)) {
       if (signal.aborted) throw new DOMException('Export cancelled', 'AbortError')
       const snapshot = await loadDocumentSnapshot(path).catch(() => null)
-      if (snapshot) snapshots.set(normalizePath(path).toLowerCase(), snapshot)
+      if (snapshot) snapshots.set(documentKey(path), snapshot)
     }
     if (signal.aborted) throw new DOMException('Export cancelled', 'AbortError')
     const request = {
       profile,
       source: {
         list: async () => paths,
-        load: async (path: string) => snapshots.get(normalizePath(path).toLowerCase()) ?? await loadDocumentSnapshot(path),
+        load: async (path: string) => snapshots.get(documentKey(path)) ?? await loadDocumentSnapshot(path),
       },
       destination,
       environment,

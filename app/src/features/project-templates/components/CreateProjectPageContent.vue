@@ -15,6 +15,7 @@
           <div class="create-project__catalog-scrim" />
         </div>
         <div class="create-project__catalog-content">
+          <img v-if="!activeCoverSrc && selectedTemplate" :src="deck" class="template-placeholder" alt="" />
           <OcText v-if="store.isLoading.value" as="p" size="sm" tone="muted">
             {{ t('projectTemplates.status.loading') }}
           </OcText>
@@ -93,6 +94,7 @@
 </template>
 
 <script setup lang="ts">
+import deck from '../../../assets/studio-deck.svg'
 import { computed, onBeforeUnmount, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import OcButton from '../../../components/base/OcButton.vue'
@@ -232,6 +234,8 @@ onBeforeUnmount(stopCoverSlideshow)
   opacity: 0;
 }
 
+.template-placeholder { width: min(85%, 380px); height: 0; flex: 1 1 0; min-height: 104px; max-height: 320px; margin: auto; object-fit: contain; }
+.create-project__catalog:has(.template-placeholder) { background: radial-gradient(ellipse at 50% 38%, color-mix(in srgb, var(--oc-accent) 10%, transparent),transparent 68%); }
 .create-project__details {
   margin-top: auto;
   padding-block: var(--oc-space-md);
@@ -324,9 +328,15 @@ onBeforeUnmount(stopCoverSlideshow)
   justify-content: flex-end;
 }
 
-@container (max-width: 860px) {
+@container (min-width: 670px) and (max-width: 860px) {
+  .create-project__body { grid-template-columns:minmax(0,1fr) minmax(330px,52%); }
+  .create-project__catalog { padding:10px; }
+  .create-project .create-project__catalog .create-project__details { margin-inline:0; padding:12px; }
+}
+@container (max-width: 669px) {
   .create-project__body {
     grid-template-columns: 1fr;
+    grid-template-rows: max-content max-content;
     overflow-y: auto;
   }
 

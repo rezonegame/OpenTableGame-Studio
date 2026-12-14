@@ -54,7 +54,7 @@ export function createExportPage(options: ExportPageOptions) {
     if (tutorial.session.value?.tutorialId === 'exportProject' && (!active || path !== previousPath)) tutorial.exit()
   })
   watch(() => navigation.isExport.value && Boolean(space.activeProfile.value) && settings.isReady.value
-    && !tutorial.session.value && !settings.settings.value.tutorials.seen.includes('exportProject'), ready => {
+    && !tutorial.session.value && settings.settings.value.tutorials.seen.includes('overview') && !settings.settings.value.tutorials.seen.includes('exportProject'), ready => {
     if (ready) tutorial.start('exportProject')
   }, { immediate: true })
 

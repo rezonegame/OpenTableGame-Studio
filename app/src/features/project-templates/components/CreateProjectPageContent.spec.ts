@@ -71,7 +71,7 @@ beforeEach(() => {
 })
 afterEach(() => { useTutorialStore().exit(); vi.restoreAllMocks() })
 
-it('starts the guide on the first creation-page visit after state is ready and does not reopen after exit', async () => {
+it('keeps creation quiet until the user opts into the overview and does not repeat it', async () => {
   const tutorial = useTutorialStore()
   settings.isReady.value = false
   const wrapper = mountPage(() => {
@@ -86,8 +86,11 @@ it('starts the guide on the first creation-page visit after state is ready and d
     expect(tutorial.session.value).toBeNull()
     settings.isReady.value = true
     await flushPromises()
+    expect(tutorial.session.value).toBeNull()
+    settings.settings.value.tutorials.seen = ['overview']
+    await flushPromises()
     expect(tutorial.session.value?.step.id).toBe('template')
-    expect(settings.settings.value.tutorials.seen).toEqual(['welcome'])
+    expect(settings.settings.value.tutorials.seen).toEqual(['overview', 'welcome'])
     tutorial.exit()
     isCreateProject.value = false
     await flushPromises()

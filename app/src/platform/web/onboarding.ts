@@ -9,7 +9,7 @@
  *     资料库缺失时既不显示也不写任何东西（不重建资料库、不往包外写）。
  *   - 纯 DOM 实现，不改上游组件；图标是内联 SVG，不引任何图标库。
  */
-import { appDataDir } from './path'
+import { appDataDir, join } from './path'
 import { serverEnvironment } from './http'
 import { exists, readTextFile, writeTextFile } from './fs'
 import './onboarding.css'
@@ -26,10 +26,8 @@ interface GuideCopy {
   title: string
   subtitle: string
   steps: string[]
-  empty: string
   hints: string[]
   know: string
-  never: string
   fab: string
   close: string
 }
@@ -42,14 +40,8 @@ const ZH: GuideCopy = {
     '文件树里双击一张卡牌，就进入卡牌设计器：版面、文字、图标都能改。',
     '左边的「导出」页可以出 PNG / JPEG 与拼版 PDF；「协作」页管版本（需要装 Git）。',
   ],
-  empty: '现在还没有打开任何项目：欢迎页的「新建项目」或「打开项目文件夹」都能起步。',
-  hints: [
-    '你的全部数据（设置、最近打开、项目）都在「资料库」文件夹里，程序目录只放程序。',
-    '换电脑时把整个文件夹拷走就行。',
-    '想升级：双击 程序目录里的「更新.cmd」，它只换程序、不动资料库。',
-  ],
+  hints: [],
   know: '知道了',
-  never: '不再提示',
   fab: '打开上手指引',
   close: '收起指引',
 };
@@ -62,14 +54,8 @@ const EN: GuideCopy = {
     'Double click a card in the file tree to open the card designer: layout, text and icons are all editable.',
     'The "Export" page renders PNG / JPEG and print-ready PDFs; "Collaboration" keeps versions (needs Git).',
   ],
-  empty: 'No project is open yet: use "New project" or "Open project folder" on the welcome page.',
-  hints: [
-    'Everything you create (settings, recent files, projects) lives in the "Library" folder; the program folder holds only the program.',
-    'Copy the whole folder to move to another machine.',
-    'To upgrade: run "Update.cmd" inside the program folder - it replaces the program and never touches your library.',
-  ],
+  hints: [],
   know: 'Got it',
-  never: "Don't show again",
   fab: 'Open the getting started guide',
   close: 'Hide the guide',
 };
@@ -98,13 +84,10 @@ function make<K extends keyof HTMLElementTagNameMap>(tag: K, className?: string,
   return node;
 }
 
-function joinPath(root: string, name: string, windows: boolean): string {
-  return root.endsWith('\\') || root.endsWith('/') ? `${root}${name}` : `${root}${windows ? '\\' : '/'}${name}`;
-}
 
 async function readState(root: string): Promise<GuideState> {
   try {
-    const file = joinPath(root, GUIDE_FILE_NAME, true);
+    const file = await join(root, GUIDE_FILE_NAME);
     // 先问存在不存在：直接读一个不存在的文件会让服务端回 500，控制台就会多一条红色错误。
     if (!(await exists(file))) return {};
     const text = await readTextFile(file);
@@ -117,18 +100,9 @@ async function readState(root: string): Promise<GuideState> {
 
 async function persistState(root: string, state: GuideState): Promise<void> {
   try {
-    await writeTextFile(joinPath(root, GUIDE_FILE_NAME, true), JSON.stringify(state, null, 2));
+    await writeTextFile(await join(root, GUIDE_FILE_NAME), JSON.stringify(state, null, 2));
   } catch {
     // 资料库缺失、写不进去都不打扰用户：引导只是提示，不值得弹错误。
-  }
-}
-
-/** 等应用自己的教程/说明弹窗退场（它们会给页面加遮罩与 inert）。 */
-async function waitForClearStage(): Promise<void> {
-  for (let attempt = 0; attempt < 60; attempt += 1) {
-    const blocking = document.querySelector('.oc-tutorial, .oc-web-dialog, .oc-dialog, [role="dialog"][aria-modal="true"]')
-    if (!blocking) return
-    await new Promise(resolve => setTimeout(resolve, 500))
   }
 }
 
@@ -145,7 +119,8 @@ export async function mountOnboarding(): Promise<void> {
   const storageRoot = await appDataDir();
   const state = await readState(storageRoot);
   const copy = await detectCopy();
-  const windows = environment.platform === 'win32';
+  const update = environment.platform === 'win32' ? '更新-Windows.cmd' : environment.platform === 'darwin' ? '更新-macOS.command' : '更新-Linux.sh'
+  copy.hints = copy === ZH ? ['项目可以放在独立的文件夹里。资料库保存偏好、缓存和资源包。', '关闭服务后，运行包根目录的「' + update + '」更新程序。'] : ['Projects may live outside the portable folder. The library stores preferences and cache.', 'Stop the server and run ' + update + ' to update.']
 
   const card = make('aside', 'oc-guide');
   card.setAttribute('data-oc-guide', 'card');
@@ -180,25 +155,21 @@ export async function mountOnboarding(): Promise<void> {
     hints.append(item);
   });
 
-  const empty = make('p', 'oc-guide__empty', copy.empty);
-  empty.setAttribute('data-oc-guide', 'empty');
 
   const actions = make('footer', 'oc-guide__actions');
   const know = make('button', 'oc-guide__btn oc-guide__btn--primary', copy.know);
   know.type = 'button';
   know.setAttribute('data-oc-guide', 'know');
-  const never = make('button', 'oc-guide__btn', copy.never);
-  never.type = 'button';
-  never.setAttribute('data-oc-guide', 'never');
-  actions.append(know, never);
+  actions.append(know);
 
-  card.append(head, list, empty, hints, actions);
+  card.append(head, list, hints, actions);
 
   const fab = make('button', 'oc-guide-fab');
   fab.type = 'button';
   fab.setAttribute('aria-label', copy.fab);
   fab.setAttribute('data-oc-guide', 'fab');
-  fab.innerHTML = MARK_SVG;
+  fab.textContent = '?';
+  fab.title = copy.fab;
 
   // 挂在 documentElement 上：应用弹窗会给 body 加 inert，挂在 body 里按钮就点不动了。
   document.documentElement.append(card, fab);
@@ -207,9 +178,6 @@ export async function mountOnboarding(): Promise<void> {
     card.classList.toggle('is-open', expanded);
     fab.classList.toggle('is-hidden', expanded);
     fab.setAttribute('aria-expanded', expanded ? 'true' : 'false');
-    // 卡片展开时压在右下角，页面里居中的内容要给它让出位置（否则副标题会被压住）。
-    if (expanded) document.documentElement.setAttribute('data-oc-guide-open', '1');
-    else document.documentElement.removeAttribute('data-oc-guide-open');
   };
 
   const collapse = () => setExpanded(false);
@@ -219,33 +187,14 @@ export async function mountOnboarding(): Promise<void> {
     collapse();
     void persistState(storageRoot, { ...state, seen: true, dismissedAt: new Date().toISOString() });
   });
-  never.addEventListener('click', () => {
-    collapse();
-    void persistState(storageRoot, { ...state, seen: true, never: true, dismissedAt: new Date().toISOString() });
-  });
 
-  // 空状态提示：还没打开项目时多给一句「从哪儿开始」。
-  const updateEmptyState = () => {
-    const text = document.body.innerText || '';
-    const emptyState = text.includes('欢迎来到') || text.includes('Welcome to');
-    empty.classList.toggle('is-visible', emptyState);
-  };
-  updateEmptyState();
-  let pending = 0;
-  const observer = new MutationObserver(() => {
-    if (pending) return;
-    pending = window.setTimeout(() => {
-      pending = 0;
-      updateEmptyState();
-    }, 400);
-  });
-  observer.observe(document.body, { childList: true, subtree: true });
 
-  // 首次运行：等上游的教程/说明弹窗让开屏幕再展开，避免两个「第一次」叠在一起。
-  if (!state.seen && !state.never) {
-    await waitForClearStage()
-    setExpanded(true)
-  } else {
-    setExpanded(false)
-  }
+  setExpanded(false)
+  card.addEventListener('keydown', event => {
+    if (event.key === 'Escape') { collapse(); fab.focus() }
+  })
+  fab.addEventListener('click', () => close.focus())
+  document.addEventListener('pointerdown', event => {
+    if (card.classList.contains('is-open') && !card.contains(event.target as Node) && !fab.contains(event.target as Node)) collapse()
+  }, true)
 }

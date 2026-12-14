@@ -24,6 +24,7 @@ import { runStorageMaintenance } from "./features/shell/services/storageMaintena
 import { CACHE_GIB_BYTES } from "./shared/storage/appCache";
 import "./features/shell/shell.css";
 import "./styles.css";
+import "./platform/web/studio.css";
 
 const startupStartedAt = performance.getEntriesByName("opencard:startup:html")[0]?.startTime
   ?? performance.now();
@@ -79,6 +80,7 @@ async function bootstrap(): Promise<void> {
   await Promise.all([settingsStore.initialize(), useAppStateStore().initialize()]);
   recordStartupTiming("settings ready");
   // 用户语言文件要在首帧之前读完，否则界面会先用内置语言画一遍再切过去。
+  watch(i18n.global.locale, lang => { document.documentElement.lang = lang }, { immediate: true })
   await reloadUserLocales(settingsStore.settings.value.appearance.locale);
   recordStartupTiming("locales ready");
   const micaBackdropAvailable = await isMicaBackdropAvailable();

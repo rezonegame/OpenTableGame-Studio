@@ -55,6 +55,7 @@ function isAvailable(space: ShellSpaceDefinition): boolean {
         @click="emit('select', space.key)"
       >
         <OcIcon :name="space.icon" :tone="space.key === props.activeSpace ? 'accent' : 'muted'" size="md" />
+        <span class="rail-caption">{{ props.translate(space.labelKey) }}</span>
       </button>
     </TransitionGroup>
   </nav>

@@ -36,7 +36,7 @@ export function createCollaborationPage(options: {
     if (!active.value || !project.projectPath.value || !settings.isReady.value || tutorial.session.value) return null
     const id = version.repositoryNeedsInitialization.value ? 'initializeVersionControl'
       : version.repositoryReady.value && !version.isInitializingRepository.value ? 'versionControl' : null
-    return id && !settings.settings.value.tutorials.seen.includes(id) ? id : null
+    return id && settings.settings.value.tutorials.seen.includes('overview') && !settings.settings.value.tutorials.seen.includes(id) ? id : null
   }, id => { if (id) tutorial.start(id) }, { immediate: true })
   async function onAction(key: string): Promise<void> {
     if (key === 'initialize-repository' && version.repositoryNeedsInitialization.value) {

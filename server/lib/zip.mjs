@@ -319,7 +319,7 @@ export function writeZip(entries) {
     central.writeUInt16LE(0, 32);
     central.writeUInt16LE(0, 34);
     central.writeUInt16LE(0, 36);
-    central.writeUInt32LE(0, 38);
+    central.writeUInt32LE(entry.mode ? (entry.mode * 65536) >>> 0 : 0, 38);
     central.writeUInt32LE(offset, 42);
 
     localChunks.push(local, nameBytes, payload);

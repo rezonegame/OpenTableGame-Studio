@@ -50,6 +50,12 @@ export function watchDirectory(root) {
     else pending.set(full, { path: full, kind })
     if (pending.size >= BATCH_MAX) flush(id, root, pending)
   })
+  watcher.on('error', error => {
+    console.warn('[watch]', root, error.message)
+    watcher.close()
+    watchers.delete(id)
+    emit('file-changed', { id, root, changes: [{ path: root, kind: 'structure' }] })
+  })
   watchers.set(id, { watcher, root })
   const timer = setInterval(() => flush(id, root, pending), BATCH_MS)
   if (typeof timer.unref === 'function') timer.unref()

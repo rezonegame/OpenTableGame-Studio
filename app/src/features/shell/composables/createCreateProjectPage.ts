@@ -22,7 +22,7 @@ export function createCreateProjectPage(lifecycle: ReturnType<typeof useAppProje
     if (entered) tutorial.completeStep('overview', 'new-project')
   }, { immediate: true })
   watch(() => isCreateProject.value && settings.isReady.value && !tutorial.session.value
-    && !settings.settings.value.tutorials.seen.includes('welcome'), ready => {
+    && settings.settings.value.tutorials.seen.includes('overview') && !settings.settings.value.tutorials.seen.includes('welcome'), ready => {
     if (ready) tutorial.start('welcome')
   }, { immediate: true })
   const feature = useCreateProjectPageState({

@@ -4,15 +4,26 @@
  * 职责边界：
  * - 只做"把一个路径交给操作系统"这三件事，不碰文件内容，不解释路径含义。
  */
-import { spawn } from 'node:child_process'
+import { promisify } from 'node:util'
+import { spawn, execFile } from 'node:child_process'
 import fs from 'node:fs/promises'
 import path from 'node:path'
 
 import { appStorageRoot, libraryIsMissing } from './env.mjs'
 
+const run = promisify(execFile)
+
+export function openCommand(platform, target, reveal = false) {
+  if (platform === 'darwin') return ['open', reveal ? ['-R', target] : [target]]
+  return ['xdg-open', [reveal ? path.dirname(target) : target]]
+}
+
 function runDetached(command, args) {
-  const child = spawn(command, args, { detached: true, stdio: 'ignore', windowsHide: true })
-  child.unref()
+  return new Promise((resolve, reject) => {
+    const child = spawn(command, args, { detached: true, stdio: 'ignore', windowsHide: true })
+    child.once('error', reject)
+    child.once('spawn', () => { child.unref(); resolve() })
+  })
 }
 
 async function runPowerShell(script) {
@@ -47,7 +58,11 @@ export async function trashPath(target) {
     "}",
   ].join('\n')
   try {
-    await runPowerShell(script)
+    if (process.platform === 'darwin') {
+      await run('osascript', ['-e', 'on run argv', '-e', 'set itemPath to POSIX file (item 1 of argv) as alias', '-e', 'tell application "Finder" to delete itemPath', '-e', 'end run', absolute])
+    } else if (process.platform === 'linux') {
+      await run('gio', ['trash', absolute])
+    } else await runPowerShell(script)
     return
   } catch (error) {
     // 回收站 API 不可用时的兜底：移到数据目录里的 trash（仍在包内，不往 %TEMP% 写用户数据）。
@@ -55,7 +70,7 @@ export async function trashPath(target) {
     if (libraryIsMissing()) {
       throw new Error('系统回收站不可用，且资料库目录不存在，无法在包内暂存这个文件：' + String(error?.message ?? error))
     }
-    const fallback = path.join(appStorageRoot(), 'cache', 'trash', `${Date.now()}-${path.basename(absolute)}`)
+    const fallback = path.join(appStorageRoot(), 'trash', `${Date.now()}-${path.basename(absolute)}`)
     await fs.mkdir(path.dirname(fallback), { recursive: true })
     await fs.rename(absolute, fallback).catch(async error => {
       throw new Error(`无法把 "${absolute}" 移到回收站：${error.message}`)
@@ -68,10 +83,11 @@ export async function revealPath(target) {
   const absolute = path.resolve(target)
   await fs.lstat(absolute)
   if (process.platform === 'win32') {
-    runDetached('explorer.exe', [`/select,"${absolute}"`])
+    await runDetached('explorer.exe', ['/select,', absolute])
     return
   }
-  runDetached('xdg-open', [path.dirname(absolute)])
+  const [command, args] = openCommand(process.platform, absolute, true)
+  await runDetached(command, args)
 }
 
 /** 用系统默认程序打开该文件。 */
@@ -82,7 +98,8 @@ export async function openPath(target) {
     await runPowerShell(`Start-Process -FilePath '${absolute.replace(/'/g, "''")}'`)
     return
   }
-  runDetached('xdg-open', [absolute])
+  const [command, args] = openCommand(process.platform, absolute)
+  await runDetached(command, args)
 }
 
 /** 统计若干目录占用的字节数（递归）。目录不存在按 0 计。 */

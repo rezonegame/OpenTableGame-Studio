@@ -66,6 +66,10 @@ export function normalizeAppState(value: unknown): AppState {
   }
 }
 
+export function projectIdentity(path: string) {
+  return /^(?:[a-z]:|\/\/)/i.test(path) ? path.toLowerCase() : path
+}
+
 function normalizeRecentProjects(value: unknown): string[] {
   if (!Array.isArray(value)) return []
   const seen = new Set<string>()
@@ -73,7 +77,7 @@ function normalizeRecentProjects(value: unknown): string[] {
   for (const item of value) {
     if (typeof item !== 'string') continue
     const path = item.trim().replace(/\\/g, '/').replace(/\/+$/, '')
-    const identity = path.toLocaleLowerCase()
+    const identity = projectIdentity(path)
     if (!path || seen.has(identity)) continue
     seen.add(identity)
     result.push(path)

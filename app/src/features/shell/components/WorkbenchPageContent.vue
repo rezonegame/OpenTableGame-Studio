@@ -12,7 +12,7 @@ const props = withDefaults(defineProps<{
   editor?: { component: Component | null; key: string; props: Record<string, unknown>; capture: (value: unknown) => void }
 }>(), { hasProject: true })
 
-const emit = defineEmits<{ 'open-project': [] }>()
+const emit = defineEmits<{ 'open-project': []; 'new-card': []; 'open-file': [] }>()
 
 const { t } = useI18n()
 </script>
@@ -25,9 +25,13 @@ const { t } = useI18n()
     </Transition>
   </div>
   <section v-else-if="props.hasProject" class="page-empty-state" :aria-label="t('app.editorEmpty.title')">
-    <OcIcon class="page-empty-state__icon" name="mdiFileOutline" size="lg" />
+    <OcIcon class="page-empty-state__icon" name="mdiCardsOutline" size="lg" />
     <h1>{{ t('app.editorEmpty.title') }}</h1>
     <p>{{ t('app.editorEmpty.subtitle') }}</p>
+    <div class="workspace-actions">
+      <OcButton icon="mdiPlus" size="lg" variant="solid" @click="emit('new-card')">{{ t('app.menu.newOpenCard') }}</OcButton>
+      <OcButton icon="mdiFolderOpenOutline" size="lg" variant="outline" @click="emit('open-file')">{{ t('app.menu.openFile') }}</OcButton>
+    </div>
   </section>
   <section v-else class="page-empty-state" :aria-label="t('app.workbenchEmpty.title')">
     <OcIcon class="page-empty-state__icon" name="mdiFolderOpenOutline" size="lg" />
@@ -68,8 +72,13 @@ const { t } = useI18n()
 
 .page-empty-state__icon {
   margin-bottom: var(--oc-space-xs);
-  color: var(--oc-fg-subtle);
+  color: var(--oc-accent);
+  padding: 16px;
+  border-radius: 18px;
+  background: var(--studio-tint);
+  box-sizing: content-box;
 }
+.workspace-actions { display:flex; gap:12px; margin-top:16px; flex-wrap:wrap; justify-content:center; }
 
 .page-empty-state h1,
 .page-empty-state p {
@@ -77,13 +86,13 @@ const { t } = useI18n()
 }
 
 .page-empty-state h1 {
-  font-size: var(--oc-text-lg);
+  font-size: max(19px,var(--oc-text-xl));
   font-weight: var(--font-weight-ui-title);
 }
 
 .page-empty-state p {
   max-width: 360px;
-  color: var(--oc-fg-subtle);
+  color: var(--oc-fg-muted);
   font-size: var(--oc-text-base);
   line-height: 1.5;
 }

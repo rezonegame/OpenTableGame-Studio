@@ -15,7 +15,7 @@ vi.mock('../../workspace/store/projectStore', () => ({
   useProjectStore: () => ({ projectPath: ref('D:/Cards/demo') }),
 }))
 
-it('replays the welcome guide after clearing all records with a project still open', async () => {
+it('keeps the welcome guide opt-in even after clearing records', async () => {
   const settings = useAppSettingsStore()
   await settings.initialize()
   settings.previewSetting('tutorials.seen', ['overview', 'welcome', 'workbench', 'initializeVersionControl', 'versionControl'])
@@ -23,13 +23,15 @@ it('replays the welcome guide after clearing all records with a project still op
   navigation.showSettings('general')
   const tutorial = useTutorialStore()
   tutorial.exit()
+  let startTour!: () => void
   const wrapper = mount(defineComponent({ setup() {
     initializeAppProjectActions({
       openProject: async () => false, openRecentProject: async () => false, relocateRecentProject: async () => null,
       newProject: async () => {}, openFile: async () => {}, exportTemplate: async () => {},
       cancelDeferredOpen: () => {}, closeProject: async () => 'completed', closeApplication: async () => 'completed',
     })
-    createWelcomePage()
+    const page = createWelcomePage()
+    startTour = () => (page.contentProps!.value as { onTour: () => void }).onTour()
     return () => h(OcTutorial, { session: tutorial.session.value, onExit: tutorial.exit })
   } }), { attachTo: document.body,
     global: { plugins: [createI18n({ legacy: false, locale: 'en-US', messages: { 'en-US': enUS } })] },
@@ -41,6 +43,8 @@ it('replays the welcome guide after clearing all records with a project still op
     expect(tutorial.session.value).toBeNull()
     navigation.selectSpace('welcome')
     await flushPromises()
+    expect(tutorial.session.value).toBeNull()
+    startTour()
     expect(tutorial.session.value?.tutorialId).toBe('overview')
   } finally {
     wrapper.unmount()

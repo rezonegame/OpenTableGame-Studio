@@ -11,6 +11,7 @@ export interface ServerEnvironment {
   appStorageRoot: string
   resourcesRoot: string
   platform: string
+  projectRoot?: string | null
   /** 便携版：软件存储跟着包走，落在资料库里。 */
   portable?: boolean
   /** 便携版的资料库目录。 */

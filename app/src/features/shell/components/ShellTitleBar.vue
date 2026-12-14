@@ -244,6 +244,7 @@ onBeforeUnmount(() => window.removeEventListener('keydown', handleWindowKeydown,
             && props.windowControls?.[controlIndex - 1]?.group !== 'window',
         }"
         type="button"
+        :aria-label="control.hoverTip || control.key"
         :data-tooltip="control.hoverTip || null"
         @click="emit('window-control', control.key)"
       >

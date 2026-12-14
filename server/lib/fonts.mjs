@@ -52,7 +52,13 @@ const WEIGHT_BY_SUBFAMILY = [
 ]
 
 /** 字体目录：系统字体与用户安装字体（后者可能不存在）。 */
-function fontDirectories() {
+export function fontDirectories(platform = process.platform) {
+  const home = os.homedir()
+  if (platform === 'darwin') return ['/System/Library/Fonts', '/Library/Fonts', path.join(home, 'Library/Fonts')]
+  if (platform === 'linux') {
+    const roots = (process.env.XDG_DATA_DIRS || '/usr/local/share:/usr/share').split(':').filter(dir => path.isAbsolute(dir))
+    return [...new Set([...roots.map(dir => path.join(dir, 'fonts')), path.join(process.env.XDG_DATA_HOME || path.join(home, '.local/share'), 'fonts'), path.join(home, '.fonts')])]
+  }
   const windowsRoot = process.env.SystemRoot || process.env.windir || 'C:\\Windows'
   const localAppData = process.env.LOCALAPPDATA || path.join(os.homedir(), 'AppData', 'Local')
   return [
@@ -72,6 +78,10 @@ async function listFontFiles(directory) {
   }
   try {
     for await (const entry of dir) {
+      if (entry.isDirectory()) {
+        for (const file of await listFontFiles(path.join(directory, entry.name))) files.push(file)
+        continue
+      }
       // Windows 字体目录里存在指向用户字体的重解析点，符号链接也要收
       if (!entry.isFile() && !entry.isSymbolicLink()) continue
       if (!FONT_FILE_EXTENSIONS.has(path.extname(entry.name).toLowerCase())) continue

@@ -231,30 +231,4 @@
   display: none;
 }
 
-/*
- * 卡片展开时它占住右下角；欢迎页的标题、副标题是居中的，会被压住。
- * 这里给居中内容让出卡片那一侧的宽度（背景不受影响，它是绝对定位铺满的）。
- */
-html[data-oc-guide-open='1'] .page-empty-state {
-  padding-right: min(360px, 38vw);
-}
-
-@media (max-width: 700px) {
-  .oc-guide {
-    right: var(--oc-space-sm);
-    left: var(--oc-space-sm);
-    bottom: var(--oc-space-sm);
-    width: auto;
-  }
-
-  /* 窄屏上卡片变成底部横条，改成给下方留位置 */
-  html[data-oc-guide-open='1'] .page-empty-state {
-    padding-right: 0;
-    padding-bottom: min(300px, 40vh);
-  }
-
-  .oc-guide-fab {
-    right: var(--oc-space-sm);
-    bottom: var(--oc-space-sm);
-  }
-}
+@media (max-width: 700px) { .oc-guide { left: 8px; right: 8px; width:auto; } }

@@ -285,6 +285,7 @@ export function createWorkbenchPage(options: {
 
 
   const {
+    projectEntries,
     projectTreeData,
     projectManagementTreeData,
     projectManagementExpandedKeys,
@@ -730,6 +731,12 @@ export function createWorkbenchPage(options: {
   return {
     page, versionControl, handleChangesNodeActivate, openProject: app.openProject,
     openFile: openFileFromPicker, open: openEditorSession,
+    search: {
+      entries: projectEntries,
+      async open(path: string) {
+        if (await handleOpenFile(path)) showPrimarySpacePage('workbench')
+      },
+    },
     projectExport: {
       ...projectExportStorage, running: isProjectExportRunning, prepare: prepareProjectExport, run: runProjectExport,
       planPreview: planProjectExportPreview, renderPreviewPage: renderProjectExportPreviewPage, releasePreview: releaseProjectExportPreview,

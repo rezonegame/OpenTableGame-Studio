@@ -1,7 +1,7 @@
 {
   "name": "opencard-web-app",
   "private": true,
-  "version": "0.6.0-portable",
+  "version": "0.6.1-portable",
   "description": "OpenCard 本地 Web 版前端（上游业务代码 + 本地适配层）",
   "type": "module",
   "scripts": {

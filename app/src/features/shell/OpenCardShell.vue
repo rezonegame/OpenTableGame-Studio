@@ -3,6 +3,8 @@
   <main class="shell-root open-card-shell">
     <ShellTitleBar
       :collapsed="effectiveSidebarCollapsed"
+      :search-label="locale.startsWith('zh') ? '搜索文件和命令' : 'Search files and commands'"
+      @open-commands="openCommands"
       :brand-label="titleBarBrandLabel"
       :menu-groups="titleBarMenus"
       :app-actions="titleBarAppActions"
@@ -18,6 +20,9 @@
       @window-control="handleWindowControl"
       @cancel-task="cancelShellProgressTask"
     />
+
+    <ShellQuickSearch v-if="searchOpen" :project-path="projectPath" @close="searchOpen = false"
+      @command="dispatchSearchCommand" />
 
     <div
       class="shell-main"
@@ -148,6 +153,7 @@ import { appOutputEntries, clearAppOutputEntries } from '../logging/appOutput'
 import ShellBottomPanel, { type ShellBottomPanelTab } from './components/ShellBottomPanel.vue'
 import ShellOverlayHost from './components/ShellOverlayHost.vue'
 import ShellSidebar from './components/ShellSidebar.vue'
+import ShellQuickSearch from './components/ShellQuickSearch.vue'
 import ShellTitleBar from './components/ShellTitleBar.vue'
 import ShellSpaceRail from './components/ShellSpaceRail.vue'
 import ShellPageFrame from './components/ShellPageFrame.vue'
@@ -271,8 +277,24 @@ async function runShellCommand(key: string): Promise<void> {
     case 'toggle-fullscreen': await toggleWindowFullscreen(); return
   }
 }
+const searchOpen = ref(false)
+function openCommands() {
+  if (app.application.busy.value || document.querySelector('dialog[open], [aria-modal="true"], .oc-guide.is-open')) return
+  searchOpen.value = true
+}
+function dispatchSearchCommand(key: string) {
+  if (key === 'export') handleSpaceSelect('export')
+  else void runShellCommand(key).catch(error => notifyError(String(error)))
+}
 async function handleGlobalKeydown(event: KeyboardEvent): Promise<void> {
-  if (event.defaultPrevented || event.isComposing) return
+  if (event.defaultPrevented || event.isComposing || searchOpen.value) return
+  if ((event.ctrlKey || event.metaKey) && !event.shiftKey && !event.altKey && event.key.toLowerCase() === 'k') {
+    if (event.target instanceof HTMLElement && (event.target.isContentEditable ||
+      event.target.closest('input, textarea, select, .monaco-editor, [role="textbox"]'))) return
+    event.preventDefault()
+    if (!event.repeat) openCommands()
+    return
+  }
   if (event.key === 'F11') {
     event.preventDefault()
     if (!event.repeat) await toggleWindowFullscreen()

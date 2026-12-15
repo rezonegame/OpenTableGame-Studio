@@ -3,9 +3,6 @@ import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue';
 import OcIcon from '../../../components/base/OcIcon.vue';
 import OcActionBar from '../../../components/standard/OcActionBar.vue';
 import OcOverlayMarker from '../../../components/standard/OcOverlayMarker.vue';
-import OcPhaseImage from '../../../components/standard/OcPhaseImage.vue';
-import wordmarkBrightness from '../../../assets/opencard-wordmark-brightness-map.png';
-import wordmarkPhase from '../../../assets/opencard-wordmark-phase-map.png';
 import AppearanceShaderPreview from '../../settings/components/AppearanceShaderPreview.vue';
 import ShellTitleBarNotice from './ShellTitleBarNotice.vue';
 import ShellNoticePanel from './ShellNoticePanel.vue';
@@ -23,6 +20,7 @@ import type {
 const props = defineProps<{
   collapsed: boolean;
   brandLabel: string;
+  searchLabel?: string;
   menuGroups: ShellTitleBarMenuGroup[];
   appActions?: ShellTitleBarAppAction[];
   tasks?: readonly ShellProgressTask[];
@@ -35,6 +33,7 @@ const props = defineProps<{
 }>();
 
 const emit = defineEmits<{
+  'open-commands': [];
   'toggle-sidebar': [];
   'app-action': [actionKey: string];
   'window-control': [actionKey: string];
@@ -207,16 +206,20 @@ onBeforeUnmount(() => window.removeEventListener('keydown', handleWindowKeydown,
         @focusin="openTaskPanel"
         @focusout="scheduleTaskPanelClose"
       >
-        <OcPhaseImage
+        <button
           v-if="!props.tasks?.length"
-          class="titlebar-brand-wordmark"
-          :src="wordmarkPhase"
-          :brightness-src="wordmarkBrightness"
-          fit="contain"
-          alt="OpenCard"
-          :duration-ms="12_000"
-          direction="reverse"
-        />
+          type="button"
+          class="titlebar-search"
+          :aria-label="props.searchLabel"
+          :title="props.searchLabel"
+          aria-haspopup="dialog"
+          aria-keyshortcuts="Control+k Meta+k"
+          @click="emit('open-commands')"
+        >
+          <OcIcon name="mdiMagnify" size="sm" />
+          <span>{{ props.searchLabel }}</span>
+          <kbd>{{ nativeMacosControls ? '⌘ K' : 'Ctrl K' }}</kbd>
+        </button>
         <span v-else class="titlebar-brand">{{ props.brandLabel }}</span>
       </div>
     </div>

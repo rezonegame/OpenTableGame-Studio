@@ -6,9 +6,13 @@
   --studio-tint: color-mix(in srgb, var(--oc-accent) 10%, transparent);
 }
 .shell-root .titlebar { border-bottom:1px solid var(--studio-line); background:var(--oc-bg-surface); padding-inline:10px; }
-.titlebar .titlebar-brand-wordmark { height:24px; }
 .titlebar .titlebar-icon-window { display:none; }
 .titlebar .titlebar-right { padding-right:38px; }
+@media (min-width:1001px) {
+  /* Balance the space reserved for the guide button on the right. */
+  .titlebar:has(.titlebar-search) .titlebar-left { flex-basis:38px; }
+}
+.titlebar-search .oc-icon { width:16px; height:16px; }
 .shell-main .shell-space-rail { border-radius:0; border-right: 1px solid var(--studio-line); background:var(--oc-bg-surface); overflow-y:auto; scrollbar-width:thin; }
 .shell-main .shell-space-rail__items { padding: 10px 7px 2px; gap:4px; }
 .shell-main .shell-space-rail__item {

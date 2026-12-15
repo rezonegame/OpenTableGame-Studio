@@ -19,7 +19,6 @@ import {
   clearMicaBackdrop,
   isMicaBackdropAvailable,
 } from "./features/shell/services/windowBackdropMaterial";
-import { warmCodeEditorOnIdle } from "./features/editor-runtime/services/warmCodeEditor";
 import { runStorageMaintenance } from "./features/shell/services/storageMaintenance";
 import { CACHE_GIB_BYTES } from "./shared/storage/appCache";
 import "./features/shell/shell.css";
@@ -241,8 +240,6 @@ async function bootstrap(): Promise<void> {
   });
   window.requestAnimationFrame(() => {
     dismissStartupCover();
-    // 首帧之后再预热代码编辑器，既不占用启动路径，又能让首次打开文件时已经就绪。
-    warmCodeEditorOnIdle();
     window.setTimeout(() => recordStartupTiming("first frame painted"), 0);
   });
 }

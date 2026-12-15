@@ -45,6 +45,7 @@ async function probeRecentProject(
 export function useRecentProjectSnapshots(options: {
   recentProjects: Readonly<Ref<readonly string[]>>
   fs?: RecentProjectFileSystem
+  showCovers?: Readonly<Ref<boolean>>
 }) {
   const snapshots = ref<ReadonlyMap<string, RecentProjectSnapshot>>(new Map())
   let revision = 0
@@ -54,13 +55,13 @@ export function useRecentProjectSnapshots(options: {
     const paths = options.recentProjects.value
     const fs = options.fs ?? fileSystemService
     const entries = await Promise.all(paths.map((path, index) => (
-      probeRecentProject(fs, path, index < WELCOME_COVER_SOURCE_LIMIT)
+      probeRecentProject(fs, path, options.showCovers?.value !== false && index < WELCOME_COVER_SOURCE_LIMIT)
     )))
     if (current !== revision) return
     snapshots.value = new Map(entries)
   }
 
-  watch(options.recentProjects, () => { void refresh() }, { immediate: true })
+  watch([options.recentProjects, () => options.showCovers?.value], () => { void refresh() }, { immediate: true })
 
   return { snapshots: readonly(snapshots), refresh }
 }

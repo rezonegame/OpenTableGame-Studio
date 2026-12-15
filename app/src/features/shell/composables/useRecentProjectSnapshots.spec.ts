@@ -66,6 +66,19 @@ describe('useRecentProjectSnapshots', () => {
     expect(withCover).toEqual(paths.slice(0, WELCOME_COVER_SOURCE_LIMIT))
   })
 
+  it('skips cover reads when the welcome background is off', async () => {
+    const showCovers = ref(false)
+    const files = projectFiles('One', 'cover.png')
+    files.set('/One', '')
+    const fs = createFileSystem(files)
+    const reads = vi.spyOn(fs, 'readFile')
+    const { snapshots } = useRecentProjectSnapshots({ recentProjects: ref(['/One']), fs, showCovers })
+    await vi.waitFor(() => expect(snapshots.value.size).toBe(1))
+    expect(reads).not.toHaveBeenCalled()
+    showCovers.value = true
+    await vi.waitFor(() => expect(snapshots.value.get(recentProjectKey('/One'))?.cover).toBeTruthy())
+  })
+
   it('reprobes when the recent project list changes', async () => {
     const files = new Map<string, string>([...projectFiles('One', 'cover.png')])
     files.set('/One', '')

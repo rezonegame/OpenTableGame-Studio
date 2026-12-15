@@ -291,9 +291,13 @@ async function handleFs(request, response, body) {
     }
     case 'readDir': {
       const directory = requireString(body.path, 'path')
-      let names = []
+      const foldersOnly = body.foldersOnly === true
+      let names
       try {
-        names = await fs.readdir(directory)
+        names = foldersOnly
+          ? (await fs.readdir(directory, { withFileTypes: true }))
+            .filter(entry => entry.isDirectory() || entry.isSymbolicLink()).map(entry => entry.name)
+          : await fs.readdir(directory)
       } catch (error) {
         // 目录不存在：当成「这里还没有东西」，不要给前端一个 500。
         // （前端适配层会把 missing 翻译成异常，界面提示照旧，但控制台不再报错。）
@@ -301,11 +305,12 @@ async function handleFs(request, response, body) {
         throw error
       }
       const entries = []
-      for (const name of names) {
-        try {
-          entries.push(await directoryEntry(path.join(directory, name), name))
-        } catch {
-          /* 读不到就当它不存在。 */
+      // Bound outstanding I/O even on slow drives. Preserve enumeration order and symlink semantics.
+      for (let i = 0; i < names.length; i += 16) {
+        const batch = await Promise.all(names.slice(i, i + 16).map(name =>
+          directoryEntry(path.join(directory, name), name).catch(() => null)))
+        for (const entry of batch) {
+          if (entry && (!foldersOnly || entry.isDirectory)) entries.push(entry)
         }
       }
       return sendJson(response, 200, { entries })
@@ -567,7 +572,7 @@ const server = http.createServer(async (request, response) => {
         appStorageRoot: appStorageRoot(),
         resourcesRoot: resourcesRoot,
         platform: process.platform,
-        version: '0.6.0-portable',
+        version: '0.6.1-portable',
         projectRoot: projectRoot(),
         // 便携版：前端要把 homeDir 指到资料库，软件存储才会落在包内。
         portable: isPortableLayout,

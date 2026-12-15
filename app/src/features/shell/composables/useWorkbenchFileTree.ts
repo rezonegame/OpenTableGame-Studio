@@ -493,6 +493,7 @@ export function useWorkbenchFileTree(options: UseWorkbenchFileTreeOptions) {
   )
 
   return {
+    projectEntries: () => projectProjection.value.byKey.values(),
     projectTreeData,
     projectManagementTreeData,
     projectManagementExpandedKeys,

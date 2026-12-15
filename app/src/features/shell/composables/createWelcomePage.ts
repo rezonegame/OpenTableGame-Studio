@@ -18,6 +18,7 @@ export function createWelcomePage(): SpacePage {
   const { isWelcome } = useShellNavigation()
   const feature = useWelcomePageState({
     projectPath, isWelcomeMode: isWelcome,
+    showCovers: computed(() => settings.settings.value.workspace.showWelcomeBackground),
     openRecentProject: app.openRecentProject, relocateRecentProject: app.relocateRecentProject,
   })
   const recent = computed(() => useAppStateStore().state.value.projects.recent.find(path =>

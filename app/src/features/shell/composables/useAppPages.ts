@@ -82,7 +82,7 @@ function createAppPages(destroyWindow: () => Promise<void>) {
     onFeedbackPageChange: (page: typeof services.feedbackCenterPage.value) => { services.feedbackCenterPage.value = page },
     onCloseFeedback: () => { services.feedbackCenterPage.value = null },
   }))
-  return { pages, currentPage, spaces, application, services, globalOverlayProps, menuContribution }
+  return { pages, currentPage, spaces, application, services, globalOverlayProps, menuContribution, search: workbench.search }
 }
 
 let appPages: ReturnType<typeof createAppPages> | undefined

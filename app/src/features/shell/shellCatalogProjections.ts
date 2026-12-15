@@ -74,7 +74,11 @@ export function createRecentProjectTreeData(
   translate: ShellCatalogLabels,
 ): OcNodeCollection {
   const items = new Map<string, OcNode>()
-  const rootKeys = paths.map(path => {
+  const labels = paths.map(path => path.split(/[/\\]/).filter(Boolean).pop() || path)
+  const counts = new Map<string, number>()
+  for (const label of labels) counts.set(label, (counts.get(label) ?? 0) + 1)
+  const rootKeys = paths.map((path, index) => {
+    const label = labels[index]!
     const key = recentProjectKey(path)
     const isMissing = availability.get(key) === false
     const actions: OcNodeAction[] = [isMissing
@@ -83,8 +87,8 @@ export function createRecentProjectTreeData(
     if (!isMissing) actions.push({ key: RECENT_PROJECT_REVEAL_ACTION_KEY, title: translate('sidebar.fileActions.reveal'), icon: 'mdiFolderOpenOutline' })
     actions.push({ key: RECENT_PROJECT_REMOVE_ACTION_KEY, title: translate('sidebar.removeRecentProject'), icon: 'mdiClose' })
     items.set(key, {
-      label: path.split(/[/\\]/).filter(Boolean).pop() || path,
-      tail: [path, ...actions],
+      label,
+      tail: counts.get(label)! > 1 ? [path.split(/[/\\]/).filter(Boolean).slice(-2)[0] || path, ...actions] : actions,
       visual: { type: 'icon', icon: isMissing ? 'mdiFolderAlertOutline' : 'mdiFolderOpenOutline', ...(isMissing ? { iconTone: 'warning' as const } : {}) },
     })
     return key

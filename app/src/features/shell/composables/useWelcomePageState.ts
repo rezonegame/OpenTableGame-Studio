@@ -17,6 +17,7 @@ import { createWelcomeSection } from '../sections/welcomeSection'
 
 export function useWelcomePageState(options: {
   projectPath: Readonly<Ref<string>>
+  showCovers?: Readonly<Ref<boolean>>
   isWelcomeMode: Readonly<Ref<boolean>>
   openRecentProject: (path: string) => Promise<unknown>
   relocateRecentProject: (path: string) => Promise<unknown>
@@ -24,6 +25,7 @@ export function useWelcomePageState(options: {
   const { t, locale } = useI18n()
   const appStateStore = useAppStateStore()
   const recentProjectSnapshots = useRecentProjectSnapshots({
+    showCovers: options.showCovers,
     recentProjects: computed(() => appStateStore.state.value.projects.recent),
   })
   const recentProjectAvailability = computed<ReadonlyMap<string, boolean>>(() => new Map(

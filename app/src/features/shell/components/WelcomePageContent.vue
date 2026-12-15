@@ -15,11 +15,11 @@ const emit = defineEmits<{
 }>()
 
 const props = withDefaults(defineProps<{
-  /** 最近打开项目的封面；背景封面墙会与内置素材混合展示。 */
+  /** 最近打开项目的封面，仅展示少量静态缩略图。 */
   covers?: readonly WelcomeCoverWallCover[]
   /** 侧栏"最近打开的项目"选中的项目 Key，用于突出对应封面。 */
   highlightKeys?: readonly string[]
-  /** 欢迎页背景效果（桌游封面墙 + 引力背景）是否显示；由欢迎页从设置里读出。 */
+  /** 是否显示欢迎页插画和项目封面。 */
   backgroundVisible?: boolean
   recentPath?: string
 }>(), {
@@ -51,7 +51,7 @@ const { t, locale } = useI18n()
         </OcButton>
       </div>
       <div class="welcome-links">
-        <button v-if="props.recentPath" :title="props.recentPath" @click="emit('continue-project')">{{ locale.startsWith("zh") ? "继续编辑" : "Resume" }} · {{ props.recentPath.split("/").pop() }}</button>
+        <button v-if="props.recentPath" :title="props.recentPath" @click="emit('continue-project')">{{ locale.startsWith("zh") ? "继续编辑" : "Resume" }} · {{ props.recentPath.split(/[/\\]/).pop() }}</button>
         <button @click="emit('tour')">{{ locale.startsWith("zh") ? "界面导览" : "Take a tour" }} ↗</button>
       </div>
     </div>

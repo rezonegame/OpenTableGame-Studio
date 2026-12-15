@@ -5,7 +5,7 @@
   font: max(14px, var(--oc-text-base))/1.5 var(--oc-font-sans);
 }
 .oc-web-dialog[open] {display:flex; flex-direction:column; gap:12px;}
-.oc-web-dialog::backdrop {background:#0d272844; backdrop-filter:blur(5px)}
+.oc-web-dialog::backdrop {background:#0d272844}
 .oc-web-dialog :is(.picker-heading,header,footer,nav){display:flex;align-items:center;gap:10px;flex:none;}
 .oc-web-dialog .picker-heading { justify-content:space-between; margin-bottom:4px; }
 .oc-web-dialog strong{font-size:18px;font-weight:650;}
@@ -30,4 +30,9 @@
 .oc-web-dialog footer button {min-width:76px;}
 .oc-web-dialog footer button.primary {background:var(--oc-accent);color:var(--oc-accent-fg);font-weight:600;}
 .oc-web-dialog footer input {flex:3;}
+.oc-web-dialog footer .picker-pages {display:flex;align-items:center;gap:6px;font-size:13px;white-space:nowrap;}
+.oc-web-dialog footer .picker-pages[hidden] {display:none;}
+.oc-web-dialog footer .picker-pages button {min-width:32px;min-height:32px;padding:2px 6px;font-size:18px;}
+.oc-web-dialog button.oc-web-dialog-row:focus-visible {outline:2px solid var(--oc-accent);outline-offset:-2px;}
+@media(max-width:680px){.oc-web-dialog footer {flex-wrap:wrap;}.oc-web-dialog footer input {min-width:100%;order:-1;}}
 @media(max-width:540px){ .oc-web-dialog {padding:12px;gap:6px;} .oc-web-dialog footer {flex-wrap:wrap;} .oc-web-dialog footer input {min-width:100%;order:-1;} }

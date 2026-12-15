@@ -116,8 +116,8 @@ export async function lstat(path: string): Promise<FileInfo> {
 }
 
 /** 列目录（不递归）。目录不存在时抛错，语义与 Tauri 的 fs 插件一致。 */
-export async function readDir(path: string): Promise<DirEntry[]> {
-  const result = await call<FsResponse & { missing?: boolean }>('readDir', { path })
+export async function readDir(path: string, options?: { foldersOnly?: boolean }): Promise<DirEntry[]> {
+  const result = await call<FsResponse & { missing?: boolean }>('readDir', { path, foldersOnly: options?.foldersOnly })
   if (result.missing) throw new Error(`目录不存在：${path}`)
   return result.entries ?? []
 }

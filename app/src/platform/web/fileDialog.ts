@@ -69,7 +69,15 @@ export async function pickPath(options: PickerOptions & { mode: 'open' | 'save' 
   heading.append(element('strong', title), search)
   header.append(address)
   locations.append(hidden)
-  footer.append(status)
+  const pages = element('div', '', 'picker-pages')
+  const prev = element('button','‹')
+  const next = element('button','›')
+  const pageNumber = element('span')
+  prev.setAttribute('aria-label', t('上一页','Previous page'))
+  next.setAttribute('aria-label', t('下一页','Next page'))
+  pages.hidden = true
+  pages.append(prev,pageNumber,next)
+  footer.append(status,pages)
   if (saving) footer.append(name)
   footer.append(cancel,confirm)
   modal.append(heading,header,locations,list,footer)
@@ -84,16 +92,40 @@ export async function pickPath(options: PickerOptions & { mode: 'open' | 'save' 
     confirm.disabled = busy || !current || address.value !== current ||
       (saving ? !name.value.trim() : !folder && !selected.size)
   }
+  const pageSize = 60
+  const collator = new Intl.Collator(undefined, {numeric:true})
+  let visible: DirEntry[] = []
+  let page = 0
+  function updateStatus() {
+    status.textContent = selected.size && !saving ? t('已选 ','Selected ') + selected.size : visible.length + t(' 项',' items')
+    status.title = status.textContent
+    updateConfirm()
+  }
   function render() {
     const needle = search.value.trim().toLowerCase()
-    const visible = entries.filter(entry => {
+    visible = entries.filter(entry => {
       if (entry.name.startsWith('.') && hidden.getAttribute('aria-pressed') !== 'true' && !needle.startsWith('.')) return false
       const lower = entry.name.toLowerCase()
       return lower.includes(needle) && (entry.isDirectory || (!folder && (!extensions.length || extensions.some(ext => ext === '*' || lower.endsWith('.'+ext)))))
     })
+    showPage(0)
+  }
+  function showPage(index: number, focus?: 'first' | 'last') {
+    const total = Math.ceil(visible.length / pageSize)
+    if (index < 0 || index >= Math.max(1,total)) return
+    page = index
+    pages.hidden = total <= 1
+    pageNumber.textContent = (page + 1) + ' / ' + total
+    prev.disabled = page === 0
+    next.disabled = page + 1 >= total
     list.replaceChildren()
-    if (!visible.length) list.append(element('div',needle ? t('没有匹配项','No matches') : t('当前文件夹没有可选内容','No items here'),'picker-empty'))
-    for (const entry of visible) {
+    list.scrollTop = 0
+    if (!visible.length) {
+      const empty = folder ? t('没有可见的子文件夹，可直接选择此位置','No visible subfolders. Select this folder below.')
+        : t('当前文件夹没有可选内容','No items here')
+      list.append(element('div',search.value.trim() ? t('没有匹配项','No matches') : empty,'picker-empty'))
+    }
+    for (const entry of visible.slice(page * pageSize, (page + 1) * pageSize)) {
       const target = full(entry.name)
       const row = element('button','','oc-web-dialog-row')
       row.title = entry.name
@@ -108,15 +140,25 @@ export async function pickPath(options: PickerOptions & { mode: 'open' | 'save' 
         if (options.multiple && !saving) {
           if (selected.has(target)) selected.delete(target)
           else selected.add(target)
-        } else { selected = new Set([target]); name.value = entry.name }
-        render()
-        list.querySelectorAll('button')[visible.indexOf(entry)]?.focus({preventScroll:true})
+        } else {
+          const previous = list.querySelector('.is-selected')
+          previous?.classList.remove('is-selected')
+          previous?.setAttribute('aria-pressed','false')
+          selected = new Set([target])
+          name.value = entry.name
+        }
+        row.classList.toggle('is-selected',selected.has(target))
+        row.setAttribute('aria-pressed',String(selected.has(target)))
+        updateStatus()
       }
+      if (!entry.isDirectory && !options.multiple && !saving) row.ondblclick = () => confirm.click()
       list.append(row)
     }
-    status.textContent = selected.size && !saving ? t('已选 ','Selected ') + selected.size : visible.length + t(' 项',' items')
-    updateConfirm()
+    updateStatus()
+    if (focus) list.querySelector<HTMLButtonElement>('button:' + focus + '-child')?.focus()
   }
+  prev.onclick = () => showPage(page - 1)
+  next.onclick = () => showPage(page + 1)
   async function navigate(target: string, initial = false) {
     const seq = ++revision
     const destination = windows ? target.replace(/\//g, '\\') : target
@@ -125,10 +167,10 @@ export async function pickPath(options: PickerOptions & { mode: 'open' | 'save' 
     status.textContent = t('读取中…','Loading…')
     try {
       if (!absolute(destination)) throw Error(t('请输入绝对路径','Enter an absolute path'))
-      const result = await readDir(destination)
+      const result = await readDir(destination, { foldersOnly: folder })
       if (seq !== revision) return
       current = destination
-      entries = result.sort((a,b) => Number(b.isDirectory)-Number(a.isDirectory) || a.name.localeCompare(b.name,undefined,{numeric:true}))
+      entries = result.sort((a,b) => Number(b.isDirectory)-Number(a.isDirectory) || collator.compare(a.name,b.name))
       address.value = current
       selected.clear()
       search.value = ''
@@ -158,27 +200,41 @@ export async function pickPath(options: PickerOptions & { mode: 'open' | 'save' 
   void drives.then(paths => { for (const drive of paths) shortcut(drive,() => drive) })
   hidden.onclick = () => { hidden.setAttribute('aria-pressed',String(hidden.getAttribute('aria-pressed') !== 'true')); render() }
   address.oninput = () => { revision++; busy = false; updateConfirm() }
-  address.onkeydown = event => { if (event.key === 'Enter') void navigate(address.value) }
-  search.oninput = render
+  address.onkeydown = event => { if (!event.isComposing && event.key === 'Enter') void navigate(address.value) }
+  search.oninput = () => {
+    if (!options.multiple && !saving) selected.clear()
+    render()
+  }
   search.onkeydown = event => {
+    if (event.isComposing) return
     if (event.key === 'Enter' || event.key === 'ArrowDown') {
       event.preventDefault()
       const first = list.querySelector('button')
-      if (event.key === 'Enter' && list.childElementCount === 1) first?.click()
+      if (event.key === 'Enter' && visible.length === 1) first?.click()
       else first?.focus()
     }
   }
   list.onkeydown = event => {
-    if (!['ArrowDown','ArrowUp'].includes(event.key)) return
+    if (!['ArrowDown','ArrowUp','PageDown','PageUp'].includes(event.key)) return
+    if (event.key.startsWith('Page')) {
+      event.preventDefault()
+      showPage(page + (event.key === 'PageDown' ? 1 : -1), 'first')
+      return
+    }
     event.preventDefault()
     const row = event.target as HTMLElement
     const next = event.key === 'ArrowDown' ? row.nextElementSibling : row.previousElementSibling
     if (next instanceof HTMLElement) next.focus()
+    else if (event.key === 'ArrowDown') showPage(page + 1,'first')
+    else if (page) showPage(page - 1,'last')
+    else search.focus()
   }
   name.oninput = updateConfirm
-  name.onkeydown = event => { if (event.key === 'Enter') confirm.click() }
+  name.onkeydown = event => { if (!event.isComposing && event.key === 'Enter') confirm.click() }
   modal.onkeydown = event => {
     event.stopPropagation()
+    if (event.isComposing) return
+    if (event.key === 'Escape') { event.preventDefault(); modal.close(); return }
     if ((event.metaKey || event.ctrlKey) && event.key === 'l') { event.preventDefault(); address.select() }
     if (event.altKey && event.key === 'ArrowUp') { event.preventDefault(); void navigate(parentOf(current)) }
   }

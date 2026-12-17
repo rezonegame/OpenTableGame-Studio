@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, ref } from "vue";
+import { computed, ref, onMounted, onUnmounted, shallowRef, watch } from "vue";
 import type { Draft, Piece } from "./model";
 import { resolved } from "./model";
 const props = defineProps<{ d: Draft; selected: Piece | undefined }>();
@@ -13,13 +13,83 @@ const x = ref(0),
   z = ref(1),
   link = ref(""),
   surface = ref<HTMLElement>();
-const byId = computed(() => new Map(props.d.items.map((p) => [p.id, p])));
-const edges = computed(() =>
-  props.d.links.map(([a, b]) => [byId.value.get(a)!, byId.value.get(b)!]),
+const width = ref(0),
+  height = ref(0);
+let observer: ResizeObserver;
+onMounted(() => {
+  observer = new ResizeObserver(([e]) => {
+    width.value = e.contentRect.width;
+    height.value = e.contentRect.height;
+  });
+  observer.observe(surface.value!);
+});
+onUnmounted(() => observer.disconnect());
+// Cache plain geometry so panning does not traverse reactive documents.
+const bounds = computed(() =>
+  props.d.items.map((p) => ({ p, x: p.x, y: p.y })),
 );
+const region = computed(() => ({
+  left: (-x.value - 300) / z.value,
+  top: (-y.value - 200) / z.value,
+  right: (width.value - x.value + 300) / z.value,
+  bottom: (height.value - y.value + 200) / z.value,
+}));
+const visible = computed(() => {
+  const r = region.value;
+  return bounds.value
+    .filter(
+      (b) =>
+        b.x + 220 > r.left &&
+        b.x < r.right &&
+        b.y + 148 > r.top &&
+        b.y < r.bottom,
+    )
+    .map((b) => b.p);
+});
+const byId = computed(() => new Map(props.d.items.map((p) => [p.id, p])));
+const segments = computed(() =>
+  props.d.links.flatMap(([s, t]) => {
+    const a = byId.value.get(s),
+      b = byId.value.get(t);
+    if (!a || !b) return [];
+    return [
+      {
+        a,
+        b,
+        l: Math.min(a.x, b.x),
+        r: Math.max(a.x, b.x) + 220,
+        t: Math.min(a.y, b.y),
+        bott: Math.max(a.y, b.y) + 148,
+      },
+    ];
+  }),
+);
+const edges = computed(() => {
+  const r = region.value;
+  return segments.value.filter(
+    (s) => s.r > r.left && s.l < r.right && s.bott > r.top && s.t < r.bottom,
+  );
+});
+watch(byId, (map) => {
+  if (!map.has(link.value)) link.value = "";
+});
+const preview = shallowRef<{ p: Piece; x: number; y: number }>();
+function pos(p: Piece) {
+  return preview.value?.p === p ? preview.value : p;
+}
+function finish() {
+  const v = preview.value;
+  if (v) {
+    v.p.x = v.x;
+    v.p.y = v.y;
+  }
+  preview.value = undefined;
+  drag = undefined;
+}
+onUnmounted(finish);
 let drag: { x: number; y: number; p?: Piece } | undefined;
 function start(e: PointerEvent, p?: Piece) {
-  if (e.button !== 0) return;
+  if (e.button !== 0 || drag) return;
   if (p) {
     emit("select", p);
     if (link.value) {
@@ -36,8 +106,9 @@ function move(e: PointerEvent) {
   const dx = e.clientX - drag.x,
     dy = e.clientY - drag.y;
   if (drag.p) {
-    drag.p.x += dx / z.value;
-    drag.p.y += dy / z.value;
+    // Commit one document mutation per gesture, independent of pointer frequency.
+    const v = pos(drag.p);
+    preview.value = { p: drag.p, x: v.x + dx / z.value, y: v.y + dy / z.value };
   } else {
     x.value += dx;
     y.value += dy;
@@ -68,8 +139,9 @@ function center() {
     @wheel.prevent="zoom"
     @pointerdown="start($event)"
     @pointermove="move"
-    @pointerup="drag = undefined"
-    @pointercancel="drag = undefined"
+    @pointerup="finish"
+    @lostpointercapture="finish"
+    @pointercancel="finish"
     @dblclick.self="
       emit('add', ($event.offsetX - x) / z, ($event.offsetY - y) / z)
     "
@@ -86,22 +158,22 @@ function center() {
     >
       <svg width="1" height="1" style="overflow: visible; pointer-events: none">
         <line
-          v-for="([a, b], i) in edges"
+          v-for="({ a, b }, i) in edges"
           :key="i"
-          :x1="a.x + 110"
-          :y1="a.y + 70"
-          :x2="b.x + 110"
-          :y2="b.y + 70"
+          :x1="pos(a).x + 110"
+          :y1="pos(a).y + 70"
+          :x2="pos(b).x + 110"
+          :y2="pos(b).y + 70"
           stroke="#7b998b"
           stroke-width="3"
         />
       </svg>
       <button
-        v-for="p in d.items"
+        v-for="p in visible"
         :key="p.id"
         class="memo"
         :class="{ active: selected === p, isCard: p.kind === 'card' }"
-        :style="{ left: p.x + 'px', top: p.y + 'px' }"
+        :style="{ left: pos(p).x + 'px', top: pos(p).y + 'px' }"
         @pointerdown.stop="start($event, p)"
         @click.prevent="emit('select', p)"
       >

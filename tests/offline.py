@@ -44,6 +44,28 @@ hit('← 启动台');p.locator('input[type=file]').set_input_files('portable/stu
 p.locator('nav button').nth(1).click()
 hit('＋ 便签');hit('转为卡牌')
 assert p.locator('.playing').count()==3
+hit('← 启动台')
+import json,uuid,time
+d=json.loads(Path('portable/studio.json').read_text(encoding='utf8'))
+d['tool']=0
+d['items']=[dict(d['items'][0],id=str(uuid.uuid4()),x=i%40*275+30,y=i//40*186+30,title=f'便签 {i+1}') for i in range(1000)]
+d['links']=[[d['items'][i]['id'],d['items'][i+1]['id']] for i in range(999)]
+start=time.monotonic()
+p.locator('input[type=file]').set_input_files(dict(name='1000.json',mimeType='application/json',buffer=json.dumps(d).encode()))
+p.locator('.memo').first.wait_for()
+print('Open ms',round((time.monotonic()-start)*1000),'DOM cards',p.locator('.memo').count(),'lines',p.locator('line').count())
+p.mouse.move(250,180);p.mouse.down()
+start=time.monotonic()
+p.mouse.move(350,200,steps=30)
+p.mouse.up()
+print('30 drag steps ms',round((time.monotonic()-start)*1000))
+p.wait_for_timeout(600)
+p.reload();p.locator('.row').first.click()
+print(p.locator('.memo').first.get_attribute('style'))
+
+assert p.locator('.memo').count()<100
+assert '130px' in p.locator('.memo').first.get_attribute('style')
 print('PASS')
 b.close()
 w.stop()
+

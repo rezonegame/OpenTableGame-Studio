@@ -2,7 +2,7 @@
 import { diffCopy, syncCopy } from "./variables";
 import { computed, onMounted, ref } from "vue";
 import { printable } from "./stage";
-import type { Shape } from "./atlas";
+import { gridFor, type Shape } from "./atlas";
 const props = defineProps<{
   initialShape: "card" | "square";
   d: Draft;
@@ -101,8 +101,12 @@ function run(print: boolean) {
       <label
         >配件样式<select v-model="shape">
           <option value="card">卡牌 · 63 × 88 mm</option>
-          <option value="square">方形板块 · 40 mm</option>
-          <option value="hex">六角板块 · 边长 20 mm</option>
+          <option value="square">
+            方形板块 · {{ gridFor(d.atlas, "square").size }} mm
+          </option>
+          <option value="hex">
+            六角板块 · 边长 {{ gridFor(d.atlas, "hex").size / 2 }} mm
+          </option>
         </select></label
       ><label v-if="areas.length"
         >输出区域<select v-model="area" @change="chosen.clear()">

@@ -68,6 +68,7 @@ export type Piece = {
   sourceId?: string;
 };
 export type Draft = {
+  project?: { id: string; name: string; source?: string };
   ink?: Stroke[];
   routes?: Route[];
   debugSeed?: number;
@@ -324,6 +325,7 @@ export function imported(data: string): Draft {
     throw Error("配件标识冲突");
   if (!validNetwork(d)) throw Error("无效的笔迹或资源转移");
   if (!validLinks(d)) throw Error("无效模板引用");
+  delete d.project;
   if (d.setup) for (const s of d.setup.supplies) delete s.stockId;
   return {
     ...d,

@@ -24,14 +24,42 @@ async fn read_drafts(app: tauri::AppHandle) -> Result<Vec<String>, String> {
     }
     Ok(list)
 }
-#[tauri::command]
-async fn write_draft(app: tauri::AppHandle, data: String) -> Result<(), String> {
-    let v: serde_json::Value = serde_json::from_str(&data).map_err(|e| e.to_string())?;
+fn draft_path(dir: &std::path::Path, data: &str) -> Result<PathBuf, String> {
+    let v: serde_json::Value = serde_json::from_str(data).map_err(|e| e.to_string())?;
     let id = v["id"].as_str().ok_or("missing id")?;
     if id.len() != 36 || !id.bytes().all(|b| b.is_ascii_hexdigit() || b == b'-') {
         return Err("invalid id".into());
     }
-    let path = folder(&app)?.join(format!("{id}.json"));
+    Ok(dir.join(format!("{id}.json")))
+}
+fn create_group(dir: &std::path::Path, rows: Vec<String>) -> Result<(), String> {
+    let mut created = Vec::new();
+    let result = rows.into_iter().try_for_each(|data| {
+        let path = draft_path(dir, &data)?;
+        let mut file = fs::OpenOptions::new()
+            .write(true)
+            .create_new(true)
+            .open(&path)
+            .map_err(|e| e.to_string())?;
+        created.push(path);
+        file.write_all(data.as_bytes())
+            .and_then(|_| file.sync_all())
+            .map_err(|e| e.to_string())
+    });
+    if result.is_err() {
+        for path in created {
+            let _ = fs::remove_file(path);
+        }
+    }
+    result
+}
+#[tauri::command]
+async fn write_group(app: tauri::AppHandle, rows: Vec<String>) -> Result<(), String> {
+    create_group(&folder(&app)?, rows)
+}
+#[tauri::command]
+async fn write_draft(app: tauri::AppHandle, data: String) -> Result<(), String> {
+    let path = draft_path(&folder(&app)?, &data)?;
     let tmp = path.with_extension("tmp");
     let mut file = fs::File::create(&tmp).map_err(|e| e.to_string())?;
     file.write_all(data.as_bytes())
@@ -180,6 +208,7 @@ fn main() {
             write_versions,
             read_drafts,
             write_draft,
+            write_group,
             export_file,
             updates::update_info,
             updates::update_check,
@@ -188,4 +217,19 @@ fn main() {
         ])
         .run(tauri::generate_context!())
         .expect("Unable to start Studio");
+}
+
+#[test]
+fn project_copy_never_overwrites_a_draft() {
+    let dir = std::env::temp_dir().join(format!("otgs-copy-{}", std::process::id()));
+    fs::create_dir(&dir).unwrap();
+    let first = r#"{"id":"11111111-1111-1111-1111-111111111111"}"#.to_string();
+    let next = r#"{"id":"22222222-2222-2222-2222-222222222222"}"#.to_string();
+    create_group(&dir, vec![first.clone()]).unwrap();
+    assert!(create_group(&dir, vec![next.clone(), first.clone()]).is_err());
+    assert!(!draft_path(&dir, &next).unwrap().exists());
+    let path = draft_path(&dir, &first).unwrap();
+    assert_eq!(fs::read_to_string(&path).unwrap(), first);
+    fs::remove_file(path).unwrap();
+    fs::remove_dir(dir).unwrap();
 }

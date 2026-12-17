@@ -237,7 +237,7 @@ function remove() {
           <Qty v-model="selected.n" :max="99">每套散件数量</Qty>
           <p>
             设为 0 仅印版图。{{
-              shape === "hex" ? "边长 20 mm" : "边长 40 mm"
+              "边长 " + (shape === "hex" ? grid.size / 2 : grid.size) + " mm"
             }}。
           </p>
           <div class="actions">

@@ -6,11 +6,7 @@ import { libraryValid, type Template } from "./layout";
 import { clone } from "./batch";
 import type { Draft } from "./model";
 const props = defineProps<{ d: Draft }>();
-type Entry = {
-  name: string;
-  media: Record<string, string>;
-  template?: Template;
-};
+import { useAsset, type Entry } from "./asset";
 const list = ref<Entry[]>([]),
   message = ref(""),
   busy = ref(true);
@@ -75,28 +71,7 @@ function collectImage(id: string, i: number) {
     persist([...list.value, { name, media: { [id]: props.d.media![id] } }]);
 }
 function use(r: Entry) {
-  const d = props.d;
-  const ids = new Map<string, string>();
-  for (const [k, url] of Object.entries(r.media)) {
-    d.media ??= {};
-    const id =
-      Object.keys(d.media).find((id) => d.media![id] === url) ??
-      crypto.randomUUID();
-    d.media[id] = url;
-    ids.set(k, id);
-    if (!r.template) {
-      d.assets ??= [];
-      if (!d.assets.includes(id)) d.assets.push(id);
-    }
-  }
-  if (r.template) {
-    const t = clone(r.template);
-    t.id = crypto.randomUUID();
-    for (const l of t.layout.layers)
-      if (l.kind === "image") l.text = ids.get(l.text)!;
-    d.templates ??= [];
-    d.templates.push(t);
-  }
+  useAsset(props.d, r);
   message.value = r.template
     ? "已复制到文档模板"
     : "已复制，可在视觉排版选择图片";

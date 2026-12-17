@@ -47,3 +47,25 @@ export async function output(
 export function flushWrites() {
   return queue;
 }
+
+export function saveGroup(group: Draft[]) {
+  const rows = group.map((d) => JSON.stringify(d));
+  queue = queue
+    .catch(() => {})
+    .then(async () => {
+      if (desktop) return invoke<void>("write_group", { rows });
+      const created: string[] = [];
+      try {
+        for (const [i, d] of group.entries()) {
+          const key = prefix + d.id;
+          if (localStorage.getItem(key) !== null) throw Error("草稿标识重复");
+          localStorage.setItem(key, rows[i]);
+          created.push(key);
+        }
+      } catch (e) {
+        for (const key of created) localStorage.removeItem(key);
+        throw e;
+      }
+    });
+  return queue;
+}

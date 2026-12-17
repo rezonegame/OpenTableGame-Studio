@@ -78,6 +78,14 @@ import { prune, connected } from "./network";
 import { forest, bridge, workshop } from "./flow";
 import { blank, tile, type Shape } from "./atlas";
 const Batch = defineAsyncComponent(() => import("./Batch.vue"));
+const Projects = defineAsyncComponent(() => import("./Projects.vue"));
+const projects = ref(false);
+function incorporate(group: Draft[]) {
+  const ids = new Set(group.map((d) => d.id));
+  docs.value = [...group, ...docs.value.filter((d) => !ids.has(d.id))];
+  tabs.value = tabs.value.map((t) => group.find((d) => d.id === t.id) ?? t);
+  for (const id of ids) sessions.delete(id);
+}
 const Atlas = defineAsyncComponent(() => import("./Atlas.vue")),
   AtlasKit = defineAsyncComponent(() => import("./AtlasKit.vue"));
 const tileId = ref("");
@@ -486,6 +494,7 @@ async function exportDoc(
   notice.value = "";
   try {
     const d = JSON.parse(JSON.stringify(doc.value)) as Draft;
+    delete d.project;
     if (ext === "json" && d.media) {
       const used = new Set(
         [
@@ -726,6 +735,19 @@ function selectCard(p: Piece) {
     </div>
     <div class="line sectionTitle">
       <h2>最近草稿</h2>
+      <button @click="projects = true">项目与素材</button>
+      <Projects
+        v-if="projects"
+        :docs="docs"
+        @close="projects = false"
+        @save="incorporate"
+        @open="
+          (d) => {
+            projects = false;
+            open(d);
+          }
+        "
+      />
       <button @click="open(workshop())">示例 · 陶器工坊</button
       ><button @click="open(bridge())">示例 · 河谷造桥</button
       ><button @click="open(forest(true))">示例 · 林场建房</button>
@@ -738,7 +760,8 @@ function selectCard(p: Piece) {
     </p>
     <button class="row" v-for="d in docs" :key="d.id" @click="open(d)">
       <Glyph :i="d.tool" /><b>{{ d.title || "未命名" }}</b
-      ><span>{{ tools[d.tool] }}</span
+      ><span
+        >{{ d.project ? d.project.name + " · " : "" }}{{ tools[d.tool] }}</span
       ><small>{{ fmt(d.date) }}</small>
     </button>
   </section>

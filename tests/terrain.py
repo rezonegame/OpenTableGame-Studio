@@ -37,5 +37,9 @@ with fitz.open("portable/terrain.pdf") as pdf:
     left=pdf[3].get_image_info()[2]["bbox"][0]
     right=pdf[4].get_image_info()[0]["bbox"][0]
     assert abs((left-right)*25.4/72-117)<0.01
+    # A blank area inside the trimmed board must remain white after rasterization.
+    for page in (pdf[-2],pdf[-1]):
+        pix=page.get_pixmap()
+        assert pix.pixel(pix.width//2, pix.height-155)==(255,255,255)
     assert len(pdf[-1].get_image_info())==1
 b.close()

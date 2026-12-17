@@ -306,13 +306,6 @@ async function compose(
             "    6 mm",
           { x: left * mm, y: 5 * mm, size: 8 },
         );
-        p.drawRectangle({
-          x: left * mm,
-          y: bottom * mm,
-          width: s.w * mm,
-          height: s.h * mm,
-          borderWidth: 0.35,
-        });
         for (const x of [0, s.w])
           for (const y of [0, s.h]) {
             const X = (left + x) * mm,

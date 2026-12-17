@@ -1,6 +1,6 @@
 {
   "productName": "OpenTableGame Studio",
-  "version": "0.1.12",
+  "version": "0.1.13",
   "identifier": "com.rezonegame.opentablegame",
   "build": {
     "beforeDevCommand": "npm run dev",

@@ -112,6 +112,30 @@ async fn write_library(app: tauri::AppHandle, data: String) -> Result<(), String
     let _: Vec<serde_json::Value> = serde_json::from_str(&data).map_err(|e| e.to_string())?;
     updates::atomic(&library_path(&app)?, data.as_bytes())
 }
+fn resources_path(app: &tauri::AppHandle) -> Result<PathBuf, String> {
+    Ok(app
+        .path()
+        .app_data_dir()
+        .map_err(|e| e.to_string())?
+        .join("design-resources.json"))
+}
+
+#[tauri::command]
+async fn read_resources(app: tauri::AppHandle) -> Result<String, String> {
+    match fs::read_to_string(resources_path(&app)?) {
+        Ok(data) => Ok(data),
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(String::new()),
+        Err(e) => Err(e.to_string()),
+    }
+}
+
+#[tauri::command]
+async fn write_resources(app: tauri::AppHandle, data: String) -> Result<(), String> {
+    let _: serde_json::Map<String, serde_json::Value> =
+        serde_json::from_str(&data).map_err(|e| e.to_string())?;
+    updates::atomic(&resources_path(&app)?, data.as_bytes())
+}
+
 fn versions_path(app: &tauri::AppHandle, id: &str) -> Result<PathBuf, String> {
     if id.len() != 36 || !id.bytes().all(|b| b.is_ascii_hexdigit() || b == b'-') {
         return Err("invalid id".into());
@@ -146,6 +170,8 @@ fn main() {
     tauri::Builder::default()
         .plugin(tauri_plugin_dialog::init())
         .invoke_handler(tauri::generate_handler![
+            read_resources,
+            write_resources,
             read_library,
             write_library,
             read_stock,

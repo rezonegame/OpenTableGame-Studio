@@ -92,6 +92,15 @@ function promote(batch: Piece[], shape: Shape) {
   d.atlas.tiles.push(...tiles);
   editTile(tiles[0].id);
 }
+const Resources = defineAsyncComponent(() => import("./Resources.vue"));
+const resourcesOpen = ref(false);
+function fromResource(m: import("./model").Method) {
+  const d = create(9);
+  d.title = m.name + " · 构思";
+  d.methodDraft = m;
+  resourcesOpen.value = false;
+  open(d);
+}
 const Methods = defineAsyncComponent(() => import("./Methods.vue"));
 const FlowLab = defineAsyncComponent(() => import("./FlowLab.vue"));
 const Prototype = defineAsyncComponent(() => import("./Prototype.vue"));
@@ -632,6 +641,11 @@ function selectCard(p: Piece) {
     </template>
     <Updates v-if="desktop" :home="!doc" />
   </header>
+  <Resources
+    v-if="resourcesOpen"
+    @close="resourcesOpen = false"
+    @use="fromResource"
+  />
   <StudioMenu
     ref="menu"
     :prefs="prefs"
@@ -678,6 +692,7 @@ function selectCard(p: Piece) {
         <h1>今天想设计什么？</h1>
         <div class="actions">
           <button class="primary" @click="input?.click()">导入 JSON</button
+          ><button @click="resourcesOpen = true">设计资源库</button
           ><Inventory /><input
             ref="input"
             type="file"

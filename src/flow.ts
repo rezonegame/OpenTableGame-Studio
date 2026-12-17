@@ -1,6 +1,7 @@
+import { amountOf } from "./variables.ts";
 import { create, piece, roles, type Draft, type Piece } from "./model.ts";
 
-export function forest() {
+export function forest(linked = false) {
   const d = create();
   d.title = "林场建房";
   const a = piece("林场", "note", 42, 52, "每轮开始，从供应堆领取木材。"),
@@ -12,7 +13,12 @@ export function forest() {
       "把木材放在这里。未用完的木材保留到下一轮。",
     ),
     c = piece("建房", "note", 344, 276, "交回所需木材，翻面标记房屋已建成。");
-  a.flow = { role: "income", amount: 2 };
+  if (linked) d.variables = [{ name: "产量", value: 2 }];
+  a.flow = {
+    role: "income",
+    amount: 2,
+    ...(linked ? { binding: "产量" } : {}),
+  };
   b.flow = { role: "pool", amount: 0 };
   c.flow = { role: "goal", amount: 4 };
   d.items = [a, b, c];
@@ -44,10 +50,13 @@ type Pool = {
   valid: boolean;
 };
 export function analyze(d: Draft) {
+  const items = d.items.map((p) =>
+    p.flow?.binding ? { ...p, flow: { ...p.flow, amount: amountOf(d, p) } } : p,
+  );
   const pools = new Map<string, Pool>(),
     neighbors = new Map<string, Set<Pool>>();
   const problems: { p: Piece; message: string }[] = [];
-  for (const p of d.items)
+  for (const p of items)
     if (p.flow?.role === "pool")
       pools.set(p.id, {
         p,
@@ -66,10 +75,17 @@ export function analyze(d: Draft) {
     attach(b, pools.get(a));
   }
   const captions = new Map<string, string>();
-  for (const p of d.items) {
+  for (const p of items) {
     if (!p.flow) continue;
     const { role, amount } = p.flow;
-    if (amount === null) problems.push({ p, message: "请填写" + roles[role] });
+    if (amount === null)
+      problems.push({
+        p,
+        message:
+          p.flow.binding && !p.flow.override
+            ? "检查公式，数量须在 0 到 9999 之间"
+            : "请填写" + roles[role],
+      });
     if (role === "pool") {
       captions.set(p.id, "初始库存 " + (amount ?? "？"));
       continue;
@@ -140,6 +156,7 @@ export function prototypeCards(d: Draft, notes: Piece[]) {
       [captions.get(p.id), p.text].filter(Boolean).join("\n"),
     );
     card.sourceId = p.id;
+    card.baseline = { title: card.title, text: card.text };
     card.price = p.price;
     return card;
   });

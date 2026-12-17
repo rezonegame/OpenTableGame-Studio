@@ -984,3 +984,10 @@ main > .paper {
     right: -48px;
   }
 }
+
+.workspace nav button.dropReady {
+  background: #ffda91;
+  color: #123932;
+  outline: 2px dashed #f2b846;
+  outline-offset: 2px;
+}

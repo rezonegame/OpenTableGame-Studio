@@ -2095,7 +2095,7 @@ dependencies = [
 
 [[package]]
 name = "opentablegame-studio"
-version = "0.1.9"
+version = "0.1.10"
 dependencies = [
  "dirs 6.0.0",
  "hex",

@@ -1,12 +1,18 @@
 <script setup lang="ts">
+import { diffCopy, syncCopy } from "./variables";
 import { computed, onMounted, ref } from "vue";
 import { printable } from "./stage";
 import type { Shape } from "./atlas";
-const shape = ref<Shape | "card">("card"),
+const props = defineProps<{
+  initialShape: "card" | "square";
+  d: Draft;
+  picked: string[];
+  selected: string;
+}>();
+const shape = ref<Shape | "card">(props.initialShape),
   area = ref("");
 import { prototypeCards } from "./flow";
 import type { Draft, Piece } from "./model";
-const props = defineProps<{ d: Draft; picked: string[]; selected: string }>();
 const emit = defineEmits<{
   close: [];
   promote: [cards: Piece[], shape: Shape];
@@ -35,6 +41,34 @@ const chosen = ref(
   new Set(notes.value.filter((p) => picked.has(p.id)).map((p) => p.id)),
 );
 onMounted(() => box.value!.showModal());
+const changes = computed(() => {
+  const targets =
+    shape.value === "card"
+      ? props.d.items.filter((p) => p.kind === "card")
+      : (props.d.atlas?.tiles.filter((t) => t.shape === shape.value) ?? []);
+  const ids = new Set(targets.map((t) => t.sourceId));
+  const selected = notes.value.filter(
+    (p) => chosen.value.has(p.id) && ids.has(p.id),
+  );
+  if (!selected.length) return [];
+  try {
+    const next = new Map(
+      prototypeCards(props.d, selected).map((p) => [p.sourceId, p]),
+    );
+    return targets.flatMap((t) => {
+      const n = t.sourceId && next.get(t.sourceId);
+      if (!n) return [];
+      const fields = diffCopy(t, n);
+      return fields.length ? [{ t, n, fields }] : [];
+    });
+  } catch {
+    return [];
+  }
+});
+function update() {
+  for (const { t, n } of changes.value) syncCopy(t, n);
+  box.value?.close();
+}
 function run(print: boolean) {
   try {
     const cards = prototypeCards(
@@ -89,6 +123,25 @@ function run(print: boolean) {
         }}<small v-if="used.has(p.id)">已有副本</small></label
       >
     </div>
+    <section v-if="changes.length">
+      <h3>已有配件 · 差异预览</h3>
+      <div class="diff">
+        <div v-for="r in changes" :key="r.t.id">
+          <b>{{ r.t.title }}</b>
+          <p v-for="f in r.fields" :key="f.key">
+            {{ f.key === "text" ? "正文" : "名称" }} ·
+            {{ f.edited ? "保留手改或旧版内容" : "更新为 " + f.value }}
+          </p>
+        </div>
+      </div>
+      <button
+        :disabled="!changes.some((r) => r.fields.some((f) => !f.edited))"
+        @click="update"
+      >
+        更新未改写字段
+      </button>
+      <small> 保留排版、位置和数量</small>
+    </section>
     <p v-if="error" class="danger" role="alert">{{ error }}</p>
     <div class="line">
       <button @click="box?.close()">取消</button
@@ -100,6 +153,21 @@ function run(print: boolean) {
   </dialog>
 </template>
 <style scoped>
+section {
+  background: #eef6f1;
+  padding: 12px;
+  border-radius: 10px;
+  margin-bottom: 10px;
+}
+.diff {
+  max-height: 20vh;
+  overflow: auto;
+  max-width: 420px;
+  overflow-wrap: anywhere;
+}
+.diff p {
+  margin: 4px 0 9px;
+}
 select {
   display: block;
   max-width: 200px;

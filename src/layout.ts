@@ -1,3 +1,4 @@
+import { render } from "./variables.ts";
 import type { Draft, Piece } from "./model.ts";
 import type { Tile } from "./atlas.ts";
 export type Target = Tile | Piece;
@@ -94,7 +95,7 @@ export function libraryValid(d: Draft) {
 }
 export function expand(d: Draft, t: Target, layout = t.layout) {
   if (!layout) return;
-  const price = String(t.price ?? d.price);
+
   return {
     ...layout,
     layers: layout.layers
@@ -104,12 +105,10 @@ export function expand(d: Draft, t: Target, layout = t.layout) {
           ? l
           : {
               ...l,
-              text: l.text.replace(/\{(名称|内容|价格)\}/g, (_, key) =>
-                key === "名称"
-                  ? t.title
-                  : key === "内容"
-                    ? t.text.replaceAll("{价格}", price)
-                    : price,
+              text: render(d, l.text, t.price).replace(
+                /\{(名称|内容)\}/g,
+                (_, key) =>
+                  key === "名称" ? t.title : render(d, t.text, t.price),
               ),
             },
       ),

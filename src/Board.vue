@@ -2,6 +2,7 @@
 import { computed, ref, onMounted, onUnmounted, shallowRef, watch } from "vue";
 import type { Draft, Piece } from "./model";
 import { frames, visiblePieces } from "./stage";
+import { amountOf } from "./variables";
 import { direction } from "./flow";
 import { resolved, roles } from "./model";
 const props = defineProps<{
@@ -11,6 +12,8 @@ const props = defineProps<{
 }>();
 const emit = defineEmits<{
   focused: [];
+  hover: [n: number];
+  transfer: [ids: string[], n: number];
   prototype: [ids: string[]];
   select: [p: Piece];
   add: [x: number, y: number];
@@ -151,7 +154,31 @@ function arrow(a: Piece, b: Piece) {
     t.y + 74,
   ].join(" ");
 }
-function finish() {
+let hovered = -1;
+function destination(e: PointerEvent) {
+  const node = document
+    .elementFromPoint(e.clientX, e.clientY)
+    ?.closest<HTMLElement>("[data-transfer]");
+  return Number(node?.dataset.transfer ?? -1);
+}
+function hover(n: number) {
+  if (n !== hovered) {
+    hovered = n;
+    emit("hover", n);
+  }
+}
+function finish(e?: PointerEvent) {
+  const dest = e?.type === "pointerup" && drag?.p ? destination(e) : -1;
+  hover(-1);
+  if (dest >= 0 && drag?.p) {
+    const ids = (group.value.length ? group.value : [drag.p]).map((p) => p.id);
+    preview.value = undefined;
+    drag = undefined;
+    emit("transfer", ids, dest);
+    return;
+  }
+  if (e?.type === "pointercancel") preview.value = undefined;
+
   const v = preview.value;
   if (v) {
     for (const p of group.value)
@@ -197,6 +224,7 @@ function move(e: PointerEvent) {
   const dx = e.clientX - drag.x,
     dy = e.clientY - drag.y;
   if (drag.p) {
+    hover(destination(e));
     // Commit one document mutation per gesture, independent of pointer frequency.
     const v = pos(drag.p);
     preview.value = { p: drag.p, x: v.x + dx / z.value, y: v.y + dy / z.value };
@@ -334,7 +362,7 @@ function center() {
           >◎ {{ p.issue }} ·
           {{ d.plays.filter((v) => v.issueId === p.id).length }} 条记录</small
         ><small v-else-if="p.flow" class="role"
-          >{{ roles[p.flow.role] }} · {{ p.flow.amount ?? "待填写" }}</small
+          >{{ roles[p.flow.role] }} · {{ amountOf(d, p) ?? "待填写" }}</small
         ><small v-else>{{ p.kind === "card" ? "▤　卡牌" : "✦　便签" }}</small
         ><b>{{ p.title || "未命名" }}</b
         ><span>{{ resolved(d, p) }}</span>

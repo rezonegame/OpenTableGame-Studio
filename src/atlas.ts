@@ -1,3 +1,4 @@
+import { render, validBase, type Baseline } from "./variables.ts";
 import { expand, type Layout } from "./layout.ts";
 import type { Draft, Piece } from "./model.ts";
 import { quantity } from "./setup.ts";
@@ -5,6 +6,7 @@ export const shapes = { square: "方形", hex: "六角" };
 export type Shape = keyof typeof shapes;
 export const colors = ["#ffffff", "#d9ead7", "#d1e6f4", "#ffe5b6", "#e6ddf7"];
 export type Tile = {
+  baseline?: Baseline;
   templateId?: string;
   layout?: Layout;
   id: string;
@@ -29,6 +31,7 @@ export function tile(shape: Shape, p?: Piece): Tile {
     color: colors[0],
     n: 1,
     sourceId: p?.sourceId,
+    baseline: p?.baseline,
     price: p?.price,
   };
 }
@@ -39,6 +42,7 @@ export function validAtlas(a: Atlas | undefined) {
   for (const t of a.tiles) {
     if (
       !t ||
+      !validBase(t.baseline) ||
       typeof t.id !== "string" ||
       !t.id ||
       ids.has(t.id) ||
@@ -70,7 +74,7 @@ export function face(d: Draft, t: Tile) {
     shape: t.shape,
     layout: expand(d, t),
     title: t.title,
-    text: t.text.replaceAll("{价格}", String(t.price ?? d.price)),
+    text: render(d, t.text, t.price),
     color: t.color,
   };
 }

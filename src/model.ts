@@ -1,3 +1,11 @@
+import {
+  render,
+  validVariables,
+  validBase,
+  validFlow,
+  type Variable,
+  type Baseline,
+} from "./variables.ts";
 import { validRef, type Reference } from "./workspace.ts";
 import {
   libraryValid,
@@ -9,14 +17,7 @@ import {
 
 import { validAtlas, type Atlas } from "./atlas.ts";
 import { validStage, type Stage } from "./stage.ts";
-import {
-  initial,
-  type Setup,
-  validateSetup,
-  runCount,
-  currentSetup,
-  startCoins,
-} from "./setup.ts";
+import { initial, type Setup, validateSetup, runCount } from "./setup.ts";
 export const tools = [
   "构思画板",
   "卡牌设计",
@@ -35,9 +36,15 @@ export const roles = {
   drain: "每轮消耗",
   goal: "目标需求",
 };
-export type Flow = { role: keyof typeof roles; amount: number | null };
+export type Flow = {
+  binding?: string;
+  override?: boolean;
+  role: keyof typeof roles;
+  amount: number | null;
+};
 export type Method = { name: string; prompts: string[] };
 export type Piece = {
+  baseline?: Baseline;
   reference?: Reference;
   issue?: "待验证" | "需调整" | "已解决";
   templateId?: string;
@@ -56,6 +63,7 @@ export type Piece = {
   sourceId?: string;
 };
 export type Draft = {
+  variables?: Variable[];
   methodDraft?: Method;
   methods?: Method[];
   playIssue?: string;
@@ -151,12 +159,7 @@ export function create(tool = 0, demo = false): Draft {
   };
 }
 export const resolved = (d: Draft, p?: Piece) =>
-  p
-    ? p.text.replaceAll("{价格}", String(p.price ?? d.price))
-    : d.rules
-        .replaceAll("{价格}", String(d.price))
-        .replaceAll("{起始金币}", String(startCoins(d)))
-        .replaceAll("{人数}", String(currentSetup(d)?.players ?? "{人数}"));
+  render(d, p?.text ?? d.rules, p?.price);
 export function manifest(d: Draft) {
   return d.items
     .filter((p) => p.kind === "card")
@@ -222,6 +225,7 @@ export function imported(data: string): Draft {
         new Set(d.trial.entries.map((e: any) => e.pool)).size !==
           d.trial.entries.length)) ||
     (d.playDraft !== undefined && typeof d.playDraft !== "string") ||
+    !validVariables(d.variables) ||
     d.version !== 1 ||
     (d.setup !== undefined && !validateSetup(d.setup)) ||
     typeof d.title !== "string" ||
@@ -250,6 +254,7 @@ export function imported(data: string): Draft {
   for (const p of d.items) {
     if (
       !p ||
+      !validBase(p.baseline) ||
       !validRef(p.reference) ||
       (p.issue !== undefined &&
         !["待验证", "需调整", "已解决"].includes(p.issue)) ||
@@ -268,6 +273,7 @@ export function imported(data: string): Draft {
           p.kind !== "card")) ||
       (p.flow !== undefined &&
         (!p.flow ||
+          !validFlow(p.flow, d) ||
           typeof p.flow.role !== "string" ||
           !Object.hasOwn(roles, p.flow.role) ||
           !(

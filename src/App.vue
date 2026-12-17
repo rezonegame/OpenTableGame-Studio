@@ -1,4 +1,20 @@
 <script setup lang="ts">
+import Variables from "./Variables.vue";
+import { amountOf, render } from "./variables";
+import { printable } from "./stage";
+const dropTarget = ref(-1);
+const initialShape = ref<"card" | "square">("card");
+function transfer(ids: string[], target: number) {
+  const notes = printable(doc.value!).filter((p) => ids.includes(p.id));
+  if (!notes.length) {
+    notice.value = "请拖动允许输出的便签。";
+    return;
+  }
+  initialShape.value = target === 7 ? "square" : "card";
+  picked.value = notes.map((p) => p.id);
+  prototyping.value = true;
+}
+
 import {
   nextTick,
   ref,
@@ -102,6 +118,7 @@ function setRole(e: Event) {
 function setAmount(e: Event) {
   const el = e.target as HTMLInputElement,
     n = el.valueAsNumber;
+  if (current.value!.flow!.binding) current.value!.flow!.override = true;
   current.value!.flow!.amount =
     Number.isInteger(n) && n >= 0 && n <= 9999 ? n : null;
   el.value = String(current.value!.flow!.amount ?? "");
@@ -446,7 +463,7 @@ async function exportDoc(
         if (!used.has(key)) delete d.media[key];
     }
     if (batch) {
-      d.items = batch;
+      d.items = batch.map((p) => ({ ...p, text: render(d, p.text, p.price) }));
       d.title += "-快速原型";
       delete d.setup;
       d.made = {};
@@ -660,7 +677,7 @@ function selectCard(p: Piece) {
     <div class="line sectionTitle">
       <h2>最近草稿</h2>
       <button @click="open(bridge())">示例 · 河谷造桥</button
-      ><button @click="open(forest())">示例 · 林场建房</button>
+      ><button @click="open(forest(true))">示例 · 林场建房</button>
     </div>
     <p class="hint" v-if="!desktop">
       草稿保存在此浏览器中，清除站点数据会删除本地内容。请定期导出 JSON 备份。
@@ -686,7 +703,8 @@ function selectCard(p: Piece) {
         v-for="(t, i) in tools"
         :key="t"
         v-show="prefs.active.includes(i) || doc.tool === i"
-        :class="{ on: doc.tool === i }"
+        :data-transfer="i === 1 || i === 7 ? i : undefined"
+        :class="{ on: doc.tool === i, dropReady: dropTarget === i }"
         :aria-current="doc.tool === i ? 'page' : undefined"
         @click="go(i)"
       >
@@ -699,8 +717,11 @@ function selectCard(p: Piece) {
       :selected="current"
       :focus="focusBoard"
       @focused="focusBoard = false"
+      @hover="dropTarget = $event"
+      @transfer="transfer"
       @prototype="
         (ids) => {
+          initialShape = 'card';
           picked = ids;
           prototyping = true;
         }
@@ -933,6 +954,7 @@ function selectCard(p: Piece) {
     <Prototype
       v-if="prototyping"
       :picked="picked"
+      :initial-shape="initialShape"
       :d="doc"
       :selected="selected"
       @close="prototyping = false"
@@ -1055,9 +1077,13 @@ function selectCard(p: Piece) {
               min="0"
               max="9999"
               placeholder="0 到 9999 的整数"
-              :value="current.flow.amount"
+              :value="amountOf(doc, current)"
               @change="setAmount"
           /></label>
+          <p v-if="current.flow?.binding">
+            {{ current.flow.binding }} ·
+            {{ current.flow.override ? "局部覆盖" : "跟随公式" }}
+          </p>
           <button v-if="current.flow" @click="go(3)">
             分析资源收支 ↗
           </button></template
@@ -1086,8 +1112,13 @@ function selectCard(p: Piece) {
           @change="doc.price = num($event)"
       /></label>
       <p>修改后更新文档内引用 {价格} 的规则和卡牌，保留单卡特价。</p>
+      <Variables
+        :key="doc.tool + '-' + selected"
+        :d="doc"
+        :p="doc.tool < 2 ? current : undefined"
+      />
       <p v-if="!doc.tool">
-        Shift
+        拖动便签到左侧卡牌或版图入口，可预览并制作配件。 Shift
         加点选可多选、整体拖动或分组。拖动空白平移，滚轮缩放。双击空白添加便签。选中对象后点连线，再选另一个对象。
       </p>
     </aside>

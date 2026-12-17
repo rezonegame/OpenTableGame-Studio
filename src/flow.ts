@@ -144,3 +144,41 @@ export function prototypeCards(d: Draft, notes: Piece[]) {
     return card;
   });
 }
+
+export function bridge() {
+  const d = create();
+  d.title = "河谷造桥";
+  d.items = [];
+  d.trial = { rounds: 1, entries: [] };
+  for (const [i, material] of ["木材", "石料"].entries()) {
+    const x = 40 + i * 300;
+    const a = piece(
+      i ? "采石场" : "伐木场",
+      "note",
+      x,
+      60,
+      "每轮独立掷一枚硬币，正面额外获得一份。",
+    );
+    const b = piece(material, "note", x, 274, "保留到下一轮。");
+    const c = piece(
+      i ? "桥墩" : "桥面",
+      "note",
+      x,
+      488,
+      "两项同时备齐时完成桥梁。",
+    );
+    a.flow = { role: "income", amount: 1 };
+    b.flow = { role: "pool", amount: 0 };
+    c.flow = { role: "goal", amount: 2 };
+    for (const p of [a, b, c]) {
+      p.area = material + "供应";
+      p.layer = p === c ? "工程" : "生产";
+    }
+    d.items.push(a, b, c);
+    d.links.push([a.id, b.id], [b.id, c.id]);
+    d.trial.entries.push({ pool: b.id, goal: c.id, chance: 50, extra: 1 });
+  }
+  d.rules =
+    "# 河谷造桥\n\n各资源每轮固定获得 1 份，再分别抛硬币，正面多得 1 份。木材、石料各满 2 份即可造桥。第一轮掷出两个正面的概率为 25%，最迟第二轮造桥。";
+  return d;
+}

@@ -1,3 +1,4 @@
+import { validStage, type Stage } from "./stage.ts";
 import {
   initial,
   type Setup,
@@ -32,6 +33,8 @@ export type Piece = {
   kind: "note" | "card";
   price: number | null;
   flow?: Flow;
+  area?: string;
+  layer?: string;
   sourceId?: string;
 };
 export type Draft = {
@@ -39,6 +42,11 @@ export type Draft = {
   version: 1;
   title: string;
   date: number;
+  stage?: Stage;
+  trial?: {
+    rounds: number;
+    entries: { pool: string; goal: string; chance: number; extra: number }[];
+  };
   tool: number;
   coins: number;
   price: number;
@@ -138,6 +146,22 @@ export function imported(data: string): Draft {
     num = (v: any) => Number.isSafeInteger(v) && v > 0 && v <= 9999;
   if (
     !d ||
+    !validStage(d) ||
+    (d.trial !== undefined &&
+      (!d.trial ||
+        !num(d.trial.rounds) ||
+        d.trial.rounds > 100 ||
+        !Array.isArray(d.trial.entries) ||
+        !d.trial.entries.every(
+          (e: any) =>
+            e &&
+            typeof e.pool === "string" &&
+            typeof e.goal === "string" &&
+            (e.chance === 0 || (num(e.chance) && e.chance <= 100)) &&
+            (e.extra === 0 || num(e.extra)),
+        ) ||
+        new Set(d.trial.entries.map((e: any) => e.pool)).size !==
+          d.trial.entries.length)) ||
     (d.playDraft !== undefined && typeof d.playDraft !== "string") ||
     d.version !== 1 ||
     (d.setup !== undefined && !validateSetup(d.setup)) ||
@@ -165,6 +189,8 @@ export function imported(data: string): Draft {
   for (const p of d.items) {
     if (
       !p ||
+      (p.area !== undefined && typeof p.area !== "string") ||
+      (p.layer !== undefined && typeof p.layer !== "string") ||
       typeof p.id !== "string" ||
       ids.has(p.id) ||
       !["card", "note"].includes(p.kind) ||

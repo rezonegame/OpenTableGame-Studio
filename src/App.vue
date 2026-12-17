@@ -12,6 +12,7 @@ import {
   type Piece,
 } from "./model";
 import { desktop, drafts, save, output } from "./io";
+import Layers from "./Layers.vue";
 import Inventory from "./Inventory.vue";
 import Updates from "./Updates.vue";
 import { invoke } from "@tauri-apps/api/core";
@@ -32,12 +33,17 @@ if (desktop)
     });
   });
 import { currentSetup, initial, problem, describe, startCoins } from "./setup";
-import { forest } from "./flow";
+import { forest, bridge } from "./flow";
 const FlowLab = defineAsyncComponent(() => import("./FlowLab.vue"));
 const Prototype = defineAsyncComponent(() => import("./Prototype.vue"));
 const prototyping = ref(false),
   focusBoard = ref(false);
+function reveal(p: Piece) {
+  const s = doc.value?.stage;
+  if (s) s.hidden = s.hidden.filter((n) => n !== (p.layer || ""));
+}
 function locate(p?: Piece) {
+  if (p) reveal(p);
   if (p) selected.value = p.id;
   focusBoard.value = !!p;
   go(0);
@@ -208,6 +214,7 @@ function add(x = 90, y = 80) {
       x + 12 * (d.items.length % 6),
       y + 12 * (d.items.length % 6),
     );
+  reveal(p);
   d.items.push(p);
   selected.value = p.id;
 }
@@ -247,6 +254,7 @@ async function exportDoc(
   only = false,
   tokens = false,
   batch?: Piece[],
+  shape = "card",
 ) {
   busy.value = true;
   notice.value = "";
@@ -260,9 +268,11 @@ async function exportDoc(
     }
     const bytes =
       ext === "pdf"
-        ? tokens
-          ? await (await import("./print")).tokens(d, only)
-          : await (await import("./print")).sheet(d, only)
+        ? shape !== "card"
+          ? await (await import("./print")).tiles(d, shape)
+          : tokens
+            ? await (await import("./print")).tokens(d, only)
+            : await (await import("./print")).sheet(d, only)
         : ext === "md"
           ? resolved(d)
           : JSON.stringify(
@@ -349,7 +359,8 @@ function selectCard(p: Piece) {
     </div>
     <div class="line">
       <h2 style="margin-right: auto">最近草稿</h2>
-      <button @click="open(forest())">示例 · 林场建房</button><Inventory />
+      <button @click="open(bridge())">示例 · 河谷造桥</button
+      ><button @click="open(forest())">示例 · 林场建房</button><Inventory />
       <button @click="input?.click()">导入 JSON</button
       ><input ref="input" type="file" accept=".json" hidden @change="load" />
     </div>
@@ -525,9 +536,15 @@ function selectCard(p: Piece) {
       :selected="selected"
       @close="prototyping = false"
       @generate="generate"
-      @print="(batch) => exportDoc('pdf', false, false, batch)"
+      @print="(batch, shape) => exportDoc('pdf', false, false, batch, shape)"
     />
     <aside>
+      <Layers
+        v-if="!doc.tool"
+        :d="doc"
+        :current="current"
+        @clear="selected = ''"
+      />
       <template v-if="current && doc.tool < 2"
         ><h3>{{ current.kind === "note" ? "便签" : "卡牌" }}属性</h3>
         <button v-if="source" @click="locate(source)">

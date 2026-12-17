@@ -14,7 +14,7 @@ def hit(t):p.get_by_role("button",name=t,exact=True).click()
 def snap():print(p.locator('body').aria_snapshot()[:900])
 
 hit("示例 · 林场建房")
-p.locator("polyline").first.wait_for(state="attached")
+p.locator("polyline").nth(1).wait_for(state="attached")
 assert p.locator('polyline').count()==2
 p.screenshot(path="portable/board.png")
 hit("分析资源收支 ↗")

@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { computed } from "vue";
+import Trial from "./Trial.vue";
 import { analyze } from "./flow";
 import type { Draft, Piece } from "./model";
 const props = defineProps<{ d: Draft }>();
@@ -51,6 +52,7 @@ const report = computed(() => analyze(props.d));
     </section>
     <button @click="$emit('edit')">在画板编辑机制</button>
   </article>
+  <Trial v-if="report.rows.length || d.trial" :d="d" :rows="report.rows" />
 </template>
 <style scoped>
 .pool {

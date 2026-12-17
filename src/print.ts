@@ -108,3 +108,68 @@ export async function tokens(d: Draft, only: boolean) {
   }
   return pdf.save();
 }
+
+export async function tiles(d: Draft, shape: string) {
+  if (!d.items.length || d.items.length > 900)
+    throw Error("每批可输出 1 至 900 个板块");
+  const pdf = await PDFDocument.create(),
+    hex = shape === "hex",
+    h = hex ? 20 * Math.sqrt(3) : 40;
+  const rows = Math.floor(277 / (h + 2)),
+    per = rows * 4;
+  let page: ReturnType<typeof pdf.addPage>;
+  for (const [i, p] of d.items.entries()) {
+    if (i % per === 0) page = pdf.addPage([210 * mm, 297 * mm]);
+    const canvas = document.createElement("canvas");
+    canvas.width = 480;
+    canvas.height = Math.round(h * 12);
+    const g = canvas.getContext("2d")!,
+      mid = canvas.height / 2;
+    g.fillStyle = "white";
+    g.fillRect(0, 0, 480, canvas.height);
+    g.lineWidth = 2;
+    g.strokeStyle = "#36554b";
+    if (hex) {
+      g.beginPath();
+      for (let k = 0; k < 6; k++)
+        g.lineTo(
+          240 + 239 * Math.cos((k * Math.PI) / 3),
+          mid +
+            ((mid - 1) * Math.sin((k * Math.PI) / 3)) / Math.sin(Math.PI / 3),
+        );
+      g.closePath();
+      g.stroke();
+    } else g.strokeRect(1, 1, 478, 478);
+    g.fillStyle = "#193f37";
+    g.textAlign = "center";
+    g.textBaseline = "middle";
+    const max = hex ? 264 : 416;
+    g.font = "bold 39px sans-serif";
+    if (g.measureText(p.title).width > max || p.title.includes("\n"))
+      throw Error("请缩短板块名称「" + p.title + "」");
+    g.fillText(p.title, 240, mid - 94);
+    g.fillRect(212, mid - 54, 56, 4);
+    g.font = "28px sans-serif";
+    const lines: string[] = [];
+    let line = "";
+    for (const ch of resolved(d, p)) {
+      if (ch === "\n" || g.measureText(line + ch).width > max) {
+        lines.push(line);
+        line = "";
+      }
+      if (ch !== "\n") line += ch;
+    }
+    lines.push(line);
+    if (lines.length > 5)
+      throw Error("「" + p.title + "」板块文字溢出，请缩短至五行内");
+    lines.forEach((l, j) => g.fillText(l, 240, mid - 18 + j * 36));
+    const img = await pdf.embedPng(canvas.toDataURL());
+    page!.drawImage(img, {
+      x: (22 + (i % 4) * 42) * mm,
+      y: (285 - h - Math.floor((i % per) / 4) * (h + 2)) * mm,
+      width: 40 * mm,
+      height: h * mm,
+    });
+  }
+  return pdf.save();
+}

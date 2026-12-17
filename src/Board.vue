@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed, ref, onMounted, onUnmounted, shallowRef, watch } from "vue";
 import type { Draft, Piece } from "./model";
+import { frames, visiblePieces } from "./stage";
 import { direction } from "./flow";
 import { resolved, roles } from "./model";
 const props = defineProps<{
@@ -28,7 +29,10 @@ onMounted(() => {
     width.value = e.contentRect.width;
     height.value = e.contentRect.height;
   });
+  width.value = surface.value!.clientWidth;
+  height.value = surface.value!.clientHeight;
   observer.observe(surface.value!);
+  if (!props.focus && zones.value.length) fit();
   if (props.focus) {
     center();
     emit("focused");
@@ -45,9 +49,9 @@ watch(
 );
 onUnmounted(() => observer.disconnect());
 // Cache plain geometry so panning does not traverse reactive documents.
-const bounds = computed(() =>
-  props.d.items.map((p) => ({ p, x: p.x, y: p.y })),
-);
+const shown = computed(() => visiblePieces(props.d));
+const zones = computed(() => frames(shown.value));
+const bounds = computed(() => shown.value.map((p) => ({ p, x: p.x, y: p.y })));
 const region = computed(() => ({
   left: (-x.value - 300) / z.value,
   top: (-y.value - 200) / z.value,
@@ -66,7 +70,7 @@ const visible = computed(() => {
     )
     .map((b) => b.p);
 });
-const byId = computed(() => new Map(props.d.items.map((p) => [p.id, p])));
+const byId = computed(() => new Map(shown.value.map((p) => [p.id, p])));
 const segments = computed(() =>
   props.d.links.flatMap(([s, t]) => {
     const a = byId.value.get(s),
@@ -158,6 +162,31 @@ function zoom(e: WheelEvent) {
   y.value = my - ((my - y.value) * k) / z.value;
   z.value = k;
 }
+function fit() {
+  if (!bounds.value.length) return;
+  let l = Infinity,
+    t = Infinity,
+    r = -Infinity,
+    b = -Infinity;
+  for (const p of bounds.value) {
+    l = Math.min(l, p.x - 24);
+    t = Math.min(t, p.y - 48);
+    r = Math.max(r, p.x + 244);
+    b = Math.max(b, p.y + 172);
+  }
+  const w = surface.value!.clientWidth,
+    h = surface.value!.clientHeight - 68;
+  z.value = Math.max(0.2, Math.min(1, w / (r - l), h / (b - t)));
+  x.value = (w - (l + r) * z.value) / 2;
+  y.value = (h - (t + b) * z.value) / 2;
+}
+const visibleZones = computed(() => {
+  const r = region.value;
+  return zones.value.filter(
+    (a) =>
+      a.right > r.left && a.x < r.right && a.bottom > r.top && a.y < r.bottom,
+  );
+});
 function center() {
   const p = props.selected;
   z.value = 1;
@@ -189,6 +218,19 @@ function center() {
         transform: 'translate(' + x + 'px,' + y + 'px) scale(' + z + ')',
       }"
     >
+      <div
+        v-for="a in visibleZones"
+        :key="a.name"
+        class="zone"
+        :style="{
+          left: a.x + 'px',
+          top: a.y + 'px',
+          width: a.right - a.x + 'px',
+          height: a.bottom - a.y + 'px',
+        }"
+      >
+        {{ a.name }}
+      </div>
       <svg width="1" height="1" style="overflow: visible; pointer-events: none">
         <defs>
           <marker
@@ -239,7 +281,8 @@ function center() {
       </button>
     </div>
     <div class="floating" @pointerdown.stop>
-      <button @click="center">{{ Math.round(z * 100) }}% · 定位</button
+      <button @click="fit">全览</button
+      ><button @click="center">{{ Math.round(z * 100) }}% · 定位</button
       ><button
         @click="
           emit(
@@ -263,3 +306,18 @@ function center() {
     </div>
   </div>
 </template>
+<style scoped>
+.zone {
+  position: absolute;
+  pointer-events: none;
+  border: 1px dashed #83a694;
+  border-radius: 18px;
+  padding: 8px 16px;
+  color: #436c5c;
+  background: #cee1dc44;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  overflow: hidden;
+  font-weight: 600;
+}
+</style>

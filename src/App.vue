@@ -40,6 +40,9 @@ import { clearImages } from "./draw";
 const LayoutEditor = defineAsyncComponent(() => import("./LayoutEditor.vue"));
 const FacePreview = defineAsyncComponent(() => import("./FacePreview.vue"));
 const editing = ref<Target>();
+const side = ref<"front" | "shared" | "back">("front");
+const PrintOptions = defineAsyncComponent(() => import("./PrintOptions.vue"));
+
 import Layers from "./Layers.vue";
 import Inventory from "./Inventory.vue";
 import Updates from "./Updates.vue";
@@ -451,7 +454,13 @@ async function exportDoc(
     const d = JSON.parse(JSON.stringify(doc.value)) as Draft;
     if (ext === "json" && d.media) {
       const used = new Set(
-        [...d.items, ...(d.atlas?.tiles ?? []), ...(d.templates ?? [])].flatMap(
+        [
+          ...d.items,
+          { layout: d.back },
+          ...d.items.map((p) => ({ layout: p.back })),
+          ...(d.atlas?.tiles ?? []),
+          ...(d.templates ?? []),
+        ].flatMap(
           (t) =>
             t.layout?.layers
               .filter((l) => l.kind === "image")
@@ -463,6 +472,7 @@ async function exportDoc(
         if (!used.has(key)) delete d.media[key];
     }
     if (batch) {
+      delete d.press;
       d.items = batch.map((p) => ({ ...p, text: render(d, p.text, p.price) }));
       d.title += "-快速原型";
       delete d.setup;
@@ -871,6 +881,7 @@ function selectCard(p: Piece) {
           @print="(only) => exportDoc('pdf', only, false, undefined, 'atlas')"
         />
         <h3>卡牌</h3>
+        <PrintOptions :d="doc" :rows="cards" />
         <p>默认 63 × 88 mm　·　按尺寸分批拼版　·　打印比例 100%</p>
         <button
           class="row"
@@ -949,7 +960,11 @@ function selectCard(p: Piece) {
       v-if="editing"
       :d="doc"
       :target="editing"
-      @close="editing = undefined"
+      :side="side"
+      @close="
+        editing = undefined;
+        side = 'front';
+      "
     />
     <Prototype
       v-if="prototyping"
@@ -993,6 +1008,32 @@ function selectCard(p: Piece) {
         >
           视觉排版
         </button>
+        <template v-if="current.kind === 'card'"
+          ><button
+            @click="
+              side = 'shared';
+              editing = current;
+            "
+          >
+            共用牌背
+          </button>
+          <button
+            @click="
+              side = 'back';
+              editing = current;
+            "
+          >
+            单卡牌背
+          </button>
+          <p v-if="current.back || doc.back">
+            {{ current.back ? "已单独设置牌背" : "跟随共用牌背" }} ·
+            {{
+              doc.press && doc.press.flip !== "single"
+                ? "双面输出"
+                : "制作清单中可开启双面"
+            }}
+          </p></template
+        >
         <button v-if="current.reference" @click="menu?.show('跨文档引用')">
           管理引用 ↗</button
         ><button v-if="source" @click="locate(source)">

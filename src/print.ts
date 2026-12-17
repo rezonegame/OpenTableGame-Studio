@@ -1,9 +1,66 @@
-import { expand, grid } from "./layout";
+import { backFace, defaults, sheetGrid, slot } from "./press";
+import { expand } from "./layout";
 import { draw, ready } from "./draw";
 import { tokenPlan, problem } from "./setup";
-import { PDFDocument } from "pdf-lib";
+import { PDFDocument, type PDFImage, type PDFPage } from "pdf-lib";
 import { manifest, resolved, type Draft } from "./model";
 const mm = 72 / 25.4;
+// Reflect the outer artwork into the bleed without scaling the trimmed face.
+function withBleed(c: HTMLCanvasElement, b: number) {
+  if (!b) return c;
+  const m = b * 12,
+    w = c.width,
+    h = c.height,
+    out = document.createElement("canvas");
+  out.width = w + 2 * m;
+  out.height = h + 2 * m;
+  const g = out.getContext("2d")!;
+  for (const i of [-1, 0, 1])
+    for (const j of [-1, 0, 1]) {
+      g.setTransform(
+        i ? -1 : 1,
+        0,
+        0,
+        j ? -1 : 1,
+        m + (i > 0 ? 2 * w : 0),
+        m + (j > 0 ? 2 * h : 0),
+      );
+      g.drawImage(c, 0, 0);
+    }
+  return out;
+}
+function place(
+  page: PDFPage,
+  image: PDFImage,
+  pos: { x: number; y: number },
+  w: number,
+  h: number,
+  b: number,
+  marks: boolean,
+) {
+  const { x, y } = pos;
+  page.drawImage(image, {
+    x: (x - b) * mm,
+    y: (297 - y - h - b) * mm,
+    width: (w + 2 * b) * mm,
+    height: (h + 2 * b) * mm,
+  });
+  if (!marks) return;
+  function line(x: number, y: number, dx: number, dy: number) {
+    page.drawLine({
+      start: { x: x * mm, y: (297 - y) * mm },
+      end: { x: (x + dx) * mm, y: (297 - y - dy) * mm },
+      thickness: 0.3,
+    });
+  }
+  for (const i of [-1, 1])
+    for (const j of [-1, 1]) {
+      const u = x + (i === 1 ? w : 0),
+        v = y + (j === 1 ? h : 0);
+      line(u + i * (b + 0.4), v, i * 1.8, 0);
+      line(u, v + j * (b + 0.4), 0, j * 1.8);
+    }
+}
 export async function sheet(d: Draft, only: boolean) {
   if (d.setup && problem(d.setup)) throw Error(problem(d.setup));
   const pdf = await PDFDocument.create();
@@ -11,7 +68,12 @@ export async function sheet(d: Draft, only: boolean) {
   const total = rows.reduce((s, r) => s + (only ? r.n : r.total), 0);
   if (!total) throw Error("没有要打印的卡牌");
   if (total > 900) throw Error("单次最多输出 900 张，请分批制作");
-  let page: ReturnType<typeof pdf.addPage>,
+  const settings = d.press ?? defaults(),
+    duplex = settings.flip !== "single",
+    border = !settings.marks && !settings.bleed;
+  const backs = new Map<string, PDFImage>();
+  let page: PDFPage,
+    reverse: PDFPage,
     index = 0,
     last = "";
   for (const { p, n, total: count } of rows) {
@@ -22,7 +84,7 @@ export async function sheet(d: Draft, only: boolean) {
     const { width: w, height: h } = layout ?? { width: 63, height: 88 };
     if (layout) {
       await ready(layout, d.media);
-      draw(c, layout, d.media);
+      draw(c, layout, d.media, "#ffffff", false, false, Infinity, border);
     } else {
       c.width = 756;
       c.height = 1056;
@@ -31,7 +93,7 @@ export async function sheet(d: Draft, only: boolean) {
       g.fillRect(0, 0, 756, 1056);
       g.strokeStyle = "#87948a";
       g.lineWidth = 2;
-      g.strokeRect(1, 1, 754, 1054);
+      if (border) g.strokeRect(1, 1, 754, 1054);
       g.fillStyle = "#183e36";
       g.fillRect(48, 70, 64, 9);
       function wrap(s: string, y: number, size: number, limit: number) {
@@ -62,18 +124,44 @@ export async function sheet(d: Draft, only: boolean) {
       index = 0;
       last = spec;
     }
-    const box = grid(w, h);
-    const image = await pdf.embedPng(c.toDataURL());
+    const box = sheetGrid(w, h, settings);
+    const image = await pdf.embedPng(withBleed(c, settings.bleed).toDataURL());
+    let back: PDFImage | undefined;
+    if (duplex) {
+      const l = backFace(d, p),
+        key = JSON.stringify(l);
+      back = backs.get(key);
+      if (!back) {
+        await ready(l, d.media);
+        draw(c, l, d.media, "#ffffff", false, false, Infinity, border);
+        back = await pdf.embedPng(withBleed(c, settings.bleed).toDataURL());
+        backs.set(key, back);
+      }
+    }
     for (let i = 0; i < copies; i++) {
-      if (index % box.per === 0) page = pdf.addPage([210 * mm, 297 * mm]);
-      page!.drawImage(image, {
-        x: (box.x + (index % box.cols) * w) * mm,
-        y:
-          (297 - box.y - (1 + Math.floor((index % box.per) / box.cols)) * h) *
-          mm,
-        width: w * mm,
-        height: h * mm,
-      });
+      if (index % box.per === 0) {
+        page = pdf.addPage([210 * mm, 297 * mm]);
+        if (duplex) reverse = pdf.addPage([210 * mm, 297 * mm]);
+      }
+      place(
+        page!,
+        image,
+        slot(box, index),
+        w,
+        h,
+        settings.bleed,
+        settings.marks,
+      );
+      if (back)
+        place(
+          reverse!,
+          back,
+          slot(box, index, settings.flip),
+          w,
+          h,
+          settings.bleed,
+          settings.marks,
+        );
       index++;
     }
   }

@@ -1,3 +1,4 @@
+import { validPress, backFace, type Press } from "./press.ts";
 import {
   render,
   validVariables,
@@ -44,6 +45,7 @@ export type Flow = {
 };
 export type Method = { name: string; prompts: string[] };
 export type Piece = {
+  back?: Layout;
   baseline?: Baseline;
   reference?: Reference;
   issue?: "待验证" | "需调整" | "已解决";
@@ -63,6 +65,8 @@ export type Piece = {
   sourceId?: string;
 };
 export type Draft = {
+  back?: Layout;
+  press?: Press;
   variables?: Variable[];
   methodDraft?: Method;
   methods?: Method[];
@@ -164,7 +168,12 @@ export function manifest(d: Draft) {
   return d.items
     .filter((p) => p.kind === "card")
     .map((p) => {
-      const key = JSON.stringify(expand(d, p) ?? [p.title, resolved(d, p)]),
+      const front = expand(d, p) ?? [p.title, resolved(d, p)],
+        key = JSON.stringify(
+          d.press && d.press.flip !== "single"
+            ? [front, backFace(d, p)]
+            : front,
+        ),
         old = d.made[p.id];
       const total = runCount(d, p);
       return {
@@ -180,6 +189,8 @@ export function imported(data: string): Draft {
     num = (v: any) => Number.isSafeInteger(v) && v > 0 && v <= 9999;
   if (
     !d ||
+    !validPress(d.press) ||
+    !layoutValid(d.back, d) ||
     !validAtlas(d.atlas) ||
     !libraryValid(d) ||
     (d.assets !== undefined &&
@@ -260,6 +271,7 @@ export function imported(data: string): Draft {
         !["待验证", "需调整", "已解决"].includes(p.issue)) ||
       (p.area !== undefined && typeof p.area !== "string") ||
       (p.layer !== undefined && typeof p.layer !== "string") ||
+      !layoutValid(p.back, d) ||
       !layoutValid(p.layout, d) ||
       typeof p.id !== "string" ||
       ids.has(p.id) ||

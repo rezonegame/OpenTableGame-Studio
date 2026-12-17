@@ -40,6 +40,7 @@ export function draw(
   hex = false,
   tile = false,
   maxSide = Infinity,
+  border = true,
 ) {
   const W = tile ? 480 : l.width * 12,
     H = tile ? (hex ? 416 : 480) : l.height * 12;
@@ -60,7 +61,8 @@ export function draw(
     ])
       g.lineTo(1 + x * (W - 2), 1 + y * (H - 2));
     g.closePath();
-  } else g.rect(1, 1, W - 2, H - 2);
+  } else if (border) g.rect(1, 1, W - 2, H - 2);
+  else g.rect(0, 0, W, H);
   g.fillStyle = color;
   g.fill();
   g.save();
@@ -76,6 +78,12 @@ export function draw(
     else if (item.kind === "disc") {
       const path = new Path2D();
       path.ellipse(x + w / 2, y + h / 2, w / 2, h / 2, 0, 0, Math.PI * 2);
+      g.fill(path);
+    } else if (item.kind === "poly") {
+      const path = new Path2D();
+      for (const [a, b] of item.points!)
+        path.lineTo(x + (a * w) / 100, y + (b * h) / 100);
+      path.closePath();
       g.fill(path);
     } else if (item.kind === "image") {
       const img = load(media[item.text]);
@@ -116,5 +124,5 @@ export function draw(
   g.restore();
   g.strokeStyle = "#36554b";
   g.lineWidth = 2;
-  g.stroke();
+  if (border) g.stroke();
 }

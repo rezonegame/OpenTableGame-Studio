@@ -43,6 +43,8 @@ function remove(v: Variable) {
       d.rules,
       ...[
         ...d.items,
+        { layout: d.back },
+        ...d.items.map((p) => ({ layout: p.back })),
         ...(d.atlas?.tiles ?? []),
         ...(d.templates ?? []),
       ].flatMap((t) => [

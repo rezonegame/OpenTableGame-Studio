@@ -10,13 +10,127 @@ import {
   initialLayout,
   layer,
 } from "./layout";
-import type { Draft } from "./model";
+import { baseBack, dimensions } from "./press";
+import type { Draft, Piece } from "./model";
 import { draw } from "./draw";
 import Qty from "./Qty.vue";
-const props = defineProps<{ d: Draft; target: Target }>();
+const props = defineProps<{
+  d: Draft;
+  target: Target;
+  side: "front" | "back" | "shared";
+}>();
 const emit = defineEmits<{ close: [] }>();
 const copy = (l: Layout): Layout => JSON.parse(JSON.stringify(l));
-const layout = ref(copy(props.target.layout ?? initialLayout()));
+const back = props.side !== "front",
+  shared = props.side === "shared";
+const card = props.target as Piece;
+const existing = back
+  ? shared
+    ? props.d.back
+    : card.back
+  : props.target.layout;
+const layout = ref(
+  copy(
+    back
+      ? { ...(existing ?? props.d.back ?? baseBack()), ...dimensions(card) }
+      : (existing ?? initialLayout()),
+  ),
+);
+const mm = ref(false),
+  safe = ref(false);
+const fields = { x: "左", y: "上", w: "宽", h: "高" };
+type Axis = keyof typeof fields;
+const formats = [
+  [44, 68, "迷你卡"],
+  [63, 88, "标准卡"],
+  [70, 120, "大卡"],
+  [30, 30, "方形指示物"],
+  [120, 80, "玩家面板"],
+  [180, 120, "个人版图"],
+] as const;
+function span(k: Axis) {
+  const horizontal = k === "x" || k === "w";
+  return tile
+    ? horizontal || !hex
+      ? 40
+      : 20 * Math.sqrt(3)
+    : horizontal
+      ? layout.value.width
+      : layout.value.height;
+}
+function metric(k: Axis) {
+  return +((item.value[k] * span(k)) / 100).toFixed(3);
+}
+function setMetric(k: Axis, e: Event) {
+  const el = e.target as HTMLInputElement;
+  const v = (el.valueAsNumber * 100) / span(k),
+    l = item.value;
+  if (Number.isFinite(v)) {
+    if (k === "x" || k === "y")
+      l[k] = Math.max(0, Math.min(100 - l[k === "x" ? "w" : "h"], v));
+    else {
+      l[k] = Math.max(1, Math.min(100, v));
+      const pos = k === "w" ? "x" : "y";
+      l[pos] = Math.min(l[pos], 100 - l[k]);
+    }
+  }
+  el.value = String(metric(k));
+}
+function setSize(key: "width" | "height", e: Event) {
+  const el = e.target as HTMLInputElement,
+    v = el.valueAsNumber;
+  if (Number.isFinite(v))
+    layout.value[key] = Math.max(
+      25,
+      Math.min(key === "width" ? 190 : 277, Math.round(v * 10) / 10),
+    );
+  el.value = String(layout.value[key]);
+}
+function vertex(e: PointerEvent, q: [number, number]) {
+  const node = e.currentTarget as HTMLElement,
+    box = node.parentElement!.getBoundingClientRect();
+  node.setPointerCapture(e.pointerId);
+  node.onpointermove = (ev) => {
+    q[0] = Math.min(
+      100,
+      Math.max(
+        0,
+        Math.round((1000 * (ev.clientX - box.left)) / box.width) / 10,
+      ),
+    );
+    q[1] = Math.min(
+      100,
+      Math.max(
+        0,
+        Math.round((1000 * (ev.clientY - box.top)) / box.height) / 10,
+      ),
+    );
+  };
+  node.onlostpointercapture = () => {
+    node.onpointermove = null;
+  };
+}
+function splitEdge() {
+  const pts = item.value.points!;
+  let best = -1,
+    at = 0;
+  pts.forEach(([x, y], i) => {
+    const next = pts[(i + 1) % pts.length],
+      dist = Math.hypot(x - next[0], y - next[1]);
+    if (dist > best) {
+      best = dist;
+      at = i;
+    }
+  });
+  const a = pts[at],
+    b = pts[(at + 1) % pts.length];
+  pts.splice(at + 1, 0, [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2]);
+}
+function duplicate() {
+  layers.value.splice(idx.value + 1, 0, JSON.parse(JSON.stringify(item.value)));
+  idx.value++;
+}
+
 const tile = "shape" in props.target,
   hex = tile && "shape" in props.target && props.target.shape === "hex";
 const modal = ref<HTMLDialogElement>(),
@@ -162,7 +276,9 @@ function save() {
       props.d.media ??= {};
       props.d.media[l.text] = local[l.text];
     }
-  props.target.layout = copy(layout.value);
+  if (shared) props.d.back = copy(layout.value);
+  else if (back) card.back = copy(layout.value);
+  else props.target.layout = copy(layout.value);
   if (name.value.trim()) {
     props.d.templates ??= [];
     props.d.templates.push({
@@ -178,8 +294,10 @@ function apply(i: number) {
   idx.value = 0;
 }
 function reset() {
-  if (confirm("恢复原始排版并关闭编辑器？")) {
-    delete props.target.layout;
+  if (confirm("移除当前面的自定义排版并关闭编辑器？")) {
+    if (shared) delete props.d.back;
+    else if (back) delete card.back;
+    else delete props.target.layout;
     emit("close");
   }
 }
@@ -187,7 +305,10 @@ function reset() {
 <template>
   <dialog ref="modal" @cancel="emit('close')">
     <div class="line">
-      <h2>视觉排版 · {{ target.title || "未命名" }}</h2>
+      <h2>
+        {{ shared ? "共用牌背" : back ? "单卡牌背" : "视觉排版" }} ·
+        {{ target.title || "未命名" }}
+      </h2>
       <button @click="emit('close')">取消</button
       ><button
         class="primary"
@@ -199,6 +320,11 @@ function reset() {
     </div>
     <div class="work">
       <section>
+        <p v-if="back">
+          {{
+            shared ? "适用于未单独设置牌背的卡牌。" : "仅应用于当前卡牌。"
+          }}尺寸跟随正面。隐藏信息游戏请避免使用可识别的卡面变量。
+        </p>
         <h3>图层</h3>
         <div class="tools">
           <button :disabled="layers.length >= 64" @click="add('text', '文字')">
@@ -207,6 +333,8 @@ function reset() {
             ＋ 矩形</button
           ><button :disabled="layers.length >= 64" @click="add('disc')">
             ＋ 椭圆</button
+          ><button :disabled="layers.length >= 64" @click="add('poly')">
+            ＋ 多边形</button
           ><button
             :disabled="loading || layers.length >= 64"
             @click="file?.click()"
@@ -251,6 +379,9 @@ function reset() {
           </button>
         </div>
         <div v-if="item" class="tools">
+          <button :disabled="layers.length >= 64" @click="duplicate">
+            复制图层
+          </button>
           <button :disabled="idx === layers.length - 1" @click="move(idx + 1)">
             上移</button
           ><button :disabled="idx === 0" @click="move(idx - 1)">下移</button
@@ -296,6 +427,13 @@ function reset() {
           }"
         >
           <canvas ref="canvas"></canvas>
+          <div
+            v-if="safe && !tile"
+            class="safety"
+            :style="{
+              inset: 300 / layout.height + '% ' + 300 / layout.width + '%',
+            }"
+          ></div>
           <template v-for="(l, i) in layers" :key="i"
             ><div
               v-if="!l.hidden"
@@ -304,19 +442,71 @@ function reset() {
               :style="box(l)"
               @pointerdown="start($event, i)"
             >
-              <i v-if="idx === i" class="resize"></i></div
+              <i v-if="idx === i" class="resize"></i>
+              <template v-if="idx === i && l.kind === 'poly'"
+                ><i
+                  v-for="(q, n) in l.points"
+                  :key="n"
+                  class="vertex"
+                  :style="{ left: q[0] + '%', top: q[1] + '%' }"
+                  @pointerdown.stop="vertex($event, q)"
+                ></i
+              ></template></div
           ></template>
         </div>
         <p v-if="error" class="warn" role="alert">{{ error }}</p>
+        <p v-if="item?.kind === 'poly'">拖动金色顶点改变轮廓</p>
         <p>拖动右下角缩放 · 按住 Alt 暂停吸附</p>
-        <label><input type="checkbox" v-model="snap" /> 吸附中心和边缘</label>
+        <label><input type="checkbox" v-model="snap" /> 吸附中心和边缘</label
+        ><label v-if="!tile"
+          ><input type="checkbox" v-model="safe" />显示 3 mm 安全线</label
+        >
       </div>
       <section>
         <h3>成品尺寸</h3>
-        <div class="pair" v-if="!tile">
-          <Qty v-model="layout.width" :min="25" :max="190">宽 mm</Qty
-          ><Qty v-model="layout.height" :min="25" :max="277">高 mm</Qty>
-        </div>
+        <template v-if="!tile && !back">
+          <select
+            aria-label="成品预设"
+            @change="
+              (e) => {
+                const el = e.target as HTMLSelectElement;
+                if (el.value) {
+                  const fmt = formats[+el.value];
+                  layout.width = fmt[0];
+                  layout.height = fmt[1];
+                  el.value = '';
+                }
+              }
+            "
+          >
+            <option value="">选择配件尺寸…</option>
+            <option v-for="(f, i) in formats" :key="i" :value="i">
+              {{ f[2] }} · {{ f[0] }} × {{ f[1] }}
+            </option>
+          </select>
+          <div class="pair">
+            <label
+              >宽 mm<input
+                type="number"
+                step="0.1"
+                min="25"
+                max="190"
+                :value="layout.width"
+                @change="setSize('width', $event)"
+            /></label>
+            <label
+              >高 mm<input
+                type="number"
+                step="0.1"
+                min="25"
+                max="277"
+                :value="layout.height"
+                @change="setSize('height', $event)"
+            /></label></div
+        ></template>
+        <p v-else-if="back">
+          {{ layout.width }} × {{ layout.height }} mm · 随正面
+        </p>
         <p v-else>
           {{ hex ? "六角 · 边长 20 mm，超出轮廓会裁切" : "方形 · 40 × 40 mm" }}
         </p>
@@ -330,7 +520,30 @@ function reset() {
           <label v-if="item.kind !== 'image'"
             >颜色<input type="color" v-model="item.color"
           /></label>
-          <div class="pair">
+          <div v-if="item.kind === 'poly'" class="tools">
+            <button :disabled="item.points!.length >= 32" @click="splitEdge">
+              增加顶点</button
+            ><button
+              :disabled="item.points!.length <= 3"
+              @click="item.points!.pop()"
+            >
+              移除末点
+            </button>
+          </div>
+          <div class="tools">
+            <button @click="mm = false" :aria-pressed="!mm">百分比</button
+            ><button @click="mm = true" :aria-pressed="mm">毫米</button>
+          </div>
+          <div v-if="mm" class="pair">
+            <label v-for="(label, k) in fields" :key="k"
+              >{{ label }} · mm<input
+                type="number"
+                step="0.1"
+                :value="metric(k)"
+                @change="setMetric(k, $event)"
+            /></label>
+          </div>
+          <div class="pair" v-else>
             <Qty v-model="item.x" :max="100 - item.w">左 %</Qty
             ><Qty v-model="item.y" :max="100 - item.h">上 %</Qty>
             <Qty
@@ -359,19 +572,44 @@ function reset() {
             >
           </div>
           <div class="tools">
-            <button @click="item.x = Math.round((100 - item.w) / 2)">
-              水平居中</button
-            ><button @click="item.y = Math.round((100 - item.h) / 2)">
-              垂直居中
-            </button>
+            <button @click="item.x = (100 - item.w) / 2">水平居中</button
+            ><button @click="item.y = (100 - item.h) / 2">垂直居中</button>
+            <button @click="item.x = 0">靠左</button
+            ><button @click="item.x = 100 - item.w">靠右</button>
+            <button @click="item.y = 0">靠上</button
+            ><button @click="item.y = 100 - item.h">靠下</button>
           </div>
         </template>
-        <button v-if="target.layout" @click="reset">恢复默认排版</button>
+        <button v-if="existing" @click="reset">
+          {{ shared ? "恢复默认牌背" : back ? "恢复共用牌背" : "恢复默认排版" }}
+        </button>
       </section>
     </div>
   </dialog>
 </template>
 <style scoped>
+.safety {
+  position: absolute;
+  pointer-events: none;
+  border: 1px dashed #d46e30;
+  z-index: 2;
+}
+.vertex {
+  position: absolute;
+  width: 12px;
+  height: 12px;
+  border-radius: 50%;
+  background: #fdc362;
+  border: 1px solid #654629;
+  transform: translate(-50%, -50%);
+  cursor: crosshair;
+  touch-action: none;
+}
+.tools [aria-pressed="true"] {
+  background: #d6ece1;
+  color: #114639;
+}
+
 .resize {
   position: absolute;
   bottom: -6px;

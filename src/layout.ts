@@ -2,8 +2,15 @@ import { render } from "./variables.ts";
 import type { Draft, Piece } from "./model.ts";
 import type { Tile } from "./atlas.ts";
 export type Target = Tile | Piece;
-export const kinds = { text: "文字", box: "矩形", disc: "椭圆", image: "图片" };
+export const kinds = {
+  text: "文字",
+  box: "矩形",
+  disc: "椭圆",
+  poly: "多边形",
+  image: "图片",
+};
 export type Layer = {
+  points?: [number, number][];
   kind: keyof typeof kinds;
   x: number;
   y: number;
@@ -19,6 +26,17 @@ export type Template = { id?: string; name: string; layout: Layout };
 export function layer(kind: Layer["kind"], text = ""): Layer {
   return {
     kind,
+    ...(kind === "poly"
+      ? {
+          points: [
+            [50, 0],
+            [100, 40],
+            [80, 100],
+            [20, 100],
+            [0, 40],
+          ] as [number, number][],
+        }
+      : {}),
     x: 20,
     y: 35,
     w: 60,
@@ -40,13 +58,15 @@ export function initialLayout(): Layout {
   };
 }
 export function layoutValid(v: Layout | undefined, d: Draft) {
+  const range = (v: number, min: number, max: number) =>
+    Number.isFinite(v) && v >= min && v <= max + 1e-9;
   const int = (n: number, min: number, max: number) =>
     Number.isInteger(n) && n >= min && n <= max;
   return (
     v === undefined ||
     (!!v &&
-      int(v.width, 25, 190) &&
-      int(v.height, 25, 277) &&
+      range(v.width, 25, 190) &&
+      range(v.height, 25, 277) &&
       Array.isArray(v.layers) &&
       v.layers.length <= 64 &&
       v.layers.every(
@@ -54,14 +74,24 @@ export function layoutValid(v: Layout | undefined, d: Draft) {
           l &&
           typeof l.kind === "string" &&
           Object.hasOwn(kinds, l.kind) &&
+          (l.kind !== "poly" ||
+            (Array.isArray(l.points) &&
+              l.points.length >= 3 &&
+              l.points.length <= 32 &&
+              l.points.every(
+                (q) =>
+                  Array.isArray(q) &&
+                  q.length === 2 &&
+                  q.every((n) => range(n, 0, 100)),
+              ))) &&
           typeof l.text === "string" &&
           typeof l.color === "string" &&
           /^#[0-9a-f]{6}$/i.test(l.color) &&
           int(l.size, 1, 30) &&
-          int(l.w, 1, 100) &&
-          int(l.h, 1, 100) &&
-          int(l.x, 0, 100 - l.w) &&
-          int(l.y, 0, 100 - l.h) &&
+          range(l.w, 1, 100) &&
+          range(l.h, 1, 100) &&
+          range(l.x, 0, 100 - l.w) &&
+          range(l.y, 0, 100 - l.h) &&
           (l.hidden === undefined || typeof l.hidden === "boolean") &&
           (l.kind !== "image" || (!!d.media && Object.hasOwn(d.media, l.text))),
       ))
@@ -115,15 +145,13 @@ export function expand(d: Draft, t: Target, layout = t.layout) {
   };
 }
 export function align(value: number, size: number, snap: boolean) {
-  const v = Math.round(value);
+  const v = Math.round(value * 10000) / 10000;
   const points = [0, (100 - size) / 2, 100 - size];
   return Math.max(
     0,
     Math.min(
       100 - size,
-      Math.round(
-        (snap ? points.find((p) => Math.abs(v - p) <= 2) : undefined) ?? v,
-      ),
+      (snap ? points.find((p) => Math.abs(v - p) <= 2) : undefined) ?? v,
     ),
   );
 }

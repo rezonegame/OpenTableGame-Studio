@@ -44,9 +44,10 @@ function jump(id: string) {
   else if (d.atlas?.tiles.some((t) => t.id === id)) editTile(id);
   else go(4);
 }
+import { beacons } from "./beacons";
 import council from "../examples/tidal-council-05.json?raw";
 import { expedition } from "./expedition";
-import { pileName, stacks } from "./engine";
+import { openingChance, pileName, stacks } from "./engine";
 const SequencePanel = defineAsyncComponent(() => import("./Sequence.vue")),
   Review = defineAsyncComponent(() => import("./Review.vue"));
 const review = ref(false),
@@ -261,6 +262,27 @@ const piles = computed(() =>
     ? stacks(doc.value)
     : new Map<string, { p: Piece; total: number }[]>(),
 );
+const cardStats = computed(() => {
+  const p = current.value,
+    d = doc.value;
+  if (!d || d.tool !== 1 || p?.kind !== "card") return;
+  const name = pileName(p),
+    rows = piles.value.get(name) ?? [],
+    total = rows.reduce((a, r) => a + r.total, 0),
+    copies = rows.find((r) => r.p.id === p.id)?.total ?? 0;
+  const h = d.sequence?.hand;
+  const draws = h?.pile === name ? h.start : undefined;
+  const probability =
+    draws === undefined ? undefined : openingChance(total, copies, draws);
+  const references =
+    d.sequence?.phases.flatMap((s, stage) => {
+      const direct = s.moves.findIndex((m) => m.play === p.id);
+      const action =
+        direct < 0 ? s.moves.findIndex((m) => m.draw === name) : direct;
+      return action < 0 ? [] : [{ name: s.name, stage, action }];
+    }) ?? [];
+  return { name, total, copies, draws, probability, references };
+});
 const gallery = computed(() => {
   const q = cardQuery.value.trim().toLowerCase();
   return cards.value.filter(
@@ -473,6 +495,7 @@ function remember() {
 function open(d: Draft) {
   inspect.value = -1;
   if (doc.value?.id === d.id) return;
+  targetMove.value = undefined;
   remember();
   clearFilters();
   ruleMode.value = 0;
@@ -509,6 +532,7 @@ function closeTab(id: string) {
   }
   tabs.value = tabs.value.filter((t) => t.id !== id);
   sessions.delete(id);
+  journeys.value.delete(id);
 }
 function home() {
   if (!doc.value) return;
@@ -551,6 +575,20 @@ window.addEventListener("keydown", (e) => {
     return;
   }
   if (!doc.value) return;
+  if (
+    e.altKey &&
+    !mod &&
+    !e.shiftKey &&
+    ["ArrowLeft", "ArrowRight"].includes(e.key) &&
+    !(
+      e.target instanceof HTMLElement &&
+      e.target.closest("input,textarea,select,[contenteditable=true]")
+    )
+  ) {
+    e.preventDefault();
+    travel(e.key === "ArrowLeft" ? -1 : 1);
+    return;
+  }
   if (e.key === "F8" || (e.key === "Escape" && focus.value)) {
     e.preventDefault();
     toggle();
@@ -633,9 +671,39 @@ try {
   if (w && /^\d+px$/.test(w))
     document.documentElement.style.setProperty("--inspector", w);
 } catch {}
-function go(i: number) {
+const targetMove = ref<{ stage: number; action: number }>();
+function editMove(stage: number, action: number) {
+  go(11);
+  targetMove.value = { stage, action };
+  nextTick(() => {
+    const main = document.querySelector("main");
+    if (main) main.scrollTop = 0;
+  });
+}
+const journeys = ref(new Map<string, { past: number[]; future: number[] }>());
+const journey = computed(() =>
+  doc.value ? journeys.value.get(doc.value.id) : undefined,
+);
+function travel(delta: number) {
+  const j = journey.value;
+  if (!j || !doc.value) return;
+  const [from, to] = delta === -1 ? [j.past, j.future] : [j.future, j.past];
+  const next = from.pop();
+  if (next === undefined) return;
+  to.push(doc.value.tool);
+  go(next, true);
+}
+function go(i: number, browsing = false) {
+  targetMove.value = undefined;
   const id = doc.value!.id;
   if (doc.value!.tool !== i) {
+    if (!browsing) {
+      const old = journeys.value.get(id)?.past ?? [];
+      journeys.value.set(id, {
+        past: [...old.slice(-39), doc.value!.tool],
+        future: [],
+      });
+    }
     positions.set(
       id + ":" + doc.value!.tool,
       ["main", "aside"].map((k) => document.querySelector(k)?.scrollTop ?? 0),
@@ -989,6 +1057,32 @@ function selectCard(p: Piece) {
     >
       ☰
     </button>
+    <div class="journey">
+      <button
+        aria-label="返回上一组件"
+        :title="
+          '返回 · ' +
+          (tools[journey?.past.at(-1) ?? -1] || '无历史') +
+          ' · Alt + ←'
+        "
+        :disabled="!journey?.past.length"
+        @click="travel(-1)"
+      >
+        ←
+      </button>
+      <button
+        aria-label="前往下一组件"
+        :title="
+          '前进 · ' +
+          (tools[journey?.future.at(-1) ?? -1] || '无历史') +
+          ' · Alt + →'
+        "
+        :disabled="!journey?.future.length"
+        @click="travel(1)"
+      >
+        →
+      </button>
+    </div>
     <div class="tabStrip">
       <div v-for="d in tabs" :key="d.id" :class="{ selected: d.id === doc.id }">
         <button :title="d.title" @click="open(d)">
@@ -1043,8 +1137,7 @@ function selectCard(p: Piece) {
         </button>
         <div class="actions">
           <button class="primary" @click="input?.click()">导入 JSON</button
-          ><button @click="resourcesOpen = true">设计资源库</button
-          ><button @click="open(imported(council))">示例 · 潮汐议会</button>
+          ><button @click="resourcesOpen = true">设计资源库</button>
           <Inventory /><input
             ref="input"
             type="file"
@@ -1101,6 +1194,15 @@ function selectCard(p: Piece) {
           ><em>打开可编辑副本　↗</em>
         </button>
       </div>
+    </div>
+    <div class="workshopSamples">
+      <button aria-label="示例 · 雾海灯塔" @click="open(beacons())">
+        <Glyph :i="1" /><b>雾海灯塔</b><span>私密手牌 · 分支推演</span
+        ><em>新</em>
+      </button>
+      <button aria-label="示例 · 潮汐议会" @click="open(imported(council))">
+        <Glyph :i="15" /><b>潮汐议会</b><span>暗标 · 共同失败 · 人工裁定</span>
+      </button>
     </div>
     <div class="line sectionTitle">
       <h2>新建文档</h2>
@@ -1239,14 +1341,23 @@ function selectCard(p: Piece) {
     />
     <main v-else :class="{ galleryPage: doc.tool === 1 }">
       <div class="line">
-        <h2>{{ tools[doc.tool] }}</h2>
+        <h2 class="toolTitle">
+          <Glyph
+            :i="doc.tool === 11 ? 15 : doc.tool === 10 ? 11 : doc.tool"
+          />{{ tools[doc.tool] }}
+        </h2>
         <button v-if="doc.tool === 1" class="primary" @click="add()">
           ＋ 新卡牌</button
         ><button v-if="doc.tool === 2" @click="exportDoc('md')">
           导出 Markdown
         </button>
       </div>
-      <SequencePanel v-if="doc.tool === 11" :d="doc" @go="go" />
+      <SequencePanel
+        v-if="doc.tool === 11"
+        :target="targetMove"
+        :d="doc"
+        @go="go"
+      />
       <Tabletop v-if="doc.tool === 10" :d="doc" @rules="go(2)" /><template
         v-if="doc.tool === 1"
         ><p v-if="!cards.length">新建卡牌，或在画板中选择便签转为卡牌。</p>
@@ -1254,6 +1365,28 @@ function selectCard(p: Piece) {
           <button @click="duplicateCard(current)">复制当前卡牌</button
           ><button @click="go(8)">批量调整</button
           ><button @click="go(4)">检查与制作</button>
+        </div>
+        <div v-if="cardStats" class="cardStats">
+          <b>{{ cardStats.name }}</b
+          ><span>{{ cardStats.copies }} / {{ cardStats.total }} 张</span>
+          <span
+            v-if="cardStats.draws !== undefined"
+            title="不放回随机抽取，单名玩家起手至少有一张所选卡牌的概率"
+            >起手 {{ cardStats.draws }} 张 · 至少一张
+            {{
+              cardStats.probability === undefined
+                ? "牌数不足"
+                : (100 * cardStats.probability).toFixed(1) + "%"
+            }}</span
+          >
+          <button
+            v-for="entry in cardStats.references"
+            :key="entry.stage"
+            @click="editMove(entry.stage, entry.action)"
+            title="定位到关联行动"
+          >
+            关联阶段 · {{ entry.name }} ↗
+          </button>
         </div>
         <div class="galleryBar" v-if="cards.length">
           <div class="filters">

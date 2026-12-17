@@ -13,6 +13,22 @@ export function stacks(d: Draft) {
     }
   return result;
 }
+// Probability of at least one copy in a uniform opening hand, without replacement.
+export function openingChance(total: number, copies: number, size: number) {
+  if (
+    !int(size, 30) ||
+    !Number.isSafeInteger(total) ||
+    total < size ||
+    !Number.isSafeInteger(copies) ||
+    copies < 0 ||
+    copies > total
+  )
+    return;
+  let miss = 1;
+  for (let i = 0; i < size; i++)
+    miss *= Math.max(0, total - copies - i) / (total - i);
+  return 1 - miss;
+}
 export type Resource = {
   id: string;
   name: string;
@@ -29,6 +45,7 @@ export type Effect = {
   price?: boolean;
 };
 export type Move = {
+  play?: string;
   name: string;
   effects: Effect[];
   draw: string;
@@ -49,7 +66,15 @@ export type Phase = {
   required?: boolean;
   bid?: Bid;
 };
+export type Trace = {
+  key: string;
+  seed: number;
+  choices: number[];
+  bonus?: number[];
+};
 export type Sequence = {
+  hand?: { pile: string; start: number; limit: number };
+  branches?: (Trace & { name: string })[];
   rounds: number;
   rotate: boolean;
   goal: number;
@@ -59,7 +84,7 @@ export type Sequence = {
   recycle?: string[];
   floors?: Floor[];
   review?: string;
-  run?: { key: string; seed: number; choices: number[]; bonus?: number[] };
+  run?: Trace;
 };
 export function resource(name = "新资源", start = 0, weight = 0): Resource {
   return {
@@ -117,11 +142,31 @@ function list<T>(a: T[], limit: number, test: (x: T) => boolean) {
     a.every((x) => x != null && test(x))
   );
 }
+function validTrace(r: Trace) {
+  return (
+    !!r &&
+    str(r.key) &&
+    (r.bonus === undefined || list(r.bonus, 99, (n) => int(n, 9999, -9999))) &&
+    int(r.seed, 999999, 1) &&
+    list(r.choices, 4096, (n) => int(n, 31, -1))
+  );
+}
 export function validSequence(s?: Sequence) {
   if (s === undefined) return true;
   const r = s?.run;
   return (
     !!s &&
+    (s.hand === undefined ||
+      (!!s.hand &&
+        str(s.hand.pile) &&
+        int(s.hand.start, 30) &&
+        int(s.hand.limit, 30, 1))) &&
+    (s.branches === undefined ||
+      list(
+        s.branches,
+        12,
+        (b) => validTrace(b) && str(b.name) && b.name.length <= 64,
+      )) &&
     int(s.rounds, 99, 1) &&
     int(s.goal) &&
     flag(s.rotate) &&
@@ -176,6 +221,7 @@ export function validSequence(s?: Sequence) {
           (m) =>
             str(m.name) &&
             str(m.draw) &&
+            (m.play === undefined || str(m.play)) &&
             int(m.amount, 20, 1) &&
             list(
               m.effects,
@@ -188,19 +234,14 @@ export function validSequence(s?: Sequence) {
             ),
         ),
     ) &&
-    (r === undefined ||
-      (!!r &&
-        str(r.key) &&
-        (r.bonus === undefined ||
-          list(r.bonus, 99, (n) => int(n, 9999, -9999))) &&
-        int(r.seed, 999999, 1) &&
-        list(r.choices, 4096, (n) => int(n, 31, -1))))
+    (r === undefined || validTrace(r))
   );
 }
 export function scenario(d: Draft, s: Sequence) {
   const used = new Set(
     s.phases.flatMap((p) => p.moves.map((m) => m.draw)).filter(Boolean),
   );
+  if (s.hand) used.add(s.hand.pile);
   const piles = [...stacks(d)]
     .filter(([name]) => used.has(name))
     .map(([name, rows]) => ({
@@ -215,6 +256,7 @@ export function scenario(d: Draft, s: Sequence) {
     rounds: s.rounds,
     goal: s.goal,
     rotate: s.rotate,
+    hand: s.hand,
     triggers: s.triggers,
     recycle: s.recycle,
     floors: s.floors,
@@ -246,6 +288,19 @@ function bidOptions(b: Bid) {
 export type Scenario = ReturnType<typeof scenario>;
 export function concerns(c: Scenario) {
   const errors = new Set<string>();
+  const deck = c.piles.find((p) => p.name === c.hand?.pile);
+  if (c.hand) {
+    const count = deck?.cards.reduce((n, v) => n + v.n, 0) ?? 0;
+    if (!count || count < c.hand.start * c.players)
+      errors.add(
+        "开局手牌不足 · 需要 " +
+          c.hand.start * c.players +
+          " 张，当前 " +
+          count +
+          " 张",
+      );
+    if (c.hand.start > c.hand.limit) errors.add("起始手牌超过手牌上限");
+  }
   if (!c.phases.length) errors.add("请先添加阶段");
   for (const v of c.resources) {
     if (
@@ -281,6 +336,8 @@ export function concerns(c: Scenario) {
       errors.add(p.name + " 必须至少包含一个行动");
     if (!p.name.trim()) errors.add("请填写阶段名");
     for (const m of p.moves) {
+      if (m.play && !deck?.cards.some((v) => v.id === m.play))
+        errors.add(m.name + " 需要当前手牌堆中可用的牌");
       if (!m.name.trim()) errors.add(p.name + " 有未命名行动");
       if (new Set(m.effects.map((e) => e.id)).size !== m.effects.length)
         errors.add(m.name + " 重复使用同一资源，请合并变化量");
@@ -301,13 +358,25 @@ export function concerns(c: Scenario) {
 export function effectText(c: Scenario, m: Move) {
   return (
     [
+      m.play
+        ? "打出「" +
+          (c.piles
+            .find((p) => p.name === c.hand?.pile)
+            ?.cards.find((v) => v.id === m.play)?.name ?? "缺失卡牌") +
+          "」"
+        : "",
       ...m.effects.map(
         (e) =>
           (c.resources.find((r) => r.id === e.id)?.name ?? "缺失资源") +
           (e.min ? " ≥ " + e.min : "") +
           (e.delta ? " " + (e.delta > 0 ? "+" : "") + e.delta : ""),
       ),
-      m.draw ? "抽取 " + m.draw + " × " + m.amount : "",
+      m.draw
+        ? (m.draw === c.hand?.pile ? "补入手牌 " : "抽取 ") +
+          m.draw +
+          " × " +
+          m.amount
+        : "",
     ]
       .filter(Boolean)
       .join("，") || "无数值变化"
@@ -362,7 +431,18 @@ export function instructions(c: Scenario) {
       c.rounds +
       " 轮 · " +
       (c.rotate ? "每轮顺移起始玩家" : "起始玩家固定") +
-      "。每次选一项行动，允许跳过的阶段可放弃行动。资源不能为负或超过上限。抽出的牌进入弃牌堆，未编排的牌文需人工处理。",
+      "。每次选一项行动，允许跳过的阶段可放弃行动。资源不能为负或超过上限。公开抽出的牌进入弃牌堆，未编排的牌文需人工处理。",
+    ...(c.hand
+      ? [
+          "手牌堆「" +
+            c.hand.pile +
+            "」每人起始 " +
+            c.hand.start +
+            " 张，最多 " +
+            c.hand.limit +
+            " 张。按座位轮流发牌。此堆抽牌进入个人手牌，打出后弃置并触发效果，再补牌。洗回时只使用弃牌。",
+        ]
+      : []),
     ...c.resources.map(
       (v) =>
         "- " +
@@ -394,7 +474,11 @@ export function instructions(c: Scenario) {
       .map((p) => p.name + " 抽空后，下次抽取时将弃牌洗回。"),
     ...(c.triggers ?? []).map(
       (t) =>
-        "抽到「" +
+        (c.piles
+          .find((p) => p.name === c.hand?.pile)
+          ?.cards.some((v) => v.id === t.card)
+          ? "打出「"
+          : "抽到「") +
         (c.piles.flatMap((p) => p.cards).find((v) => v.id === t.card)?.name ??
           "缺失卡牌") +
         "」时，" +
@@ -427,8 +511,25 @@ export function simulate(
   const piles = c.piles.map((p) => ({
     ...p,
     counts: p.cards.map((v) => v.n),
+    discard: p.cards.map(() => 0),
+    discarded: 0,
     left: p.cards.reduce((sum, v) => sum + v.n, 0),
   }));
+  const hands = Array.from({ length: c.players }, () => [] as string[]);
+  const deck = piles.find((p) => p.name === c.hand?.pile);
+  function take(pile: (typeof piles)[number]) {
+    if (!pile.left) throw Error("余牌不足，请检查开局手牌");
+    random = (Math.imul(random, 1664525) + 1013904223) >>> 0;
+    let k = Math.floor((random / 4294967296) * pile.left),
+      j = 0;
+    while (k >= pile.counts[j]) k -= pile.counts[j++];
+    pile.counts[j]--;
+    pile.left--;
+    return j;
+  }
+  if (deck && c.hand)
+    for (let n = 0; n < c.hand.start; n++)
+      for (const hand of hands) hand.push(deck.cards[take(deck)].id);
   const indexes = new Map(c.resources.map((v, i) => [v.id, i]));
   const triggers = new Map<string, NonNullable<Scenario["triggers"]>>();
   for (const t of c.triggers ?? []) {
@@ -444,6 +545,14 @@ export function simulate(
   const scores = () => Array.from({ length: c.players }, (_, i) => score(i));
   const log: string[] = [];
   function reason(m: Move) {
+    const hand = hands[actor()];
+    if (m.play && !hand.includes(m.play)) return "手中没有这张牌";
+    if (
+      c.hand &&
+      m.draw === c.hand.pile &&
+      hand.length - (m.play ? 1 : 0) + m.amount > c.hand.limit
+    )
+      return "将超过手牌上限";
     for (const e of m.effects) {
       const i = indexes.get(e.id);
       if (i === undefined) return "资源已删除";
@@ -453,12 +562,18 @@ export function simulate(
         return r.name + " 还差 " + (Math.max(e.min, -e.delta) - v);
       if (r.limit && v + e.delta > r.limit) return r.name + " 将超过上限";
     }
-    if (
-      m.draw &&
-      !c.recycle?.includes(m.draw) &&
-      (piles.find((v) => v.name === m.draw)?.left ?? 0) < m.amount
-    )
-      return m.draw + " 余牌不足";
+    if (m.draw) {
+      const p = piles.find((v) => v.name === m.draw);
+      if (
+        !p ||
+        p.left +
+          (c.recycle?.includes(m.draw)
+            ? p.discarded + (m.play && deck === p ? 1 : 0)
+            : 0) <
+          m.amount
+      )
+        return m.draw + " 余牌不足";
+    }
     return "";
   }
   const bids: { player: number; amount: number }[] = [];
@@ -571,32 +686,44 @@ export function simulate(
         const i = indexes.get(e.id)!;
         slots[i][c.resources[i].shared ? 0 : player] += e.delta;
       }
+      function discard(pile: (typeof piles)[number], j: number) {
+        pile.discard[j]++;
+        pile.discarded++;
+        for (const t of triggers.get(pile.cards[j].id) ?? []) {
+          const ri = indexes.get(t.id)!,
+            resource = c.resources[ri],
+            who = resource.shared ? 0 : player,
+            old = slots[ri][who];
+          slots[ri][who] = Math.max(
+            0,
+            Math.min(resource.limit || Infinity, old + t.delta),
+          );
+          if (!policy)
+            cards.push(resource.name + " " + old + "→" + slots[ri][who]);
+        }
+      }
+      if (m.play && deck) {
+        hands[player].splice(hands[player].indexOf(m.play), 1);
+        discard(
+          deck,
+          deck.cards.findIndex((v) => v.id === m.play),
+        );
+      }
       if (m.draw) {
         const pile = piles.find((v) => v.name === m.draw)!;
         for (let i = 0; i < m.amount; i++) {
           if (!pile.left && c.recycle?.includes(pile.name)) {
-            pile.counts = pile.cards.map((v) => v.n);
-            pile.left = pile.counts.reduce((a, b) => a + b, 0);
+            pile.counts = pile.discard.slice();
+            pile.discard.fill(0);
+            pile.left = pile.discarded;
+            pile.discarded = 0;
             if (!policy) cards.push("洗回 " + pile.name);
           }
-          random = (Math.imul(random, 1664525) + 1013904223) >>> 0;
-          let k = Math.floor((random / 4294967296) * pile.left),
-            j = 0;
-          while (k >= pile.counts[j]) k -= pile.counts[j++];
-          pile.counts[j]--;
-          pile.left--;
-          if (!policy) cards.push(pile.cards[j].name);
-          for (const t of triggers.get(pile.cards[j].id) ?? []) {
-            const ri = indexes.get(t.id)!,
-              resource = c.resources[ri],
-              who = resource.shared ? 0 : player,
-              old = slots[ri][who];
-            slots[ri][who] = Math.max(
-              0,
-              Math.min(resource.limit || Infinity, old + t.delta),
-            );
-            if (!policy)
-              cards.push(resource.name + " " + old + "→" + slots[ri][who]);
+          const j = take(pile);
+          if (pile === deck) hands[player].push(pile.cards[j].id);
+          else {
+            if (!policy) cards.push(pile.cards[j].name);
+            discard(pile, j);
           }
         }
       }
@@ -671,6 +798,7 @@ export function simulate(
           .join(" / "),
     );
   return {
+    hands,
     failure,
     stalled,
     pending,

@@ -1,0 +1,305 @@
+{
+  "id": "96f90f39-dfea-48c8-910d-e27d748da77d",
+  "version": 1,
+  "title": "雾海灯塔",
+  "date": 1797551556343,
+  "tool": 11,
+  "coins": 6,
+  "setup": {
+    "profiles": [
+      {
+        "name": "双人值守",
+        "players": 2,
+        "tables": 2,
+        "coins": 6,
+        "bank": 20,
+        "fixed": false,
+        "cards": {}
+      },
+      {
+        "name": "四人换班",
+        "players": 4,
+        "tables": 1,
+        "coins": 6,
+        "bank": 20,
+        "fixed": false,
+        "cards": {}
+      }
+    ],
+    "selected": 0,
+    "mode": "single",
+    "supplies": [
+      {
+        "id": "gold",
+        "name": "金币",
+        "per": 0,
+        "extra": 0,
+        "own": 0,
+        "borrow": 0,
+        "other": 0,
+        "print": false
+      }
+    ]
+  },
+  "price": 2,
+  "items": [
+    {
+      "id": "9b2f3e8c-1e21-4c88-9908-4a6fca764d67",
+      "title": "点灯",
+      "text": "支付 1 燃料，灯火 +3，航迹 +1。",
+      "n": 5,
+      "x": 60,
+      "y": 100,
+      "kind": "card",
+      "price": null,
+      "pile": "值守牌"
+    },
+    {
+      "id": "3b122d04-ccae-4671-bbc9-0054a5f02db6",
+      "title": "引航",
+      "text": "支付 1 燃料，航迹 +3。",
+      "n": 5,
+      "x": 300,
+      "y": 100,
+      "kind": "card",
+      "price": null,
+      "pile": "值守牌"
+    },
+    {
+      "id": "406d8b95-e291-44c1-895c-c3886922c82f",
+      "title": "添油",
+      "text": "获得 2 燃料。",
+      "n": 4,
+      "x": 540,
+      "y": 100,
+      "kind": "card",
+      "price": null,
+      "pile": "值守牌"
+    },
+    {
+      "id": "b6579c94-630c-4d77-aa9a-af1a49ccdee0",
+      "title": "救援",
+      "text": "灯火 +1，航迹 +2。",
+      "n": 2,
+      "x": 780,
+      "y": 100,
+      "kind": "card",
+      "price": null,
+      "pile": "值守牌"
+    }
+  ],
+  "links": [],
+  "rules": "# 雾海灯塔\n\n六夜内为商船领航。所有人共用一座灯塔，用标记记录个人燃料与航迹。若灯火过低，所有人共同失败。\n\n值守牌 · [[牌库:值守牌]]\n\n调度时出一张牌并补一张，也可留守补给或跳过。领航时权衡个人航迹与公共灯火。\n\n[[流程]]",
+  "plays": [],
+  "made": {},
+  "sequence": {
+    "rounds": 6,
+    "rotate": true,
+    "goal": 0,
+    "resources": [
+      {
+        "id": "173c6575-e26e-4388-a0a3-f1845dd85956",
+        "name": "灯火",
+        "start": 14,
+        "coins": false,
+        "shared": true,
+        "weight": 0,
+        "limit": 20
+      },
+      {
+        "id": "00e30b28-818e-44b4-874e-a270ddf0439e",
+        "name": "燃料",
+        "start": 2,
+        "coins": false,
+        "shared": false,
+        "weight": 0,
+        "limit": 6
+      },
+      {
+        "id": "4b908d39-894b-4c1a-8883-d279cc795fce",
+        "name": "航迹",
+        "start": 0,
+        "coins": false,
+        "shared": false,
+        "weight": 1,
+        "limit": 0
+      }
+    ],
+    "phases": [
+      {
+        "name": "入夜",
+        "once": true,
+        "moves": [
+          {
+            "name": "消耗灯油",
+            "effects": [
+              {
+                "id": "173c6575-e26e-4388-a0a3-f1845dd85956",
+                "delta": -2,
+                "min": 0
+              }
+            ],
+            "draw": "",
+            "amount": 1
+          }
+        ],
+        "required": true
+      },
+      {
+        "name": "调度",
+        "once": false,
+        "moves": [
+          {
+            "name": "点灯",
+            "effects": [
+              {
+                "id": "00e30b28-818e-44b4-874e-a270ddf0439e",
+                "delta": -1,
+                "min": 0
+              },
+              {
+                "id": "173c6575-e26e-4388-a0a3-f1845dd85956",
+                "delta": 3,
+                "min": 0
+              },
+              {
+                "id": "4b908d39-894b-4c1a-8883-d279cc795fce",
+                "delta": 1,
+                "min": 0
+              }
+            ],
+            "draw": "值守牌",
+            "amount": 1,
+            "play": "9b2f3e8c-1e21-4c88-9908-4a6fca764d67"
+          },
+          {
+            "name": "引航",
+            "effects": [
+              {
+                "id": "00e30b28-818e-44b4-874e-a270ddf0439e",
+                "delta": -1,
+                "min": 0
+              },
+              {
+                "id": "4b908d39-894b-4c1a-8883-d279cc795fce",
+                "delta": 3,
+                "min": 0
+              }
+            ],
+            "draw": "值守牌",
+            "amount": 1,
+            "play": "3b122d04-ccae-4671-bbc9-0054a5f02db6"
+          },
+          {
+            "name": "添油",
+            "effects": [
+              {
+                "id": "00e30b28-818e-44b4-874e-a270ddf0439e",
+                "delta": 2,
+                "min": 0
+              }
+            ],
+            "draw": "值守牌",
+            "amount": 1,
+            "play": "406d8b95-e291-44c1-895c-c3886922c82f"
+          },
+          {
+            "name": "救援",
+            "effects": [
+              {
+                "id": "173c6575-e26e-4388-a0a3-f1845dd85956",
+                "delta": 1,
+                "min": 0
+              },
+              {
+                "id": "4b908d39-894b-4c1a-8883-d279cc795fce",
+                "delta": 2,
+                "min": 0
+              }
+            ],
+            "draw": "值守牌",
+            "amount": 1,
+            "play": "b6579c94-630c-4d77-aa9a-af1a49ccdee0"
+          },
+          {
+            "name": "留守补给",
+            "effects": [
+              {
+                "id": "00e30b28-818e-44b4-874e-a270ddf0439e",
+                "delta": 1,
+                "min": 0
+              }
+            ],
+            "draw": "",
+            "amount": 1
+          }
+        ]
+      },
+      {
+        "name": "领航",
+        "once": false,
+        "moves": [
+          {
+            "name": "近岸护送",
+            "effects": [
+              {
+                "id": "00e30b28-818e-44b4-874e-a270ddf0439e",
+                "delta": -1,
+                "min": 0
+              },
+              {
+                "id": "4b908d39-894b-4c1a-8883-d279cc795fce",
+                "delta": 1,
+                "min": 0
+              }
+            ],
+            "draw": "",
+            "amount": 1
+          },
+          {
+            "name": "远航",
+            "effects": [
+              {
+                "id": "173c6575-e26e-4388-a0a3-f1845dd85956",
+                "delta": -1,
+                "min": 0
+              },
+              {
+                "id": "00e30b28-818e-44b4-874e-a270ddf0439e",
+                "delta": -2,
+                "min": 0
+              },
+              {
+                "id": "4b908d39-894b-4c1a-8883-d279cc795fce",
+                "delta": 4,
+                "min": 0
+              }
+            ],
+            "draw": "",
+            "amount": 1
+          }
+        ]
+      }
+    ],
+    "hand": {
+      "pile": "值守牌",
+      "start": 3,
+      "limit": 3
+    },
+    "recycle": [
+      "值守牌"
+    ],
+    "floors": [
+      {
+        "id": "173c6575-e26e-4388-a0a3-f1845dd85956",
+        "min": 2,
+        "immediate": true
+      },
+      {
+        "id": "173c6575-e26e-4388-a0a3-f1845dd85956",
+        "min": 4,
+        "immediate": false
+      }
+    ]
+  }
+}

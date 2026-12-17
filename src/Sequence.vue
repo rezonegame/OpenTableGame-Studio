@@ -1,6 +1,7 @@
 <script setup lang="ts">
-import { ref, computed } from "vue";
-import type { Draft } from "./model";
+import Routes from "./Routes.vue";
+import { ref, computed, watch } from "vue";
+import { resolved, type Draft } from "./model";
 import {
   concerns,
   bidText,
@@ -15,23 +16,36 @@ import {
   sequence,
   effectText,
   type Move,
+  type Trace,
 } from "./engine";
 import Survey from "./Survey.vue";
 import Qty from "./Qty.vue";
 import { output } from "./io";
-const props = defineProps<{ d: Draft }>();
+const props = defineProps<{
+  d: Draft;
+  target?: { stage: number; action: number };
+}>();
 const emit = defineEmits<{ go: [number] }>();
 const s = computed(() => props.d.sequence),
   c = computed(() => s.value && scenario(props.d, s.value));
 const errors = computed(() => (c.value ? concerns(c.value) : []));
-const step = ref(0),
-  tab = ref(s.value?.run ? 2 : 0),
+const step = ref(props.target?.stage ?? 0),
+  tab = ref(!props.target && s.value?.run ? 2 : 0),
   seed = ref(s.value?.run?.seed ?? 42);
 const stages = computed(() => s.value?.phases ?? []),
   index = computed(() =>
     Math.max(0, Math.min(step.value, stages.value.length - 1)),
   ),
   active = computed(() => stages.value[index.value]);
+const editIndex = ref(props.target?.action ?? 0),
+  expandAll = ref(false);
+watch(index, () => {
+  editIndex.value = 0;
+  expandAll.value = false;
+});
+const compactMoves = computed(
+  () => !!active.value && active.value.moves.length >= 4 && !expandAll.value,
+);
 const piles = computed(() => stacks(props.d));
 const run = computed(() => s.value?.run);
 const changed = computed(
@@ -49,6 +63,30 @@ const game = computed(() =>
     : undefined,
 );
 const status = ref("");
+const reveal = ref(false);
+watch(
+  [game, tab],
+  () => {
+    reveal.value = false;
+  },
+  { flush: "sync" },
+);
+const handCards = computed(
+  () => c.value?.piles.find((p) => p.name === s.value?.hand?.pile)?.cards ?? [],
+);
+function resume(t: Trace) {
+  s.value!.run = t;
+  seed.value = t.seed;
+  bonus.value = [];
+  handoff.value = false;
+  status.value = "";
+}
+function setDeck(e: Event) {
+  const pile = (e.target as HTMLSelectElement).value;
+  if (pile) s.value!.hand = { pile, start: 2, limit: 5 };
+  else delete s.value!.hand;
+}
+
 const personal = computed(
   () => s.value?.resources.filter((v) => !v.shared) ?? [],
 );
@@ -89,7 +127,7 @@ function addBid() {
 function duplicate(m: Move) {
   const copy: Move = JSON.parse(JSON.stringify(m));
   copy.name += " · 副本";
-  active.value.moves.push(copy);
+  editIndex.value = active.value.moves.push(copy) - 1;
 }
 function undo() {
   const r = run.value!;
@@ -336,7 +374,28 @@ async function report() {
             </div>
             <p>{{ bidText(c, active.bid) }}</p>
           </section>
-          <section class="studioBox" v-for="(m, i) in active.moves" :key="i">
+          <div class="movePicker" v-if="active.moves.length >= 4">
+            <button
+              v-for="(m, i) in active.moves"
+              :key="i"
+              :aria-pressed="compactMoves && i === editIndex"
+              @click="
+                editIndex = i;
+                expandAll = false;
+              "
+            >
+              {{ i + 1 }} · {{ m.name }}
+            </button>
+            <button @click="expandAll = !expandAll">
+              {{ expandAll ? "单项编辑" : "展开全部" }}
+            </button>
+          </div>
+          <section
+            class="studioBox"
+            v-for="(m, i) in active.moves"
+            :key="i"
+            v-show="!compactMoves || i === editIndex"
+          >
             <div class="bar">
               <input aria-label="行动名称" v-model="m.name" /><span>{{
                 effectText(c, c.phases[index].moves[i])
@@ -346,7 +405,14 @@ async function report() {
                 @click="duplicate(m)"
               >
                 复制行动</button
-              ><button @click="active.moves.splice(i, 1)">移除行动</button>
+              ><button
+                @click="
+                  active.moves.splice(i, 1);
+                  editIndex = Math.max(0, i - 1);
+                "
+              >
+                移除行动
+              </button>
             </div>
             <div v-for="(e, j) in m.effects" class="bar effect" :key="j">
               <label
@@ -373,6 +439,26 @@ async function report() {
               ><button v-if="!s.resources.length" @click="tab = 1">
                 先定义资源
               </button>
+              <select
+                v-if="s.hand || m.play"
+                aria-label="行动出牌"
+                :value="m.play || ''"
+                @change="
+                  m.play =
+                    ($event.target as HTMLSelectElement).value || undefined
+                "
+              >
+                <option value="">无需出牌</option>
+                <option
+                  v-if="m.play && !handCards.some((v) => v.id === m.play)"
+                  :value="m.play"
+                >
+                  缺失手牌
+                </option>
+                <option v-for="v in handCards" :key="v.id" :value="v.id">
+                  打出 · {{ v.name }}
+                </option>
+              </select>
               <select v-model="m.draw" aria-label="行动抽牌">
                 <option value="">不抽牌</option>
                 <option v-if="m.draw && !piles.has(m.draw)" :value="m.draw">
@@ -390,7 +476,7 @@ async function report() {
           </section>
           <button
             v-if="!active.bid"
-            @click="active.moves.push(move())"
+            @click="editIndex = active.moves.push(move()) - 1"
             :disabled="active.moves.length >= 32"
           >
             ＋ 行动
@@ -406,6 +492,27 @@ async function report() {
               ><input type="checkbox" v-model="s.rotate" />轮换起始玩家</label
             >
           </div>
+          <h3>个人手牌</h3>
+          <div class="bar">
+            <label
+              >手牌来源<select :value="s.hand?.pile || ''" @change="setDeck">
+                <option value="">不使用手牌</option>
+                <option v-for="name in piles.keys()" :value="name" :key="name">
+                  {{ name }}
+                </option>
+              </select></label
+            >
+            <template v-if="s.hand"
+              ><Qty v-model="s.hand.start" :max="30">起始手牌</Qty
+              ><Qty v-model="s.hand.limit" :min="1" :max="30"
+                >手牌上限</Qty
+              ></template
+            >
+            <button @click="emit('go', 1)">管理卡牌</button>
+          </div>
+          <p v-if="s.hand">
+            在「阶段与行动」里指定出牌和补牌。此堆的效果在打出时执行。洗回仅限弃牌。
+          </p>
           <h3>结算顺序</h3>
           <div v-for="(f, i) in s.floors" :key="i" class="bar effect">
             <label
@@ -489,7 +596,7 @@ async function report() {
         >
           <h3>抽牌与弃牌</h3>
           <p>
-            行动抽出的牌进入弃牌堆。按下列顺序执行触发效果，个人资源作用于当前玩家，超出上下限时取边界值。
+            公开牌抽到时触发，手牌打出时触发。按列表顺序结算，个人资源作用于行动玩家，超出上下限时取边界值。
           </p>
           <div class="bar">
             <label
@@ -579,10 +686,35 @@ async function report() {
                   : stages[game.phaseIndex].name + "　玩家 " + (game.actor + 1)
               }}
             </h2>
+            <div v-if="!game.done" class="turnStats">
+              <span v-for="(r, i) in c.resources" :key="r.id"
+                >{{ r.shared ? "全桌 · " : "" }}{{ r.name }}
+                <b>{{ game.slots[i][r.shared ? 0 : game.actor] }}</b></span
+              >
+            </div>
             <p v-if="game.pending">{{ c.review }}</p>
             <p v-if="game.stalled">
               {{ game.stalled }} · {{ game.blocked.join(" / ") }}
             </p>
+            <div v-if="s.hand && !game.done && !bidPhase" class="private">
+              <button @click="reveal = !reveal" :aria-pressed="reveal">
+                {{
+                  reveal ? "收起手牌" : "玩家 " + (game.actor + 1) + " 查看手牌"
+                }}
+              </button>
+              <small
+                >当前 {{ game.hands[game.actor].length }} /
+                {{ s.hand.limit }} 张 · 交接设备前收起，行动后自动隐藏</small
+              >
+              <div v-if="reveal" class="hand">
+                <article v-for="(id, i) in game.hands[game.actor]" :key="i">
+                  <b>{{ handCards.find((v) => v.id === id)?.name }}</b>
+                  <div>
+                    {{ resolved(d, d.items.find((v) => v.id === id)!) }}
+                  </div>
+                </article>
+              </div>
+            </div>
             <p v-if="bidPhase">
               已提交 {{ game.submitted }} / {{ c.players }} ·
               传递设备，最后一人提交时揭示。草稿会保存出价。
@@ -590,7 +722,18 @@ async function report() {
             <button v-if="bidPhase && handoff" @click="handoff = false">
               玩家 {{ game.actor + 1 }} 开始出价
             </button>
-            <div v-else-if="!game.done" class="bar">
+            <div
+              v-else-if="
+                !game.done &&
+                (!s.hand ||
+                  bidPhase ||
+                  reveal ||
+                  !c.phases[game.phaseIndex].moves.some(
+                    (m) => m.play || m.draw === s?.hand?.pile,
+                  ))
+              "
+              class="bar"
+            >
               <button
                 v-for="(m, i) in c.phases[game.phaseIndex].moves"
                 :key="i"
@@ -655,13 +798,19 @@ async function report() {
           </div>
           <div class="bar">
             <span v-for="p in game.piles" :key="p.name"
-              >{{ p.name }} · 剩 {{ p.left }} 张 · 弃
-              {{ p.cards.reduce((n, v) => n + v.n, 0) - p.left }} 张</span
+              >{{ p.name }} · 剩 {{ p.left }} 张 · 弃 {{ p.discarded }} 张</span
             ><button :disabled="!run.choices.length" @click="undo">
               {{ run.bonus ? "撤回裁定" : "撤回一步" }}</button
             ><button @click="archive">归档到试玩</button
             ><button @click="report">导出推演记录</button>
           </div>
+          <Routes
+            :s="s"
+            :c="c"
+            :run="run"
+            :scores="game.scores"
+            @resume="resume"
+          />
           <p role="status">{{ status }}</p>
           <details v-if="game.log.length > 1">
             <summary>
@@ -694,6 +843,59 @@ async function report() {
   .seq .seg button {
     min-height: 36px !important;
   }
+}
+.turnStats,
+.movePicker {
+  display: flex;
+  gap: 6px;
+  flex-wrap: wrap;
+  margin: 10px 0;
+}
+.turnStats span {
+  font-size: 12px;
+  background: #245551;
+  color: #cbe9df;
+  border-radius: 6px;
+  padding: 4px 9px;
+}
+.turnStats b {
+  color: white;
+  font-variant-numeric: tabular-nums;
+  margin-left: 4px;
+}
+.movePicker button {
+  overflow-wrap: anywhere;
+}
+.movePicker button[aria-pressed="true"] {
+  background: #126752;
+  color: white;
+}
+.movePicker button:last-child {
+  margin-left: auto;
+}
+.private {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+.hand {
+  display: grid;
+  width: 100%;
+  gap: 8px;
+  grid-template-columns: repeat(auto-fit, minmax(120px, 1fr));
+}
+.hand article {
+  padding: 12px;
+  background: #fbf2d9;
+  color: #304943;
+  border-top: 4px solid #e2ae4c;
+  border-radius: 8px;
+  font-size: 12px;
+  overflow-wrap: anywhere;
+}
+.hand b {
+  font-size: 15px;
 }
 .review {
   display: grid;

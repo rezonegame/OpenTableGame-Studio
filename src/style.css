@@ -1695,3 +1695,128 @@ main .ruleInsert button {
     width: 16px;
   }
 }
+
+/* Document navigation and sample projects */
+.journey,
+.toolTitle,
+.workshopSamples button {
+  display: flex;
+  align-items: center;
+}
+.journey {
+  border-right: 1px solid #c5d5cf;
+  padding-right: 4px;
+}
+.journey button {
+  color: #155a4d;
+  background: transparent;
+  border: none;
+  font-size: 18px;
+  line-height: 1;
+  padding: 5px 7px;
+}
+.journey button:disabled {
+  opacity: 0.35;
+}
+.toolTitle {
+  gap: 9px;
+}
+.toolTitle svg,
+.workshopSamples svg {
+  color: #18795f;
+  width: 21px;
+  height: 21px;
+  flex: none;
+}
+.workshopSamples {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 12px;
+  margin-top: 12px;
+}
+.workshopSamples button {
+  padding: 13px 16px;
+  gap: 10px;
+  text-align: left;
+  background: #fff;
+  border: 1px solid #cfdfd8;
+  color: #173f3c;
+  border-radius: 12px;
+  flex-wrap: wrap;
+}
+.workshopSamples button:hover {
+  background: #f4fcf8;
+  border-color: #62a28d;
+}
+.workshopSamples b {
+  font-size: 15px;
+}
+.workshopSamples span {
+  font-size: 13px;
+  color: #516e67;
+}
+.workshopSamples em {
+  font-size: 11px;
+  font-weight: 700;
+  margin-left: auto;
+  color: #116755;
+  background: #d9f3e8;
+  border-radius: 5px;
+  padding: 2px 6px;
+  font-style: normal;
+}
+.workspace nav button.on {
+  box-shadow: inset 3px 0 #3fb998;
+}
+.workspace main .studioBox {
+  border-radius: 12px;
+}
+.workspace :is(button, summary):focus-visible,
+.launch button:focus-visible {
+  outline: 2px solid #159073;
+  outline-offset: 2px;
+}
+@media (max-width: 850px) {
+  .workshopSamples button {
+    gap: 6px;
+    padding: 9px;
+  }
+  .workshopSamples span {
+    flex-basis: 100%;
+  }
+  .journey button {
+    padding: 4px;
+  }
+  .docTabs {
+    overflow-x: auto;
+    scrollbar-width: thin;
+  }
+}
+@media (max-height: 720px) {
+  .workshopSamples {
+    margin-top: 6px;
+  }
+  .workshopSamples button {
+    padding: 6px 10px;
+  }
+}
+
+.cardStats {
+  display: flex;
+  gap: 8px 14px;
+  align-items: center;
+  flex-wrap: wrap;
+  margin: 12px 0;
+  padding: 9px 12px;
+  font-size: 13px;
+  font-variant-numeric: tabular-nums;
+  color: #195b4a;
+  background: #e3f1eb;
+  border-radius: 9px;
+  overflow-wrap: anywhere;
+}
+.cardStats button {
+  margin-left: auto;
+  font-size: 12px;
+  white-space: normal;
+}

@@ -11,6 +11,7 @@ import {
   type Piece,
 } from "./model";
 import { desktop, drafts, save, output } from "./io";
+import Inventory from "./Inventory.vue";
 import Updates from "./Updates.vue";
 import { invoke } from "@tauri-apps/api/core";
 import icon from "../icon.svg";
@@ -29,6 +30,9 @@ if (desktop)
       }
     });
   });
+import { currentSetup, initial, problem, describe, startCoins } from "./setup";
+const Config = defineAsyncComponent(() => import("./Config.vue"));
+const Kit = defineAsyncComponent(() => import("./Kit.vue"));
 const Board = defineAsyncComponent(() => import("./Board.vue"));
 const docs = ref<Draft[]>([]),
   doc = ref<Draft>(),
@@ -37,7 +41,7 @@ const docs = ref<Draft[]>([]),
   status = ref("正在读取"),
   input = ref<HTMLInputElement>(),
   busy = ref(false);
-const icons = ["◇", "▥", "¶", "∑", "☷", "◷"],
+const icons = ["◇", "▥", "¶", "∑", "☷", "◷", "⚑"],
   desc = [
     "便签、连线与构思",
     "卡面、效果与数量",
@@ -45,6 +49,7 @@ const icons = ["◇", "▥", "¶", "∑", "☷", "◷"],
     "资源收支与起手概率",
     "A4 拼版与增量补打",
     "记录本轮问题与反馈",
+    "人数、资源与用牌方案",
   ];
 const current = computed(() =>
   doc.value?.items.find((p) => p.id === selected.value),
@@ -154,6 +159,7 @@ window.addEventListener("pagehide", () => {
 });
 function go(i: number) {
   const d = doc.value!;
+  if (i === 6 && !d.setup) d.setup = initial(d.coins);
   d.tool = i;
   notice.value = "";
   if (i === 1 && current.value?.kind !== "card")
@@ -202,18 +208,30 @@ async function load(e: Event) {
     el.value = "";
   }
 }
-async function exportDoc(ext: string, only = false) {
+async function exportDoc(ext: string, only = false, tokens = false) {
   busy.value = true;
   notice.value = "";
   try {
     const d = JSON.parse(JSON.stringify(doc.value)) as Draft;
     const bytes =
       ext === "pdf"
-        ? await (await import("./print")).sheet(d, only)
+        ? tokens
+          ? await (await import("./print")).tokens(d, only)
+          : await (await import("./print")).sheet(d, only)
         : ext === "md"
           ? resolved(d)
-          : JSON.stringify(d, null, 2);
-    if (await output(d.title + (only ? "-补打" : ""), ext, bytes))
+          : JSON.stringify(
+              d,
+              (key, value) => (key === "stockId" ? undefined : value),
+              2,
+            );
+    if (
+      await output(
+        d.title + (tokens ? "-标记" : "") + (only ? "-补打" : ""),
+        ext,
+        bytes,
+      )
+    )
       notice.value = "已提交导出 · " + ext.toUpperCase();
   } catch (e) {
     err(e);
@@ -226,7 +244,7 @@ function made() {
   if (!confirm("确认已制齐当前清单中的所有卡牌？后续补打将与当前版本比较。"))
     return;
   d.made = Object.fromEntries(
-    cards.value.map(({ p, key }) => [p.id, { key, n: p.n }]),
+    cards.value.map(({ p, key, total }) => [p.id, { key, n: total }]),
   );
 }
 function play() {
@@ -236,6 +254,7 @@ function play() {
       date: Date.now(),
       text: d.playDraft?.trim(),
       price: d.price,
+      configuration: d.setup ? describe(d.setup) : undefined,
     });
     d.playDraft = "";
   }
@@ -284,8 +303,8 @@ function selectCard(p: Piece) {
       </button>
     </div>
     <div class="line">
-      <h2>最近草稿</h2>
-      <button @click="input?.click()">导入 JSON</button
+      <h2 style="margin-right: auto">最近草稿</h2>
+      <Inventory /> <button @click="input?.click()">导入 JSON</button
       ><input ref="input" type="file" accept=".json" hidden @change="load" />
     </div>
     <p class="hint" v-if="!desktop">
@@ -361,12 +380,12 @@ function selectCard(p: Piece) {
           <label
             >起始金币<input
               type="number"
-              :value="doc.coins"
-              @change="doc.coins = num($event)"
+              :value="startCoins(doc)"
+              @change="(currentSetup(doc) ?? doc).coins = num($event)"
           /></label>
           <p>每次支付 {{ doc.price }} 枚，无额外收入和借贷。</p>
-          <strong>{{ Math.floor(doc.coins / doc.price) }} 次</strong> · 剩余
-          {{ doc.coins % doc.price }} 枚
+          <strong>{{ Math.floor(startCoins(doc) / doc.price) }} 次</strong> ·
+          剩余 {{ startCoins(doc) % doc.price }} 枚
         </article>
         <article>
           <h3>起手至少抽到 1 张目标牌</h3>
@@ -392,20 +411,34 @@ function selectCard(p: Piece) {
           <strong>{{ chance }}</strong>
         </article></template
       >
+      <Config v-if="doc.tool === 6" :doc="doc" @list="go(4)" />
       <template v-if="doc.tool === 4">
+        <Kit
+          :doc="doc"
+          :busy="busy"
+          @config="go(6)"
+          @print="(only) => exportDoc('pdf', only, true)"
+        />
         <p>63 × 88 mm　·　A4 单面九宫格　·　打印比例 100%</p>
         <button
           class="row"
-          v-for="{ p, n } in cards"
+          v-for="{ p, n, total } in cards"
           :key="p.id"
           @click="selectCard(p)"
         >
           <b>{{ p.title }}</b
-          ><span>共 {{ p.n }} 张</span
-          ><small>{{ n ? "待制作 " + n + " 张" : "已备齐" }}</small>
+          ><span>共 {{ total }} 张</span
+          ><small>{{
+            !total ? "本次不用" : n ? "待制作 " + n + " 张" : "已备齐"
+          }}</small>
         </button>
         <p v-if="!cards.length">请先在卡牌设计中添加卡牌。</p>
-        <div v-else class="actions">
+        <div
+          v-else-if="
+            cards.some((c) => c.total) && !(doc.setup && problem(doc.setup))
+          "
+          class="actions"
+        >
           <button class="primary" :disabled="busy" @click="exportDoc('pdf')">
             全部 PDF</button
           ><button :disabled="busy || !pending" @click="exportDoc('pdf', true)">
@@ -414,7 +447,8 @@ function selectCard(p: Piece) {
         </div>
         <p>仅导出不会更改补打基准。确认前请核对实际制作数量。</p></template
       >
-      <template v-if="doc.tool === 5">
+      <template v-if="doc.tool === 5"
+        ><p v-if="doc.setup">{{ describe(doc.setup) }}</p>
         <textarea
           v-model="doc.playDraft"
           placeholder="哪一步卡住了？下次准备试什么？"
@@ -427,7 +461,10 @@ function selectCard(p: Piece) {
           记录本轮
         </button>
         <article v-for="v in doc.plays" :key="v.date">
-          <small>{{ fmt(v.date) }}　·　当时共享价格 {{ v.price }}</small>
+          <small
+            >{{ fmt(v.date) }}　·　当时共享价格 {{ v.price }}
+            {{ v.configuration }}</small
+          >
           <p>{{ v.text }}</p>
         </article></template
       >
@@ -474,6 +511,19 @@ function selectCard(p: Piece) {
         <button class="danger" @click="remove">移除对象</button>
         <hr
       /></template>
+      <div v-if="doc.setup">
+        <h3>当前开局</h3>
+        <p>
+          {{ currentSetup(doc)?.name }} ·
+          {{ currentSetup(doc)?.players }} 人<br />每人
+          {{ startCoins(doc) }} 枚金币
+        </p>
+        <button v-if="doc.tool !== 6" @click="go(6)">编辑开局方案</button>
+        <p v-if="doc.tool === 2">
+          规则中可输入 {人数}、{起始金币}，随当前开局变化。
+        </p>
+        <hr />
+      </div>
       <h3>共享变量</h3>
       <label
         >交易价格 · 金币<input

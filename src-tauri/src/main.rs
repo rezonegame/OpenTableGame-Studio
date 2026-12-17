@@ -65,6 +65,29 @@ async fn export_file(
     }
     Ok(false)
 }
+fn stock_path(app: &tauri::AppHandle) -> Result<PathBuf, String> {
+    Ok(app
+        .path()
+        .app_data_dir()
+        .map_err(|e| e.to_string())?
+        .join("inventory.json"))
+}
+
+#[tauri::command]
+async fn read_stock(app: tauri::AppHandle) -> Result<String, String> {
+    let path = stock_path(&app)?;
+    match fs::read_to_string(path) {
+        Ok(data) => Ok(data),
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok("[]".into()),
+        Err(e) => Err(e.to_string()),
+    }
+}
+
+#[tauri::command]
+async fn write_stock(app: tauri::AppHandle, data: String) -> Result<(), String> {
+    let _: Vec<serde_json::Value> = serde_json::from_str(&data).map_err(|e| e.to_string())?;
+    updates::atomic(&stock_path(&app)?, data.as_bytes())
+}
 fn main() {
     if updates::redirect() {
         return;
@@ -72,6 +95,8 @@ fn main() {
     tauri::Builder::default()
         .plugin(tauri_plugin_dialog::init())
         .invoke_handler(tauri::generate_handler![
+            read_stock,
+            write_stock,
             read_drafts,
             write_draft,
             export_file,

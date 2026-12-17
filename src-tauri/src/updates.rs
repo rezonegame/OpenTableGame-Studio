@@ -40,7 +40,7 @@ fn root() -> PathBuf {
         .join("com.rezonegame.opentablegame")
         .join("versions")
 }
-fn atomic(path: &Path, data: &[u8]) -> Result<()> {
+pub(crate) fn atomic(path: &Path, data: &[u8]) -> Result<()> {
     fs::create_dir_all(path.parent().unwrap()).map_err(err)?;
     let tmp = path.with_extension(format!("{}.tmp", now()));
     fs::write(&tmp, data).map_err(err)?;
@@ -332,6 +332,15 @@ fn backup(app: &tauri::AppHandle) -> Result<()> {
         .join("backups")
         .join(format!("{}-{}", build(), now()));
     fs::create_dir_all(&dest).map_err(err)?;
+    let stock = crate::stock_path(app)?;
+    if stock.try_exists().map_err(err)? {
+        let bytes = fs::read(stock).map_err(err)?;
+        let path = dest.join("inventory.json");
+        fs::write(&path, &bytes).map_err(err)?;
+        if fs::read(path).map_err(err)? != bytes {
+            return Err("配件库备份校验失败".into());
+        }
+    }
     for entry in fs::read_dir(crate::folder(app)?).map_err(err)? {
         let path = entry.map_err(err)?.path();
         if path.extension().and_then(|e| e.to_str()) == Some("json") {

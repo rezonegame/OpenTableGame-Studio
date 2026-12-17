@@ -1,3 +1,11 @@
+import {
+  initial,
+  type Setup,
+  validateSetup,
+  runCount,
+  currentSetup,
+  startCoins,
+} from "./setup.ts";
 export const tools = [
   "构思画板",
   "卡牌设计",
@@ -5,6 +13,7 @@ export const tools = [
   "设计实验室",
   "制作清单",
   "试玩记录",
+  "开局配置",
 ] as const;
 export type Piece = {
   id: string;
@@ -28,7 +37,14 @@ export type Draft = {
   links: string[][];
   rules: string;
   playDraft?: string;
-  plays: { date: number; text: string; price: number }[];
+  setup?: Setup;
+  tokenMade?: Draft["made"];
+  plays: {
+    date: number;
+    text: string;
+    price: number;
+    configuration?: string;
+  }[];
   made: Record<string, { key: string; n: number }>;
 };
 export function piece(
@@ -70,6 +86,7 @@ export function create(tool = 0, demo = false): Draft {
     date: Date.now(),
     tool,
     coins: 6,
+    setup: tool === 6 ? initial(6) : undefined,
     price: 2,
     items,
     links: demo
@@ -79,21 +96,32 @@ export function create(tool = 0, demo = false): Draft {
         ]
       : [],
     rules: demo
-      ? "# 雾港集市\n\n每人起始 6 枚金币。\n\n## 交易\n\n支付 {价格} 枚金币，获得 1 份木材。交付 4 份木材即可完成一张订单。"
+      ? "# 雾港集市\n\n每人起始 {起始金币} 枚金币。\n\n## 交易\n\n支付 {价格} 枚金币，获得 1 份木材。交付 4 份木材即可完成一张订单。"
       : "",
     plays: [],
     made: {},
   };
 }
 export const resolved = (d: Draft, p?: Piece) =>
-  (p ? p.text : d.rules).replaceAll("{价格}", String(p?.price ?? d.price));
+  p
+    ? p.text.replaceAll("{价格}", String(p.price ?? d.price))
+    : d.rules
+        .replaceAll("{价格}", String(d.price))
+        .replaceAll("{起始金币}", String(startCoins(d)))
+        .replaceAll("{人数}", String(currentSetup(d)?.players ?? "{人数}"));
 export function manifest(d: Draft) {
   return d.items
     .filter((p) => p.kind === "card")
     .map((p) => {
       const key = JSON.stringify([p.title, resolved(d, p)]),
         old = d.made[p.id];
-      return { p, key, n: old?.key === key ? Math.max(0, p.n - old.n) : p.n };
+      const total = runCount(d, p);
+      return {
+        p,
+        key,
+        total,
+        n: old?.key === key ? Math.max(0, total - old.n) : total,
+      };
     });
 }
 export function imported(data: string): Draft {
@@ -103,6 +131,7 @@ export function imported(data: string): Draft {
     !d ||
     (d.playDraft !== undefined && typeof d.playDraft !== "string") ||
     d.version !== 1 ||
+    (d.setup !== undefined && !validateSetup(d.setup)) ||
     typeof d.title !== "string" ||
     typeof d.rules !== "string" ||
     !num(d.price) ||
@@ -116,6 +145,8 @@ export function imported(data: string): Draft {
       (p: any) =>
         p &&
         typeof p.text === "string" &&
+        (p.configuration === undefined ||
+          typeof p.configuration === "string") &&
         typeof p.date === "number" &&
         num(p.price),
     )
@@ -137,6 +168,7 @@ export function imported(data: string): Draft {
       !(p.price === null || num(p.price))
     )
       throw Error("无效配件");
+    if (!p.id || p.id in Object.prototype) throw Error("无效对象标识");
     ids.add(p.id);
   }
   if (
@@ -146,5 +178,12 @@ export function imported(data: string): Draft {
     )
   )
     throw Error("无效连线");
-  return { ...d, id: crypto.randomUUID(), date: Date.now(), made: {} };
+  if (d.setup) for (const s of d.setup.supplies) delete s.stockId;
+  return {
+    ...d,
+    id: crypto.randomUUID(),
+    date: Date.now(),
+    made: {},
+    tokenMade: {},
+  };
 }

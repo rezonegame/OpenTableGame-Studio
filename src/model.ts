@@ -26,6 +26,7 @@ export const tools = [
   "开局配置",
   "板块与版图",
   "批量设计",
+  "设计方法",
 ] as const;
 export const roles = {
   income: "每轮产出",
@@ -34,7 +35,9 @@ export const roles = {
   goal: "目标需求",
 };
 export type Flow = { role: keyof typeof roles; amount: number | null };
+export type Method = { name: string; prompts: string[] };
 export type Piece = {
+  issue?: "待验证" | "需调整" | "已解决";
   templateId?: string;
   layout?: Layout;
   id: string;
@@ -51,6 +54,9 @@ export type Piece = {
   sourceId?: string;
 };
 export type Draft = {
+  methodDraft?: Method;
+  methods?: Method[];
+  playIssue?: string;
   assets?: string[];
   templates?: Template[];
   media?: Record<string, string>;
@@ -63,6 +69,7 @@ export type Draft = {
   stage?: Stage;
   trial?: {
     rounds: number;
+    seed?: number;
     entries: { pool: string; goal: string; chance: number; extra: number }[];
   };
   tool: number;
@@ -79,6 +86,8 @@ export type Draft = {
     text: string;
     price: number;
     configuration?: string;
+    issueId?: string;
+    issueTitle?: string;
   }[];
   made: Record<string, { key: string; n: number }>;
 };
@@ -113,7 +122,7 @@ export function create(tool = 0, demo = false): Draft {
         ),
         piece("港口", "card", 100, 360, "交付 4 份木材，获得 1 张订单。"),
       ]
-    : tool === 8
+    : tool === 8 || tool === 9
       ? []
       : [piece(tool === 1 ? "新卡牌" : "新想法", tool === 1 ? "card" : "note")];
   return {
@@ -174,9 +183,29 @@ export function imported(data: string): Draft {
           (id: unknown) =>
             typeof id === "string" && d.media && Object.hasOwn(d.media, id),
         ))) ||
+    (d.methodDraft !== undefined &&
+      (!d.methodDraft ||
+        typeof d.methodDraft.name !== "string" ||
+        !Array.isArray(d.methodDraft.prompts) ||
+        !d.methodDraft.prompts.length ||
+        d.methodDraft.prompts.length > 12 ||
+        d.methodDraft.prompts.some((s: unknown) => typeof s !== "string"))) ||
+    (d.methods !== undefined &&
+      (!Array.isArray(d.methods) ||
+        !d.methods.every(
+          (m: any) =>
+            m &&
+            typeof m.name === "string" &&
+            Array.isArray(m.prompts) &&
+            m.prompts.length > 0 &&
+            m.prompts.length <= 12 &&
+            m.prompts.every((s: unknown) => typeof s === "string"),
+        ))) ||
+    (d.playIssue !== undefined && typeof d.playIssue !== "string") ||
     !validStage(d) ||
     (d.trial !== undefined &&
       (!d.trial ||
+        (d.trial.seed !== undefined && !num(d.trial.seed)) ||
         !num(d.trial.rounds) ||
         d.trial.rounds > 100 ||
         !Array.isArray(d.trial.entries) ||
@@ -206,6 +235,8 @@ export function imported(data: string): Draft {
       (p: any) =>
         p &&
         typeof p.text === "string" &&
+        (p.issueId === undefined || typeof p.issueId === "string") &&
+        (p.issueTitle === undefined || typeof p.issueTitle === "string") &&
         (p.configuration === undefined ||
           typeof p.configuration === "string") &&
         typeof p.date === "number" &&
@@ -217,6 +248,8 @@ export function imported(data: string): Draft {
   for (const p of d.items) {
     if (
       !p ||
+      (p.issue !== undefined &&
+        !["待验证", "需调整", "已解决"].includes(p.issue)) ||
       (p.area !== undefined && typeof p.area !== "string") ||
       (p.layer !== undefined && typeof p.layer !== "string") ||
       !layoutValid(p.layout, d) ||

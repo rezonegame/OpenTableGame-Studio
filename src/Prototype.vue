@@ -6,7 +6,7 @@ const shape = ref<Shape | "card">("card"),
   area = ref("");
 import { prototypeCards } from "./flow";
 import type { Draft, Piece } from "./model";
-const props = defineProps<{ d: Draft; selected: string }>();
+const props = defineProps<{ d: Draft; picked: string[]; selected: string }>();
 const emit = defineEmits<{
   close: [];
   promote: [cards: Piece[], shape: Shape];
@@ -30,8 +30,9 @@ const used = computed(
       ),
     ),
 );
+const picked = new Set(props.picked.length ? props.picked : [props.selected]);
 const chosen = ref(
-  new Set(notes.value.filter((p) => p.id === props.selected).map((p) => p.id)),
+  new Set(notes.value.filter((p) => picked.has(p.id)).map((p) => p.id)),
 );
 onMounted(() => box.value!.showModal());
 function run(print: boolean) {

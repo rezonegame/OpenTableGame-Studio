@@ -55,8 +55,10 @@ function promote(batch: Piece[], shape: Shape) {
   d.atlas.tiles.push(...tiles);
   editTile(tiles[0].id);
 }
+const Methods = defineAsyncComponent(() => import("./Methods.vue"));
 const FlowLab = defineAsyncComponent(() => import("./FlowLab.vue"));
 const Prototype = defineAsyncComponent(() => import("./Prototype.vue"));
+const picked = ref<string[]>([]);
 const prototyping = ref(false),
   focusBoard = ref(false);
 function reveal(p: Piece) {
@@ -97,7 +99,7 @@ const docs = ref<Draft[]>([]),
   status = ref("正在读取"),
   input = ref<HTMLInputElement>(),
   busy = ref(false);
-const icons = ["◇", "▥", "¶", "∑", "☷", "◷", "⚑", "⬡", "▦"],
+const icons = ["◇", "▥", "¶", "∑", "☷", "◷", "⚑", "⬡", "▦", "✧"],
   desc = [
     "便签、连线与构思",
     "卡面、效果与数量",
@@ -108,6 +110,7 @@ const icons = ["◇", "▥", "¶", "∑", "☷", "◷", "⚑", "⬡", "▦"],
     "人数、资源与用牌方案",
     "地形编辑、网格与拼版",
     "表格、CSV 与个人资料库",
+    "头脑风暴与机制资料",
   ];
 const current = computed(() =>
   doc.value?.items.find((p) => p.id === selected.value),
@@ -252,6 +255,7 @@ function add(x = 90, y = 80) {
 function remove() {
   if (!confirm("从这份草稿移除当前对象和相关连线？")) return;
   const d = doc.value!;
+  if (d.playIssue === selected.value) delete d.playIssue;
   d.items = d.items.filter((p) => p.id !== selected.value);
   d.links = d.links.filter((pair) => !pair.includes(selected.value));
   selected.value = "";
@@ -351,10 +355,24 @@ function made() {
     cards.value.map(({ p, key, total }) => [p.id, { key, n: total }]),
   );
 }
+const issues = computed(() => doc.value?.items.filter((p) => p.issue) ?? []);
+const linkedIssue = (id?: string) =>
+  id ? doc.value?.items.find((p) => p.id === id) : undefined;
+function issueStatus(e: Event) {
+  const next = (e.target as HTMLSelectElement).value as Piece["issue"];
+  if (next) current.value!.issue = next;
+  else {
+    delete current.value!.issue;
+    if (doc.value!.playIssue === selected.value) delete doc.value!.playIssue;
+  }
+}
 function play() {
   const d = doc.value!;
   if (d.playDraft?.trim()) {
+    const issue = linkedIssue(d.playIssue);
     d.plays.unshift({
+      issueId: issue?.id,
+      issueTitle: issue?.title,
       date: Date.now(),
       text: d.playDraft?.trim(),
       price: d.price,
@@ -443,7 +461,12 @@ function selectCard(p: Piece) {
       :selected="current"
       :focus="focusBoard"
       @focused="focusBoard = false"
-      @prototype="prototyping = true"
+      @prototype="
+        (ids) => {
+          picked = ids;
+          prototyping = true;
+        }
+      "
       @select="(p) => (selected = p.id)"
       @connect="connect"
       @add="add"
@@ -548,6 +571,17 @@ function selectCard(p: Piece) {
           <strong>{{ chance }}</strong>
         </article></template
       >
+      <Methods
+        v-if="doc.tool === 9"
+        :d="doc"
+        @board="
+          (p) => {
+            selected = p.id;
+            go(0);
+          }
+        "
+        @lab="go(3)"
+      />
       <Batch
         v-if="doc.tool === 8"
         :d="doc"
@@ -612,6 +646,18 @@ function selectCard(p: Piece) {
       >
       <template v-if="doc.tool === 5"
         ><p v-if="doc.setup">{{ describe(doc.setup) }}</p>
+        <label v-if="issues.length"
+          >关联试玩问题<select
+            class="issuePick"
+            :value="doc.playIssue ?? ''"
+            @change="doc.playIssue = ($event.target as HTMLSelectElement).value"
+          >
+            <option value="">常规记录</option>
+            <option v-for="p in issues" :key="p.id" :value="p.id">
+              {{ p.area || "画板" }} · {{ p.title }} · {{ p.issue }}
+            </option>
+          </select></label
+        >
         <textarea
           v-model="doc.playDraft"
           placeholder="哪一步卡住了？下次准备试什么？"
@@ -629,6 +675,14 @@ function selectCard(p: Piece) {
             {{ v.configuration }}</small
           >
           <p>{{ v.text }}</p>
+          <button
+            v-if="linkedIssue(v.issueId)"
+            @click="locate(linkedIssue(v.issueId))"
+          >
+            定位问题 · {{ v.issueTitle || "未命名" }} ↗</button
+          ><small v-else-if="v.issueId"
+            >原问题已移除 · {{ v.issueTitle }}</small
+          >
         </article></template
       >
     </main>
@@ -640,6 +694,7 @@ function selectCard(p: Piece) {
     />
     <Prototype
       v-if="prototyping"
+      :picked="picked"
       :d="doc"
       :selected="selected"
       @close="prototyping = false"
@@ -648,6 +703,16 @@ function selectCard(p: Piece) {
       @print="(batch, shape) => exportDoc('pdf', false, false, batch, shape)"
     />
     <aside>
+      <template v-if="doc.tool === 9 || doc.tool === 5"
+        ><h3>画板问题 · {{ issues.length }}</h3>
+        <button v-for="p in issues" :key="p.id" @click="locate(p)">
+          {{ p.issue }} · {{ p.area || p.title }} ↗
+        </button>
+        <p v-if="!issues.length">
+          从设计方法生成便签，或选中画板对象设置试玩状态。
+        </p>
+        <hr
+      /></template>
       <div id="batchLibrary"></div>
       <div id="tileInspector"></div>
       <Layers
@@ -675,6 +740,31 @@ function selectCard(p: Piece) {
             placeholder="描述效果或想法"
           ></textarea>
         </label>
+        <template v-if="!doc.tool"
+          ><label
+            >试玩状态<select :value="current.issue || ''" @change="issueStatus">
+              <option value="">普通对象</option>
+              <option>待验证</option>
+              <option>需调整</option>
+              <option>已解决</option>
+            </select></label
+          >
+          <button
+            v-if="current.issue"
+            @click="
+              doc.playIssue = current.id;
+              go(5);
+            "
+          >
+            记录关联试玩
+          </button>
+          <p
+            v-for="v in doc.plays.filter((v) => v.issueId === selected)"
+            :key="v.date"
+          >
+            {{ fmt(v.date) }} · {{ v.text }}
+          </p></template
+        >
         <button @click="current.text += '{价格}'">＋ 引用价格</button>
         <button
           class="primary"
@@ -754,7 +844,8 @@ function selectCard(p: Piece) {
       /></label>
       <p>修改后更新文档内引用 {价格} 的规则和卡牌，保留单卡特价。</p>
       <p v-if="!doc.tool">
-        拖动空白平移，滚轮缩放。双击空白添加便签。选中对象后点连线，再选另一个对象。
+        Shift
+        加点选可多选、整体拖动或分组。拖动空白平移，滚轮缩放。双击空白添加便签。选中对象后点连线，再选另一个对象。
       </p>
     </aside>
   </div>

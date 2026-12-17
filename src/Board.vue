@@ -11,7 +11,7 @@ const props = defineProps<{
 }>();
 const emit = defineEmits<{
   focused: [];
-  prototype: [];
+  prototype: [ids: string[]];
   select: [p: Piece];
   add: [x: number, y: number];
   connect: [a: string, b: string];
@@ -98,9 +98,46 @@ const edges = computed(() => {
 watch(byId, (map) => {
   if (!map.has(link.value)) link.value = "";
 });
+const multi = ref(new Set<string>());
+const group = computed(() =>
+  [...multi.value]
+    .map((id) => byId.value.get(id))
+    .filter((p): p is Piece => !!p),
+);
+watch(byId, (m) => {
+  multi.value = new Set([...multi.value].filter((id) => m.has(id)));
+});
+function arrange(horizontal: boolean) {
+  const ps = [...group.value].sort((a, b) =>
+    horizontal ? a.x - b.x : a.y - b.y,
+  );
+  const left = Math.min(...ps.map((p) => p.x)),
+    top = Math.min(...ps.map((p) => p.y));
+  ps.forEach((p, i) => {
+    p.x = left + (horizontal ? 260 * i : 0);
+    p.y = top + (horizontal ? 0 : 185 * i);
+  });
+}
+function organize(key: "area" | "layer") {
+  const name = prompt(
+    key === "area"
+      ? "输入区域名称，留空移出区域"
+      : "输入图层名称，留空回到默认图层",
+  );
+  if (name === null) return;
+  for (const p of group.value) p[key] = name.trim();
+  const s = props.d.stage;
+  if (key === "layer" && s)
+    s.hidden = s.hidden.filter((n) => n !== name.trim());
+}
 const preview = shallowRef<{ p: Piece; x: number; y: number }>();
 function pos(p: Piece) {
-  return preview.value?.p === p ? preview.value : p;
+  const v = preview.value;
+  if (!v) return p;
+  if (v.p === p) return v;
+  return multi.value.has(p.id)
+    ? { x: p.x + v.x - v.p.x, y: p.y + v.y - v.p.y }
+    : p;
 }
 function arrow(a: Piece, b: Piece) {
   const s = pos(a),
@@ -117,6 +154,11 @@ function arrow(a: Piece, b: Piece) {
 function finish() {
   const v = preview.value;
   if (v) {
+    for (const p of group.value)
+      if (p !== v.p) {
+        p.x += v.x - v.p.x;
+        p.y += v.y - v.p.y;
+      }
     v.p.x = v.x;
     v.p.y = v.y;
   }
@@ -127,7 +169,19 @@ onUnmounted(finish);
 let drag: { x: number; y: number; p?: Piece } | undefined;
 function start(e: PointerEvent, p?: Piece) {
   if (e.button !== 0 || drag) return;
+  if (!p) multi.value.clear();
   if (p) {
+    if (!link.value && (e.shiftKey || e.ctrlKey || e.metaKey)) {
+      if (!multi.value.size && props.selected)
+        multi.value.add(props.selected.id);
+      if (multi.value.has(p.id)) multi.value.delete(p.id);
+      else multi.value.add(p.id);
+      const last = group.value.at(-1);
+      if (last) emit("select", last);
+      if (multi.value.size < 2) multi.value.clear();
+      return;
+    }
+    if (!multi.value.has(p.id) || link.value) multi.value.clear();
     emit("select", p);
     if (link.value) {
       if (link.value !== p.id) emit("connect", link.value, p.id);
@@ -268,17 +322,31 @@ function center() {
         v-for="p in visible"
         :key="p.id"
         class="memo"
-        :class="{ active: selected === p, isCard: p.kind === 'card' }"
+        :class="{
+          active: selected === p || multi.has(p.id),
+          isCard: p.kind === 'card',
+        }"
         :style="{ left: pos(p).x + 'px', top: pos(p).y + 'px' }"
         @pointerdown.stop="start($event, p)"
-        @click.prevent="emit('select', p)"
+        @click.prevent="!$event.detail && emit('select', p)"
       >
-        <small v-if="p.flow" class="role"
+        <small v-if="p.issue" class="issue"
+          >◎ {{ p.issue }} ·
+          {{ d.plays.filter((v) => v.issueId === p.id).length }} 条记录</small
+        ><small v-else-if="p.flow" class="role"
           >{{ roles[p.flow.role] }} · {{ p.flow.amount ?? "待填写" }}</small
         ><small v-else>{{ p.kind === "card" ? "▤　卡牌" : "✦　便签" }}</small
         ><b>{{ p.title || "未命名" }}</b
         ><span>{{ resolved(d, p) }}</span>
       </button>
+    </div>
+    <div v-if="group.length > 1" class="groupTools" @pointerdown.stop>
+      <b>已选 {{ group.length }}</b
+      ><button @click="arrange(true)">横排</button
+      ><button @click="arrange(false)">竖排</button
+      ><button @click="organize('area')">移入区域</button
+      ><button @click="organize('layer')">移入图层</button
+      ><button @click="multi.clear()">取消多选</button>
     </div>
     <div class="floating" @pointerdown.stop>
       <button @click="fit">全览</button
@@ -299,7 +367,12 @@ function center() {
       <button
         class="primary"
         :disabled="!d.items.some((p) => p.kind === 'note')"
-        @click="emit('prototype')"
+        @click="
+          emit(
+            'prototype',
+            group.map((p) => p.id),
+          )
+        "
       >
         快速原型
       </button>
@@ -307,6 +380,29 @@ function center() {
   </div>
 </template>
 <style scoped>
+.groupTools {
+  max-width: calc(100% - 24px);
+  flex-wrap: wrap;
+  position: absolute;
+  right: 12px;
+  top: 10px;
+  display: flex;
+  gap: 4px;
+  align-items: center;
+  background: white;
+  padding: 6px;
+  border-radius: 10px;
+  box-shadow: 0 4px 18px #1e3f3215;
+}
+.groupTools button,
+.groupTools b {
+  font-size: 12px;
+  padding: 6px;
+}
+.issue {
+  font-weight: bold;
+  color: #854a1c;
+}
 .zone {
   position: absolute;
   pointer-events: none;

@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { computed } from "vue";
+import Simulation from "./Simulation.vue";
 import Trial from "./Trial.vue";
 import { analyze } from "./flow";
 import type { Draft, Piece } from "./model";
@@ -53,6 +54,12 @@ const report = computed(() => analyze(props.d));
     <button @click="$emit('edit')">在画板编辑机制</button>
   </article>
   <Trial v-if="report.rows.length || d.trial" :d="d" :rows="report.rows" />
+  <Simulation
+    v-if="d.trial?.entries.length"
+    :d="d"
+    :rows="report.rows"
+    @edit="(p) => $emit('edit', p)"
+  />
 </template>
 <style scoped>
 .pool {

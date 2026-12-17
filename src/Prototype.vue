@@ -1,13 +1,15 @@
 <script setup lang="ts">
 import { computed, onMounted, ref } from "vue";
 import { printable } from "./stage";
-const shape = ref("card"),
+import type { Shape } from "./atlas";
+const shape = ref<Shape | "card">("card"),
   area = ref("");
 import { prototypeCards } from "./flow";
 import type { Draft, Piece } from "./model";
 const props = defineProps<{ d: Draft; selected: string }>();
 const emit = defineEmits<{
   close: [];
+  promote: [cards: Piece[], shape: Shape];
   generate: [cards: Piece[]];
   print: [cards: Piece[], shape: string];
 }>();
@@ -20,7 +22,14 @@ const areas = computed(() => [
 const notes = computed(() =>
   all.value.filter((p) => !area.value || p.area === area.value),
 );
-const used = computed(() => new Set(props.d.items.map((p) => p.sourceId)));
+const used = computed(
+  () =>
+    new Set(
+      [...props.d.items, ...(props.d.atlas?.tiles ?? [])].map(
+        (p) => p.sourceId,
+      ),
+    ),
+);
 const chosen = ref(
   new Set(notes.value.filter((p) => p.id === props.selected).map((p) => p.id)),
 );
@@ -33,7 +42,8 @@ function run(print: boolean) {
     );
     if (!cards.length) throw Error("请选择便签");
     if (print) emit("print", cards, shape.value);
-    else emit("generate", cards);
+    else if (shape.value === "card") emit("generate", cards);
+    else emit("promote", cards, shape.value);
     box.value?.close();
   } catch (e) {
     error.value = (e as Error).message;
@@ -49,7 +59,7 @@ function run(print: boolean) {
       />{{
         shape === "card"
           ? "保留原便签，重复生成会创建新副本。"
-          : "板块可直接打印，修改原便签后可重新输出。"
+          : "生成独立板块后可编辑、铺设版图和补打。"
       }}
     </p>
     <div class="line">
@@ -82,13 +92,8 @@ function run(print: boolean) {
     <div class="line">
       <button @click="box?.close()">取消</button
       ><button :disabled="!chosen.size" @click="run(true)">仅导出 PDF</button
-      ><button
-        v-if="shape === 'card'"
-        class="primary"
-        :disabled="!chosen.size"
-        @click="run(false)"
-      >
-        生成可编辑卡牌
+      ><button class="primary" :disabled="!chosen.size" @click="run(false)">
+        {{ shape === "card" ? "生成可编辑卡牌" : "生成可编辑板块" }}
       </button>
     </div>
   </dialog>

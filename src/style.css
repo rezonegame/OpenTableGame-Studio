@@ -517,14 +517,8 @@ nav {
   overflow-x: hidden;
 }
 @media (min-width: 1001px) {
-  .tiles button:last-child {
-    grid-column: 1/-1;
-    grid-template-columns: auto auto 1fr;
-    align-items: center;
-    gap: 16px;
-  }
-  .tiles button:last-child b {
-    margin: 0;
+  .tiles {
+    grid-template-columns: repeat(4, 1fr);
   }
 }
 

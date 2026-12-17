@@ -1,3 +1,4 @@
+import { validAtlas, type Atlas } from "./atlas.ts";
 import { validStage, type Stage } from "./stage.ts";
 import {
   initial,
@@ -15,6 +16,7 @@ export const tools = [
   "制作清单",
   "试玩记录",
   "开局配置",
+  "板块与版图",
 ] as const;
 export const roles = {
   income: "每轮产出",
@@ -42,6 +44,8 @@ export type Draft = {
   version: 1;
   title: string;
   date: number;
+  atlas?: Atlas;
+  tileMade?: Draft["made"];
   stage?: Stage;
   trial?: {
     rounds: number;
@@ -146,6 +150,7 @@ export function imported(data: string): Draft {
     num = (v: any) => Number.isSafeInteger(v) && v > 0 && v <= 9999;
   if (
     !d ||
+    !validAtlas(d.atlas) ||
     !validStage(d) ||
     (d.trial !== undefined &&
       (!d.trial ||
@@ -234,5 +239,6 @@ export function imported(data: string): Draft {
     date: Date.now(),
     made: {},
     tokenMade: {},
+    tileMade: {},
   };
 }

@@ -109,67 +109,71 @@ export async function tokens(d: Draft, only: boolean) {
   return pdf.save();
 }
 
+import { geometry, face, plan, tile, type Tile } from "./atlas";
+import { paint } from "./paint";
 export async function tiles(d: Draft, shape: string) {
-  if (!d.items.length || d.items.length > 900)
-    throw Error("每批可输出 1 至 900 个板块");
-  const pdf = await PDFDocument.create(),
-    hex = shape === "hex",
-    h = hex ? 20 * Math.sqrt(3) : 40;
-  const rows = Math.floor(277 / (h + 2)),
-    per = rows * 4;
-  let page: ReturnType<typeof pdf.addPage>;
-  for (const [i, p] of d.items.entries()) {
-    if (i % per === 0) page = pdf.addPage([210 * mm, 297 * mm]);
-    const canvas = document.createElement("canvas");
-    canvas.width = 480;
-    canvas.height = Math.round(h * 12);
-    const g = canvas.getContext("2d")!,
-      mid = canvas.height / 2;
-    g.fillStyle = "white";
-    g.fillRect(0, 0, 480, canvas.height);
-    g.lineWidth = 2;
-    g.strokeStyle = "#36554b";
-    if (hex) {
-      g.beginPath();
-      for (let k = 0; k < 6; k++)
-        g.lineTo(
-          240 + 239 * Math.cos((k * Math.PI) / 3),
-          mid +
-            ((mid - 1) * Math.sin((k * Math.PI) / 3)) / Math.sin(Math.PI / 3),
-        );
-      g.closePath();
-      g.stroke();
-    } else g.strokeRect(1, 1, 478, 478);
-    g.fillStyle = "#193f37";
-    g.textAlign = "center";
-    g.textBaseline = "middle";
-    const max = hex ? 264 : 416;
-    g.font = "bold 39px sans-serif";
-    if (g.measureText(p.title).width > max || p.title.includes("\n"))
-      throw Error("请缩短板块名称「" + p.title + "」");
-    g.fillText(p.title, 240, mid - 94);
-    g.fillRect(212, mid - 54, 56, 4);
-    g.font = "28px sans-serif";
-    const lines: string[] = [];
-    let line = "";
-    for (const ch of resolved(d, p)) {
-      if (ch === "\n" || g.measureText(line + ch).width > max) {
-        lines.push(line);
-        line = "";
-      }
-      if (ch !== "\n") line += ch;
+  const list = d.items.map((p) => tile(shape === "hex" ? "hex" : "square", p));
+  return compose(d, list, []);
+}
+export async function atlasPdf(d: Draft, only: boolean) {
+  if (d.setup && problem(d.setup)) throw Error(problem(d.setup));
+  const { loose, boards, rows } = plan(d);
+  const count = (r: { pending: number; total: number }) =>
+    only ? r.pending : r.total;
+  if (rows.reduce((s, r) => s + count(r), 0) > 900)
+    throw Error("每批最多输出 900 件");
+  return compose(
+    d,
+    loose.flatMap((r) => Array<Tile>(count(r)).fill(r.t)),
+    boards.flatMap((r) => Array<typeof r>(count(r)).fill(r)),
+  );
+}
+async function compose(
+  d: Draft,
+  list: Tile[],
+  boards: ReturnType<typeof plan>["boards"],
+) {
+  if ((!list.length && !boards.length) || list.length > 900)
+    throw Error("每批可输出 1 至 900 件");
+  const pdf = await PDFDocument.create();
+  const cache = new Map<string, Awaited<ReturnType<typeof pdf.embedPng>>>();
+  async function image(t: Tile) {
+    let img = cache.get(t.id);
+    if (!img) {
+      const canvas = document.createElement("canvas");
+      paint(canvas, face(d, t));
+      img = await pdf.embedPng(canvas.toDataURL());
+      cache.set(t.id, img);
     }
-    lines.push(line);
-    if (lines.length > 5)
-      throw Error("「" + p.title + "」板块文字溢出，请缩短至五行内");
-    lines.forEach((l, j) => g.fillText(l, 240, mid - 18 + j * 36));
-    const img = await pdf.embedPng(canvas.toDataURL());
-    page!.drawImage(img, {
-      x: (22 + (i % 4) * 42) * mm,
-      y: (285 - h - Math.floor((i % per) / 4) * (h + 2)) * mm,
-      width: 40 * mm,
-      height: h * mm,
-    });
+    return img;
+  }
+  const page = () => pdf.addPage([210 * mm, 297 * mm]);
+  for (const shape of ["square", "hex"] as const) {
+    const { h, w } = geometry(shape, 0),
+      per = Math.floor(277 / (h + 2)) * 4;
+    let sheet: ReturnType<typeof page>;
+    for (const [i, t] of list.filter((t) => t.shape === shape).entries()) {
+      if (i % per === 0) sheet = page();
+      sheet!.drawImage(await image(t), {
+        x: (22 + (i % 4) * 42) * mm,
+        y: (285 - h - Math.floor((i % per) / 4) * (h + 2)) * mm,
+        width: w * mm,
+        height: h * mm,
+      });
+    }
+  }
+  for (const b of boards) {
+    const sheet = page();
+    for (const [i, t] of b.cells.entries()) {
+      if (!t) continue;
+      const { x, y, w, h, width, height } = geometry(b.shape, i);
+      sheet.drawImage(await image(t), {
+        x: ((210 - width) / 2 + x) * mm,
+        y: ((297 + height) / 2 - y - h) * mm,
+        width: w * mm,
+        height: h * mm,
+      });
+    }
   }
   return pdf.save();
 }

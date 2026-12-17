@@ -34,6 +34,21 @@ if (desktop)
   });
 import { currentSetup, initial, problem, describe, startCoins } from "./setup";
 import { forest, bridge } from "./flow";
+import { blank, tile, type Shape } from "./atlas";
+const Atlas = defineAsyncComponent(() => import("./Atlas.vue")),
+  AtlasKit = defineAsyncComponent(() => import("./AtlasKit.vue"));
+const tileId = ref("");
+function editTile(id: string) {
+  tileId.value = id;
+  go(7);
+}
+function promote(batch: Piece[], shape: Shape) {
+  const d = doc.value!;
+  const tiles = batch.map((p) => tile(shape, p));
+  d.atlas ??= blank();
+  d.atlas.tiles.push(...tiles);
+  editTile(tiles[0].id);
+}
 const FlowLab = defineAsyncComponent(() => import("./FlowLab.vue"));
 const Prototype = defineAsyncComponent(() => import("./Prototype.vue"));
 const prototyping = ref(false),
@@ -76,7 +91,7 @@ const docs = ref<Draft[]>([]),
   status = ref("正在读取"),
   input = ref<HTMLInputElement>(),
   busy = ref(false);
-const icons = ["◇", "▥", "¶", "∑", "☷", "◷", "⚑"],
+const icons = ["◇", "▥", "¶", "∑", "☷", "◷", "⚑", "⬡"],
   desc = [
     "便签、连线与构思",
     "卡面、效果与数量",
@@ -85,6 +100,7 @@ const icons = ["◇", "▥", "¶", "∑", "☷", "◷", "⚑"],
     "A4 拼版与增量补打",
     "记录本轮问题与反馈",
     "人数、资源与用牌方案",
+    "地形编辑、网格与拼版",
   ];
 const current = computed(() =>
   doc.value?.items.find((p) => p.id === selected.value),
@@ -176,6 +192,8 @@ function history(back: boolean) {
   persist(doc.value!);
 }
 function open(d: Draft) {
+  if (d.tool === 7) d.atlas ??= blank();
+  tileId.value = "";
   doc.value = d;
   d.date = Date.now();
   before = JSON.stringify(d);
@@ -200,6 +218,7 @@ window.addEventListener("pagehide", () => {
 function go(i: number) {
   const d = doc.value!;
   if (i === 6 && !d.setup) d.setup = initial(d.coins);
+  if (i === 7) d.atlas ??= blank();
   d.tool = i;
   notice.value = "";
   if (i === 1 && current.value?.kind !== "card")
@@ -268,11 +287,13 @@ async function exportDoc(
     }
     const bytes =
       ext === "pdf"
-        ? shape !== "card"
-          ? await (await import("./print")).tiles(d, shape)
-          : tokens
-            ? await (await import("./print")).tokens(d, only)
-            : await (await import("./print")).sheet(d, only)
+        ? shape === "atlas"
+          ? await (await import("./print")).atlasPdf(d, only)
+          : shape !== "card"
+            ? await (await import("./print")).tiles(d, shape)
+            : tokens
+              ? await (await import("./print")).tokens(d, only)
+              : await (await import("./print")).sheet(d, only)
         : ext === "md"
           ? resolved(d)
           : JSON.stringify(
@@ -282,7 +303,10 @@ async function exportDoc(
             );
     if (
       await output(
-        d.title + (tokens ? "-标记" : "") + (only ? "-补打" : ""),
+        d.title +
+          (shape === "atlas" ? "-板块与版图" : "") +
+          (tokens ? "-标记" : "") +
+          (only ? "-补打" : ""),
         ext,
         bytes,
       )
@@ -472,6 +496,13 @@ function selectCard(p: Piece) {
           <strong>{{ chance }}</strong>
         </article></template
       >
+      <Atlas
+        v-if="doc.tool === 7 && doc.atlas"
+        :d="doc"
+        :initial="tileId"
+        @kit="go(4)"
+        @source="(id) => locate(doc!.items.find((p) => p.id === id))"
+      />
       <Config v-if="doc.tool === 6" :doc="doc" @list="go(4)" />
       <template v-if="doc.tool === 4">
         <Kit
@@ -480,6 +511,14 @@ function selectCard(p: Piece) {
           @config="go(6)"
           @print="(only) => exportDoc('pdf', only, true)"
         />
+        <AtlasKit
+          v-if="doc.atlas?.tiles.length"
+          :d="doc"
+          :busy="busy"
+          @edit="editTile"
+          @print="(only) => exportDoc('pdf', only, false, undefined, 'atlas')"
+        />
+        <h3>卡牌</h3>
         <p>63 × 88 mm　·　A4 单面九宫格　·　打印比例 100%</p>
         <button
           class="row"
@@ -536,9 +575,11 @@ function selectCard(p: Piece) {
       :selected="selected"
       @close="prototyping = false"
       @generate="generate"
+      @promote="promote"
       @print="(batch, shape) => exportDoc('pdf', false, false, batch, shape)"
     />
     <aside>
+      <div id="tileInspector"></div>
       <Layers
         v-if="!doc.tool"
         :d="doc"

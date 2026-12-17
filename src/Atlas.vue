@@ -1,0 +1,258 @@
+<script setup lang="ts">
+import { computed, ref, watchEffect } from "vue";
+import { colors, geometry, shapes, tile, face, type Shape } from "./atlas";
+import { paint } from "./paint";
+import type { Draft } from "./model";
+import Qty from "./Qty.vue";
+const props = defineProps<{ d: Draft; initial: string }>();
+const emit = defineEmits<{ kit: []; source: [id: string] }>();
+const a = computed(() => props.d.atlas!);
+const shape = ref<Shape>(
+  a.value.tiles.find((t) => t.id === props.initial)?.shape ??
+    a.value.tiles[0]?.shape ??
+    "square",
+);
+const list = computed(() =>
+  a.value.tiles.filter((t) => t.shape === shape.value),
+);
+const id = ref(props.initial),
+  erase = ref(false);
+const selected = computed(
+  () => list.value.find((t) => t.id === id.value) ?? list.value[0],
+);
+const cells = computed(() => a.value[shape.value]);
+const dim = computed(() => geometry(shape.value, 0));
+const preview = ref<HTMLCanvasElement>(),
+  error = ref("");
+watchEffect(() => {
+  error.value = "";
+  if (!selected.value || !preview.value) return;
+  try {
+    paint(preview.value, face(props.d, selected.value));
+  } catch (e) {
+    error.value = (e as Error).message;
+  }
+});
+const cache = new Map<string, { key: string; url: string }>();
+const placed = computed(() => {
+  const result = new Map<string, string>();
+  const used = new Set(cells.value);
+  for (const key of cache.keys()) if (!used.has(key)) cache.delete(key);
+  const c = document.createElement("canvas");
+  for (const t of list.value)
+    if (used.has(t.id)) {
+      try {
+        const f = face(props.d, t),
+          key = JSON.stringify(f);
+        let entry = cache.get(t.id);
+        if (entry?.key !== key) {
+          paint(c, f);
+          entry = { key, url: c.toDataURL() };
+          cache.set(t.id, entry);
+        }
+        result.set(t.id, entry.url);
+      } catch {
+        result.set(t.id, "");
+      }
+    }
+  return result;
+});
+function style(i: number) {
+  const { x, y, width, height, w, h } = geometry(shape.value, i);
+  return {
+    left: (x / width) * 100 + "%",
+    top: (y / height) * 100 + "%",
+    width: (w / width) * 100 + "%",
+    height: (h / height) * 100 + "%",
+  };
+}
+function add(copy = false) {
+  const t = tile(shape.value);
+  if (copy && selected.value) Object.assign(t, { ...selected.value, id: t.id });
+  a.value.tiles.push(t);
+  id.value = t.id;
+  erase.value = false;
+}
+function remove() {
+  const t = selected.value;
+  if (!t || !confirm("移除此板块并清空它在版图中的所有位置？")) return;
+  a.value[shape.value] = cells.value.map((x) => (x === t.id ? "" : x));
+  a.value.tiles = a.value.tiles.filter((x) => x.id !== t.id);
+}
+</script>
+<template>
+  <div class="actions">
+    <button
+      v-for="(name, k) in shapes"
+      :key="k"
+      :class="{ primary: shape === k }"
+      @click="
+        shape = k;
+        erase = false;
+      "
+    >
+      {{ name }}版图</button
+    ><button @click="add()">＋ 新建板块</button
+    ><button @click="emit('kit')">查看制作清单 ↗</button>
+  </div>
+  <article>
+    <div class="actions">
+      <button
+        v-for="t in list"
+        :key="t.id"
+        :style="{ background: t.color }"
+        :class="{ active: selected === t && !erase }"
+        @click="
+          id = t.id;
+          erase = false;
+        "
+      >
+        {{ t.title || "未命名" }}
+      </button>
+    </div>
+    <div class="studio">
+      <div>
+        <div
+          class="map"
+          :class="{ hex: shape === 'hex' }"
+          :style="{ aspectRatio: dim.width + '/' + dim.height }"
+        >
+          <button
+            v-for="(v, i) in cells"
+            :key="i"
+            :style="style(i)"
+            :aria-label="'格位 ' + (i + 1)"
+            @click="cells[i] = erase ? '' : selected?.id || ''"
+            @contextmenu.prevent="cells[i] = ''"
+          >
+            <img v-if="v && placed.get(v)" :src="placed.get(v)" alt="" /><span
+              v-else
+              >{{ v ? "文字溢出" : "+" }}</span
+            >
+          </button>
+        </div>
+        <p>
+          {{ cells.filter(Boolean).length }} / 24 格 · {{ dim.width }} ×
+          {{ dim.height.toFixed(1) }} mm
+        </p>
+        <button :class="{ primary: erase }" @click="erase = !erase">
+          {{ erase ? "返回放置" : "擦除模式" }}
+        </button>
+        <p>
+          选择板块后点击格位放置，右键清除。每种网格各保留一张版图，空白格不打印。
+        </p>
+      </div>
+      <Teleport to="#tileInspector" defer
+        ><div v-if="selected">
+          <h3>板块属性</h3>
+          <canvas ref="preview" aria-label="印刷预览"></canvas>
+          <p class="warn" v-if="error">{{ error }}</p>
+          <label>板块名称<input v-model="selected.title" /></label>
+          <label
+            >板块说明<textarea
+              v-model="selected.text"
+              placeholder="可使用 {价格}"
+            ></textarea>
+          </label>
+          <div class="actions">
+            <button
+              v-for="(c, i) in colors"
+              :key="c"
+              :aria-label="'底色 ' + (i + 1)"
+              :style="{ background: c }"
+              class="swatch"
+              :class="{ active: c === selected.color }"
+              @click="selected.color = c"
+            ></button>
+          </div>
+          <Qty v-model="selected.n" :max="99">每套散件数量</Qty>
+          <p>
+            设为 0 仅印版图。{{
+              shape === "hex" ? "边长 20 mm" : "边长 40 mm"
+            }}。
+          </p>
+          <div class="actions">
+            <button @click="add(true)">复制板块</button
+            ><button
+              v-if="
+                selected.sourceId &&
+                d.items.some((p) => p.id === selected?.sourceId)
+              "
+              @click="emit('source', selected.sourceId)"
+            >
+              定位来源</button
+            ><button class="danger" @click="remove">删除板块</button>
+          </div>
+        </div>
+        <p v-else>新建板块，或在构思画板中通过「快速原型」生成。</p></Teleport
+      >
+    </div>
+  </article>
+</template>
+<style scoped>
+.swatch {
+  margin: 0;
+}
+.map button {
+  background: #e2ece6;
+}
+.map.hex button {
+  background: #deebe5;
+  transform: scale(0.985);
+}
+.map.hex button:has(img) {
+  transform: none;
+}
+.studio {
+  display: grid;
+  grid-template-columns: 1fr;
+  gap: 24px;
+}
+.map {
+  position: relative;
+  width: 100%;
+  max-width: min(470px, max(280px, calc((100dvh - 370px) * 0.65)));
+  margin: auto;
+}
+.map button {
+  position: absolute;
+  padding: 0;
+  border-radius: 0;
+  border: none;
+  background: #e2ece6;
+  box-shadow: inset 0 0 0 1px white;
+  color: #729787;
+}
+.map button:hover {
+  background: #b4d5c9;
+  filter: brightness(0.9);
+}
+.hex button {
+  clip-path: polygon(25% 0, 75% 0, 100% 50%, 75% 100%, 25% 100%, 0 50%);
+}
+.map img {
+  width: 100%;
+  height: 100%;
+  display: block;
+}
+canvas {
+  width: min(100%, 180px);
+  display: block;
+  margin: auto;
+}
+.swatch {
+  width: 22px;
+  height: 22px;
+  border-radius: 50%;
+  padding: 0;
+}
+.actions button {
+  overflow-wrap: anywhere;
+  max-width: 100%;
+}
+@media (max-width: 960px) {
+  .studio {
+    grid-template-columns: 1fr;
+  }
+}
+</style>

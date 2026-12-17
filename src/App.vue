@@ -1,6 +1,486 @@
 <script setup lang="ts">
-import {create,tools} from './model'
-import {ref} from 'vue'
-const d=ref(create(0,true))
+import { ref, watch, computed, defineAsyncComponent, onMounted } from "vue";
+import {
+  tools,
+  create,
+  manifest,
+  imported,
+  piece,
+  resolved,
+  type Draft,
+  type Piece,
+} from "./model";
+import { desktop, drafts, save, output } from "./io";
+import icon from "../icon.svg";
+import "./style.css";
+if (desktop)
+  import("@tauri-apps/api/window").then(({ getCurrentWindow }) => {
+    const win = getCurrentWindow();
+    win.onCloseRequested(async (event) => {
+      if (!doc.value) return;
+      event.preventDefault();
+      try {
+        await save(doc.value);
+        await win.destroy();
+      } catch (e) {
+        err(e);
+      }
+    });
+  });
+const Board = defineAsyncComponent(() => import("./Board.vue"));
+const docs = ref<Draft[]>([]),
+  doc = ref<Draft>(),
+  selected = ref(""),
+  notice = ref(""),
+  status = ref("正在读取"),
+  input = ref<HTMLInputElement>(),
+  busy = ref(false);
+const icons = ["◇", "▥", "¶", "∑", "☷", "◷"],
+  desc = [
+    "便签、连线与构思",
+    "卡面、效果与数量",
+    "编写规则与引用价格",
+    "资源收支与起手概率",
+    "A4 拼版与增量补打",
+    "记录本轮问题与反馈",
+  ];
+const current = computed(() =>
+  doc.value?.items.find((p) => p.id === selected.value),
+);
+const cards = computed(() => (doc.value ? manifest(doc.value) : []));
+const pending = computed(() => cards.value.reduce((s, x) => s + x.n, 0));
+const deck = ref(10),
+  target = ref(2),
+  draw = ref(2);
+const chance = computed(() => {
+  if (target.value > deck.value || draw.value > deck.value)
+    return "请输入有效数量";
+  let miss = 1;
+  for (let i = 0; i < draw.value; i++)
+    miss *= Math.max(0, deck.value - target.value - i) / (deck.value - i);
+  return ((1 - miss) * 100).toFixed(2) + "%";
+});
+const undo: string[] = [],
+  redo: string[] = [];
+let before = "",
+  timer = 0,
+  revision = 0;
+const fmt = (n: number) =>
+  new Date(n).toLocaleString("zh-CN", { hour12: false });
+function err(e: unknown) {
+  notice.value = String(e);
+}
+onMounted(async () => {
+  try {
+    docs.value = await drafts();
+    status.value = "本地草稿";
+  } catch (e) {
+    status.value = "读取异常";
+    err(e);
+  }
+});
+function persist(d: Draft) {
+  clearTimeout(timer);
+  const v = ++revision;
+  status.value = "正在保存";
+  save(d)
+    .then(() => {
+      if (v === revision) status.value = "已自动保存";
+    })
+    .catch((e) => {
+      status.value = "保存失败，请导出 JSON";
+      err(e);
+    });
+}
+function journal() {
+  const d = doc.value;
+  if (!d) return;
+  const s = JSON.stringify(d);
+  if (s !== before) {
+    undo.push(before);
+    if (undo.length > 60) undo.shift();
+    redo.length = 0;
+    before = s;
+  }
+}
+watch(
+  doc,
+  () => {
+    if (!doc.value || JSON.stringify(doc.value) === before) return;
+    status.value = "待保存";
+    clearTimeout(timer);
+    timer = window.setTimeout(() => {
+      if (doc.value) {
+        journal();
+        persist(doc.value);
+      }
+    }, 320);
+  },
+  { deep: true },
+);
+function history(back: boolean) {
+  journal();
+  const entry = (back ? undo : redo).pop();
+  if (!entry) return;
+  (back ? redo : undo).push(before);
+  before = entry;
+  doc.value = JSON.parse(entry);
+  persist(doc.value!);
+}
+function open(d: Draft) {
+  doc.value = d;
+  d.date = Date.now();
+  before = JSON.stringify(d);
+  undo.length = redo.length = 0;
+  selected.value =
+    (d.tool === 1 ? d.items.find((p) => p.kind === "card") : d.items[0])?.id ||
+    "";
+  notice.value = "";
+  persist(d);
+}
+function home() {
+  if (!doc.value) return;
+  persist(doc.value);
+  docs.value = [doc.value, ...docs.value.filter((x) => x.id !== doc.value!.id)];
+  doc.value = undefined;
+  notice.value = "";
+}
+window.addEventListener("pagehide", () => {
+  if (doc.value && !desktop)
+    localStorage.setItem("otgs.v1:" + doc.value.id, JSON.stringify(doc.value));
+});
+function go(i: number) {
+  const d = doc.value!;
+  d.tool = i;
+  notice.value = "";
+  if (i === 1 && current.value?.kind !== "card")
+    selected.value = cards.value[0]?.p.id || "";
+}
+function add(x = 90, y = 80) {
+  const d = doc.value!,
+    c = d.tool === 1,
+    p = piece(
+      c ? "新卡牌" : "新想法",
+      c ? "card" : "note",
+      x + 12 * (d.items.length % 6),
+      y + 12 * (d.items.length % 6),
+    );
+  d.items.push(p);
+  selected.value = p.id;
+}
+function remove() {
+  if (!confirm("从这份草稿移除当前对象和相关连线？")) return;
+  const d = doc.value!;
+  d.items = d.items.filter((p) => p.id !== selected.value);
+  d.links = d.links.filter((pair) => !pair.includes(selected.value));
+  selected.value = "";
+}
+function connect(a: string, b: string) {
+  const ls = doc.value!.links,
+    i = ls.findIndex((pair) => pair.includes(a) && pair.includes(b));
+  if (i >= 0) ls.splice(i, 1);
+  else ls.push([a, b]);
+}
+function num(e: Event, max = 9999) {
+  const el = e.target as HTMLInputElement;
+  const n = Math.max(1, Math.min(max, Math.round(+el.value || 1)));
+  el.value = String(n);
+  return n;
+}
+async function load(e: Event) {
+  const el = e.target as HTMLInputElement,
+    file = el.files?.[0];
+  if (!file) return;
+  try {
+    open(imported(await file.text()));
+  } catch (e) {
+    err(e);
+  } finally {
+    el.value = "";
+  }
+}
+async function exportDoc(ext: string, only = false) {
+  busy.value = true;
+  notice.value = "";
+  try {
+    const d = JSON.parse(JSON.stringify(doc.value)) as Draft;
+    const bytes =
+      ext === "pdf"
+        ? await (await import("./print")).sheet(d, only)
+        : ext === "md"
+          ? resolved(d)
+          : JSON.stringify(d, null, 2);
+    if (await output(d.title + (only ? "-补打" : ""), ext, bytes))
+      notice.value = "已提交导出 · " + ext.toUpperCase();
+  } catch (e) {
+    err(e);
+  } finally {
+    busy.value = false;
+  }
+}
+function made() {
+  const d = doc.value!;
+  if (!confirm("确认已制齐当前清单中的所有卡牌？后续补打将与当前版本比较。"))
+    return;
+  d.made = Object.fromEntries(
+    cards.value.map(({ p, key }) => [p.id, { key, n: p.n }]),
+  );
+}
+function play() {
+  const d = doc.value!;
+  if (d.playDraft?.trim()) {
+    d.plays.unshift({
+      date: Date.now(),
+      text: d.playDraft?.trim(),
+      price: d.price,
+    });
+    d.playDraft = "";
+  }
+}
+function selectCard(p: Piece) {
+  selected.value = p.id;
+  go(1);
+}
 </script>
-<template><h1>OpenTableGame Studio</h1><button v-for="(t,i) in tools" :key="t" @click="d=create(i)">{{t}}</button><input v-model="d.title"><textarea v-model="d.rules"/></template>
+<template>
+  <header>
+    <button class="brand" @click="home">
+      <img :src="icon" alt="" />OpenTableGame Studio
+    </button>
+    <template v-if="doc"
+      ><input class="name" aria-label="文档名" v-model="doc.title" /><button
+        @click="history(true)"
+      >
+        撤销</button
+      ><button @click="history(false)">重做</button
+      ><button @click="exportDoc('json')">导出 JSON</button></template
+    >
+    <span class="status">{{ desktop ? "本机" : "浏览器" }} · {{ status }}</span>
+  </header>
+  <div class="notice" role="alert" v-if="notice">
+    {{ notice }} <button @click="notice = ''">关闭</button>
+  </div>
+  <section v-if="!doc" class="launch">
+    <div class="intro">
+      <div>
+        <small>本地工作台　/　01</small>
+        <h1>今天想设计什么？</h1>
+        <p>从单个工具开始，随时把想法带到桌面上。</p>
+      </div>
+      <button class="sample" @click="open(create(0, true))">
+        <span>示例 · 交易游戏</span><strong>雾港集市　↗</strong
+        ><em>打开一份可编辑副本</em>
+      </button>
+    </div>
+    <div class="tiles">
+      <button v-for="(t, i) in tools" :key="t" @click="open(create(i))">
+        <i>{{ icons[i] }}</i
+        ><b>{{ t }}</b
+        ><span>{{ desc[i] }}</span>
+      </button>
+    </div>
+    <div class="line">
+      <h2>最近草稿</h2>
+      <button @click="input?.click()">导入 JSON</button
+      ><input ref="input" type="file" accept=".json" hidden @change="load" />
+    </div>
+    <p class="hint" v-if="!desktop">
+      浏览器预览的草稿保存在当前浏览器中。请导出 JSON
+      备份，清除站点数据会删除这些草稿。
+    </p>
+    <p v-if="!docs.length" class="empty">开始创作后，草稿会自动出现在这里。</p>
+    <button class="row" v-for="d in docs" :key="d.id" @click="open(d)">
+      <b>{{ d.title || "未命名" }}</b
+      ><span>{{ tools[d.tool] }}</span
+      ><small>{{ fmt(d.date) }}</small>
+    </button>
+  </section>
+  <div v-else class="workspace">
+    <nav>
+      <button class="back" @click="home">← 启动台</button
+      ><button
+        v-for="(t, i) in tools"
+        :key="t"
+        :class="{ on: doc.tool === i }"
+        @click="go(i)"
+      >
+        <i>{{ icons[i] }}</i
+        >{{ t }}
+      </button>
+    </nav>
+    <Board
+      v-if="doc.tool === 0"
+      :d="doc"
+      :selected="current"
+      @select="(p) => (selected = p.id)"
+      @connect="connect"
+      @add="add"
+    />
+    <main v-else>
+      <div class="line">
+        <h2>{{ tools[doc.tool] }}</h2>
+        <button v-if="doc.tool === 1" class="primary" @click="add()">
+          ＋ 新卡牌</button
+        ><button v-if="doc.tool === 2" @click="exportDoc('md')">
+          导出 Markdown
+        </button>
+      </div>
+      <template v-if="doc.tool === 1"
+        ><p v-if="!cards.length">新建卡牌，或在画板中选择便签转为卡牌。</p>
+        <div class="deck">
+          <button
+            class="playing"
+            v-for="{ p } in cards"
+            :key="p.id"
+            :class="{ active: current === p }"
+            @click="selected = p.id"
+          >
+            <i></i><b>{{ p.title }}</b
+            ><span>{{ resolved(doc, p) }}</span
+            ><small>× {{ p.n }}</small>
+          </button>
+        </div></template
+      >
+      <template v-if="doc.tool === 2">
+        <textarea
+          aria-label="规则正文"
+          class="rules"
+          v-model="doc.rules"
+          placeholder="用 Markdown 编写规则。输入 {价格} 引用共享价格。"
+        ></textarea>
+        <h3>替换变量后</h3>
+        <article>{{ resolved(doc) }}</article></template
+      >
+      <template v-if="doc.tool === 3"
+        ><article>
+          <h3>最多能交易几次？</h3>
+          <label
+            >起始金币<input
+              type="number"
+              :value="doc.coins"
+              @change="doc.coins = num($event)"
+          /></label>
+          <p>每次支付 {{ doc.price }} 枚，无额外收入和借贷。</p>
+          <strong>{{ Math.floor(doc.coins / doc.price) }} 次</strong> · 剩余
+          {{ doc.coins % doc.price }} 枚
+        </article>
+        <article>
+          <h3>起手至少抽到 1 张目标牌</h3>
+          <div class="line">
+            <label
+              >牌库总数<input
+                type="number"
+                :value="deck"
+                @change="deck = num($event)" /></label
+            ><label
+              >目标牌<input
+                type="number"
+                :value="target"
+                @change="target = num($event)" /></label
+            ><label
+              >抽取张数<input
+                type="number"
+                :value="draw"
+                @change="draw = num($event)"
+            /></label>
+          </div>
+          <p>随机洗牌，不放回抽取 · 临时计算</p>
+          <strong>{{ chance }}</strong>
+        </article></template
+      >
+      <template v-if="doc.tool === 4">
+        <p>63 × 88 mm　·　A4 单面九宫格　·　打印比例 100%</p>
+        <button
+          class="row"
+          v-for="{ p, n } in cards"
+          :key="p.id"
+          @click="selectCard(p)"
+        >
+          <b>{{ p.title }}</b
+          ><span>共 {{ p.n }} 张</span
+          ><small>{{ n ? "待制作 " + n + " 张" : "已备齐" }}</small>
+        </button>
+        <p v-if="!cards.length">请先在卡牌设计中添加卡牌。</p>
+        <div v-else class="actions">
+          <button class="primary" :disabled="busy" @click="exportDoc('pdf')">
+            全部 PDF</button
+          ><button :disabled="busy || !pending" @click="exportDoc('pdf', true)">
+            仅补打 {{ pending }} 张</button
+          ><button :disabled="!pending" @click="made">确认全部制作完成</button>
+        </div>
+        <p>仅导出不会更改补打基准。确认前请核对实际制作数量。</p></template
+      >
+      <template v-if="doc.tool === 5">
+        <textarea
+          v-model="doc.playDraft"
+          placeholder="哪一步卡住了？下次准备试什么？"
+        ></textarea
+        ><button
+          @click="play"
+          class="primary"
+          :disabled="!doc.playDraft?.trim()"
+        >
+          记录本轮
+        </button>
+        <article v-for="v in doc.plays" :key="v.date">
+          <small>{{ fmt(v.date) }}　·　当时共享价格 {{ v.price }}</small>
+          <p>{{ v.text }}</p>
+        </article></template
+      >
+    </main>
+    <aside>
+      <template v-if="current && doc.tool < 2"
+        ><h3>{{ current.kind === "note" ? "便签" : "卡牌" }}属性</h3>
+        <label>名称<input v-model="current.title" /></label
+        ><label
+          >内容<textarea
+            v-model="current.text"
+            placeholder="描述效果或想法"
+          ></textarea>
+        </label>
+        <button @click="current.text += '{价格}'">＋ 引用价格</button>
+        <button
+          class="primary"
+          v-if="current.kind === 'note'"
+          @click="
+            current.kind = 'card';
+            go(1);
+          "
+        >
+          转为卡牌
+        </button>
+        <template v-else
+          ><label
+            >制作数量<input
+              type="number"
+              :value="current.n"
+              @change="current.n = num($event, 99)"
+          /></label>
+          <label v-if="current.text.includes('{价格}')"
+            >卡牌价格 · {{ current.price === null ? "跟随共享" : "仅此卡"
+            }}<input
+              type="number"
+              :value="current.price ?? doc.price"
+              @change="current.price = num($event)"
+          /></label>
+          <button v-if="current.price !== null" @click="current.price = null">
+            恢复共享价格
+          </button></template
+        >
+        <button class="danger" @click="remove">移除对象</button>
+        <hr
+      /></template>
+      <h3>共享变量</h3>
+      <label
+        >交易价格 · 金币<input
+          type="number"
+          :value="doc.price"
+          @change="doc.price = num($event)"
+      /></label>
+      <p>修改后更新文档内引用 {价格} 的规则和卡牌，保留单卡特价。</p>
+      <p v-if="!doc.tool">
+        拖动空白平移，滚轮缩放。双击空白添加便签。选中对象后点连线，再选另一个对象。
+      </p>
+    </aside>
+  </div>
+</template>

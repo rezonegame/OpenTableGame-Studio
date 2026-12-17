@@ -1,3 +1,7 @@
+# OpenTableGame Studio
+
+以下内容为 OpenCard 0.6.1 的历史归属说明，对应归档分支 archive/opencard-0.6.1。Studio 使用独立的代码和资源目录。
+
 # NOTICE
 
 本仓库（OpenCard 本地 Web 版 / opencard-portable）是 **OpenCard** 的 Web 化改造版本。

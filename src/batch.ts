@@ -59,7 +59,7 @@ export function publish(d: Draft, tpl: Template, source: Target) {
   for (const t of auto) bind(t, tpl);
   bind(source, tpl);
 }
-export const columns = ["类型", "名称", "内容", "数量", "价格", "ID"];
+export const columns = ["类型", "名称", "内容", "数量", "价格", "ID", "牌堆"];
 const risky = /^\s*[=+@-]/;
 function quote(s: string) {
   if (risky.test(s) || s.startsWith("'")) s = "'" + s;
@@ -77,6 +77,7 @@ export function csv(rows: Target[]) {
         String(t.n),
         String(t.price ?? ""),
         t.id,
+        "shape" in t ? "" : (t.pile ?? ""),
       ]),
     ]
       .map((r) => r.map(quote).join(","))
@@ -143,6 +144,8 @@ export function preview(d: Draft, src: string) {
     };
     const id = get("ID")?.trim(),
       old = id ? byId.get(id) : undefined;
+    const pile =
+      get("牌堆")?.trim() ?? (old && !("shape" in old) ? (old.pile ?? "") : "");
     const title = get("名称")!,
       text = get("内容") ?? old?.text ?? "";
     const k = (Object.keys(names) as Kind[]).find(
@@ -159,6 +162,8 @@ export function preview(d: Draft, src: string) {
     if (id) seen.add(id);
     if (!k || (old && kind(old) !== k))
       fail("类型须为卡牌、方形板块或六角板块，已有配件不能更换类型");
+    if (pile && (k !== "card" || /[\]\n]/.test(pile)))
+      fail("牌堆仅适用于卡牌，不能含右方括号或换行");
     if (!title.trim()) fail("名称不能为空");
     if (!/^\d+$/.test(n) || +n > 99 || (k === "card" && +n < 1))
       fail("数量须为 1 至 99，板块可为 0");
@@ -168,12 +173,21 @@ export function preview(d: Draft, src: string) {
       old,
       changed:
         !old ||
+        (old && !("shape" in old) && (old.pile ?? "") !== pile) ||
         old.title !== title ||
         old.text !== text ||
         old.n !== +n ||
         (old.price ?? null) !== (price === "" ? null : +price),
       k: k!,
-      values: { title, text, n: +n, price: price === "" ? null : +price },
+      values: {
+        ...(k === "card" && (pile || get("牌堆") !== undefined)
+          ? { pile }
+          : {}),
+        title,
+        text,
+        n: +n,
+        price: price === "" ? null : +price,
+      },
     };
   });
 }

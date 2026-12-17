@@ -44,6 +44,18 @@ function jump(id: string) {
   else if (d.atlas?.tiles.some((t) => t.id === id)) editTile(id);
   else go(4);
 }
+import { expedition } from "./expedition";
+import { pileName, stacks } from "./engine";
+const SequencePanel = defineAsyncComponent(() => import("./Sequence.vue")),
+  Review = defineAsyncComponent(() => import("./Review.vue"));
+const review = ref(false),
+  cardQuery = ref(""),
+  cardGroup = ref(""),
+  cardScale = ref(164),
+  cardRows = ref(false),
+  pendingOnly = ref(false);
+const ruleMode = ref(0),
+  ruleInput = ref<HTMLTextAreaElement>();
 const assistantOpen = ref(false);
 const Preflight = defineAsyncComponent(() => import("./Preflight.vue"));
 const Extensions = defineAsyncComponent(() => import("./Extensions.vue"));
@@ -121,7 +133,14 @@ if (desktop)
       }
     });
   });
-import { currentSetup, initial, problem, describe, startCoins } from "./setup";
+import {
+  selectProfile,
+  currentSetup,
+  initial,
+  problem,
+  describe,
+  startCoins,
+} from "./setup";
 import { prune, connected } from "./network";
 import { forest, bridge, workshop } from "./flow";
 import { blank, tile, type Shape } from "./atlas";
@@ -225,6 +244,7 @@ const desc = [
   "表格、CSV 与个人资料库",
   "头脑风暴与机制资料",
   "尺寸、摆放与开局图",
+  "阶段、行动与胜负推演",
 ];
 const current = computed(() =>
   doc.value?.items.find((p) => p.id === selected.value),
@@ -235,6 +255,97 @@ const source = computed(() =>
     : undefined,
 );
 const cards = computed(() => (doc.value ? manifest(doc.value) : []));
+const piles = computed(() =>
+  doc.value
+    ? stacks(doc.value)
+    : new Map<string, { p: Piece; total: number }[]>(),
+);
+const gallery = computed(() => {
+  const q = cardQuery.value.trim().toLowerCase();
+  return cards.value.filter(
+    ({ p, n }) =>
+      (!cardGroup.value || pileName(p) === cardGroup.value) &&
+      (!pendingOnly.value || n > 0) &&
+      (!q ||
+        (p.title + " " + p.text + " " + pileName(p)).toLowerCase().includes(q)),
+  );
+});
+const pageSize = 72;
+const galleryPage = ref(0);
+const pageCount = computed(() =>
+  Math.max(1, Math.ceil(gallery.value.length / pageSize)),
+);
+const visibleCards = computed(() =>
+  gallery.value.slice(
+    galleryPage.value * pageSize,
+    (galleryPage.value + 1) * pageSize,
+  ),
+);
+watch([cardQuery, cardGroup, pendingOnly], () => {
+  if (doc.value?.tool !== 1) return;
+  galleryPage.value = 0;
+  if (
+    !visibleCards.value.some((r) => r.p.id === selected.value) &&
+    visibleCards.value.length
+  )
+    selected.value = visibleCards.value[0].p.id;
+});
+watch([selected, () => doc.value?.tool], () => {
+  if (doc.value?.tool !== 1) return;
+  const pos = gallery.value.findIndex((r) => r.p.id === selected.value);
+  if (pos >= 0) galleryPage.value = Math.floor(pos / pageSize);
+});
+watch(pageCount, (n) => {
+  if (galleryPage.value >= n) galleryPage.value = n - 1;
+});
+function browseCards(step: number) {
+  const index = gallery.value.findIndex((r) => r.p.id === selected.value),
+    r = gallery.value[index + step];
+  if (!r) return;
+  selected.value = r.p.id;
+  nextTick(() =>
+    document
+      .querySelector(".playing.active,.cardRows [aria-pressed=true]")
+      ?.scrollIntoView({ block: "nearest" }),
+  );
+}
+function changePage(step: number) {
+  galleryPage.value += step;
+  selected.value = visibleCards.value[0]?.p.id ?? "";
+}
+const galleryTotal = computed(() =>
+  gallery.value.reduce((n, r) => n + r.total, 0),
+);
+function clearFilters() {
+  cardGroup.value = "";
+  cardQuery.value = "";
+  pendingOnly.value = false;
+}
+function setPile() {
+  const name = prompt(
+    "将筛选出的 " +
+      gallery.value.length +
+      " 种卡牌归到同一牌堆。留空回到主牌堆。",
+    cardGroup.value,
+  );
+  if (name === null) return;
+  if (!name.trim() || !/[\]\n]/.test(name)) {
+    for (const { p } of gallery.value) p.pile = name.trim();
+    cardGroup.value = name.trim();
+    cardQuery.value = "";
+  } else notice.value = "牌堆名不能包含右方括号或换行";
+}
+function insertRule(token: string) {
+  const el = ruleInput.value;
+  if (!el || !doc.value) return;
+  const start = el.selectionStart,
+    end = el.selectionEnd;
+  doc.value.rules = el.value.slice(0, start) + token + el.value.slice(end);
+  nextTick(() => {
+    el.focus();
+    el.setSelectionRange(start + token.length, start + token.length);
+  });
+}
 const pending = computed(() => cards.value.reduce((s, x) => s + x.n, 0));
 const deck = ref(10),
   target = ref(2),
@@ -362,6 +473,8 @@ function open(d: Draft) {
   inspect.value = -1;
   if (doc.value?.id === d.id) return;
   remember();
+  clearFilters();
+  ruleMode.value = 0;
   const sync = synchronize(d, docs.value);
   const session = sessions.get(d.id);
   undo = session?.undo ?? [];
@@ -442,6 +555,31 @@ window.addEventListener("keydown", (e) => {
     toggle();
     return;
   }
+  if (mod && e.shiftKey && k === "f") {
+    e.preventDefault();
+    review.value = true;
+    return;
+  }
+  if (mod && e.shiftKey && k === "p") {
+    e.preventDefault();
+    shelf.value = true;
+    return;
+  }
+  if (
+    doc.value.tool === 1 &&
+    ["ArrowRight", "ArrowLeft"].includes(e.key) &&
+    !mod &&
+    !e.altKey &&
+    !e.shiftKey &&
+    !(
+      e.target instanceof HTMLElement &&
+      e.target.closest("input,select,textarea,[contenteditable]")
+    )
+  ) {
+    e.preventDefault();
+    browseCards(e.key === "ArrowRight" ? 1 : -1);
+    return;
+  }
   if (!mod) return;
   if (k === "s") {
     e.preventDefault();
@@ -511,7 +649,7 @@ function go(i: number) {
   }
   inspect.value = -1;
   const d = doc.value!;
-  if (i === 6 && !d.setup) d.setup = initial(d.coins);
+  if ((i === 6 || i === 11) && !d.setup) d.setup = initial(d.coins);
   if (i === 7) d.atlas ??= blank();
   d.tool = i;
   notice.value = "";
@@ -527,6 +665,11 @@ function add(x = 90, y = 80) {
       x + 12 * (d.items.length % 6),
       y + 12 * (d.items.length % 6),
     );
+  if (c) {
+    p.pile = cardGroup.value;
+    cardQuery.value = "";
+    pendingOnly.value = false;
+  }
   reveal(p);
   d.items.push(p);
   selected.value = p.id;
@@ -710,6 +853,8 @@ function play() {
   }
 }
 function duplicateCard(p: Piece) {
+  cardQuery.value = "";
+  pendingOnly.value = false;
   const c = JSON.parse(JSON.stringify(p)) as Piece;
   c.id = crypto.randomUUID();
   c.title += " · 副本";
@@ -721,6 +866,7 @@ function duplicateCard(p: Piece) {
   selected.value = c.id;
 }
 function selectCard(p: Piece) {
+  clearFilters();
   selected.value = p.id;
   go(1);
 }
@@ -816,6 +962,23 @@ function selectCard(p: Piece) {
       go(2);
     "
   />
+  <Review
+    v-if="doc && review"
+    :d="doc"
+    @close="review = false"
+    @go="
+      (i) => {
+        review = false;
+        go(i);
+      }
+    "
+    @jump="
+      (id) => {
+        review = false;
+        jump(id);
+      }
+    "
+  />
   <div v-if="doc" class="docTabs">
     <button
       title="收放导航"
@@ -828,7 +991,9 @@ function selectCard(p: Piece) {
     <div class="tabStrip">
       <div v-for="d in tabs" :key="d.id" :class="{ selected: d.id === doc.id }">
         <button :title="d.title" @click="open(d)">
-          <Glyph :i="d.tool" /><span>{{
+          <Glyph
+            :i="d.tool === 11 ? 15 : d.tool === 10 ? 11 : d.tool"
+          /><span>{{
             (d.id === doc.id ? doc.title : d.title) || "未命名"
           }}</span></button
         ><button :aria-label="'关闭标签 ' + d.title" @click="closeTab(d.id)">
@@ -843,7 +1008,14 @@ function selectCard(p: Piece) {
     >
       ＋
     </button>
-    <button @click="shelf = true">设计对象</button
+    <button
+      class="reviewBtn"
+      @click="review = true"
+      title="设计检查 · Ctrl / ⌘ Shift F"
+    >
+      设计检查</button
+    ><button title="设计对象 · Ctrl / ⌘ Shift P" @click="shelf = true">
+      设计对象</button
     ><button @click="assistantOpen = true">设计助手</button
     ><button
       aria-label="显示属性"
@@ -863,7 +1035,11 @@ function selectCard(p: Piece) {
     <div class="intro">
       <div>
         <small>创作启动台</small>
-        <h1>今天想设计什么？</h1>
+        <h1>{{ docs.length ? "继续你的设计" : "今天想设计什么？" }}</h1>
+        <button v-if="docs.length" class="resumeDraft" @click="open(docs[0])">
+          <span>{{ docs[0].title || "未命名" }}</span
+          >　继续 ↗
+        </button>
         <div class="actions">
           <button class="primary" @click="input?.click()">导入 JSON</button
           ><button @click="resourcesOpen = true">设计资源库</button
@@ -876,10 +1052,53 @@ function selectCard(p: Piece) {
           />
         </div>
       </div>
-      <button class="sample" @click="open(create(0, true))">
-        <Harbor /><span>示例 · 交易游戏</span><strong>雾港集市</strong
-        ><em>打开可编辑副本　↗</em>
-      </button>
+      <div class="showcase">
+        <button
+          class="peak"
+          aria-label="示例 · 雪线远征"
+          @click="open(expedition())"
+        >
+          <svg
+            viewBox="0 0 340 156"
+            preserveAspectRatio="xMaxYMax slice"
+            aria-hidden="true"
+          >
+            <circle cx="272" cy="53" r="32" fill="#ffc586" />
+            <path
+              d="M0 144 122 100 163 119 213 60 265 108 311 70 340 86V156H0Z"
+              fill="#789ca6"
+            />
+            <path d="M85 156 193 88 210 98 253 26 340 128V156" fill="#d8eeec" />
+            <path
+              d="m253 26-12 49 16-5 4 22 21-2-8 66h66v-28z"
+              fill="#7ba5b3"
+            />
+            <path
+              d="M89 156 214 99 228 111 241 75 258 116 273 93 307 116 340 96V156"
+              fill="#335e74"
+            />
+            <path d="M0 156Q120 151 193 131T340 139V156Z" fill="#17374a" />
+            <path
+              d="M178 156 Q208 141 227 145 T258 132 T276 123"
+              fill="none"
+              stroke="#fac07e"
+              stroke-dasharray="3 4"
+              stroke-width="2"
+            />
+            <path d="M275 123v-23" stroke="#fff" stroke-width="2" />
+            <path d="M276 99l21 4-21 7" fill="#ff9255" />
+            <path
+              fill="#224456"
+              d="M310 132v-38l-17 35h34l-17-35v38m18 0V79l-20 47h40l-20-47v53"
+            /></svg
+          ><span>示例 · 多阶段推演</span><strong>雪线远征</strong
+          ><em>编排回合　↗</em>
+        </button>
+        <button class="sample" @click="open(create(0, true))">
+          <Harbor /><span>示例 · 交易游戏</span><strong>雾港集市</strong
+          ><em>打开可编辑副本　↗</em>
+        </button>
+      </div>
     </div>
     <div class="line sectionTitle">
       <h2>新建文档</h2>
@@ -894,7 +1113,7 @@ function selectCard(p: Piece) {
         :key="t"
         @click="open(create(i))"
       >
-        <i><Glyph :i="i" /></i><b>{{ t }}</b
+        <i><Glyph :i="i === 11 ? 15 : i === 10 ? 11 : i" /></i><b>{{ t }}</b
         ><span>{{ desc[i] }}</span>
       </button>
     </div>
@@ -946,7 +1165,9 @@ function selectCard(p: Piece) {
       :key="d.id"
       @click="open(d)"
     >
-      <Glyph :i="d.tool" /><b>{{ d.title || "未命名" }}</b
+      <Glyph :i="d.tool === 11 ? 15 : d.tool === 10 ? 11 : d.tool" /><b>{{
+        d.title || "未命名"
+      }}</b
       ><span
         >{{ d.project ? d.project.name + " · " : "" }}{{ tools[d.tool] }}</span
       ><small>{{ fmt(d.date) }}</small>
@@ -962,19 +1183,32 @@ function selectCard(p: Piece) {
       <button class="back" aria-label="← 启动台" title="启动台" @click="home">
         ← <span>启动台</span>
       </button>
-      <button
-        v-for="(t, i) in tools"
-        :key="t"
-        v-show="prefs.active.includes(i) || doc.tool === i"
-        :data-transfer="i === 1 || i === 7 ? i : undefined"
-        :class="{ on: doc.tool === i, dropReady: dropTarget === i }"
-        :title="t"
-        :aria-label="t"
-        :aria-current="doc.tool === i ? 'page' : undefined"
-        @click="go(i)"
+      <template v-for="(t, i) in tools" :key="t"
+        ><small
+          class="railTitle"
+          v-if="
+            [0, 4, 7].includes(i) &&
+            tools
+              .slice(i, i === 0 ? 4 : i === 4 ? 7 : 12)
+              .some(
+                (_, j) => prefs.active.includes(i + j) || doc!.tool === i + j,
+              )
+          "
+          >{{
+            i === 0 ? "创意与设计" : i === 4 ? "制作与测试" : "专业工具"
+          }}</small
+        ><button
+          v-show="prefs.active.includes(i) || doc.tool === i"
+          :data-transfer="i === 1 || i === 7 ? i : undefined"
+          :class="{ on: doc.tool === i, dropReady: dropTarget === i }"
+          :title="t"
+          :aria-label="t"
+          :aria-current="doc.tool === i ? 'page' : undefined"
+          @click="go(i)"
+        >
+          <Glyph :i="i === 11 ? 15 : i === 10 ? 11 : i" /><span>{{ t }}</span>
+        </button></template
       >
-        <Glyph :i="i === 10 ? 11 : i" /><span>{{ t }}</span>
-      </button>
     </nav>
     <Board
       v-if="doc.tool === 0"
@@ -1001,7 +1235,7 @@ function selectCard(p: Piece) {
       @connect="connect"
       @add="add"
     />
-    <main v-else>
+    <main v-else :class="{ galleryPage: doc.tool === 1 }">
       <div class="line">
         <h2>{{ tools[doc.tool] }}</h2>
         <button v-if="doc.tool === 1" class="primary" @click="add()">
@@ -1010,6 +1244,7 @@ function selectCard(p: Piece) {
           导出 Markdown
         </button>
       </div>
+      <SequencePanel v-if="doc.tool === 11" :d="doc" @go="go" />
       <Tabletop v-if="doc.tool === 10" :d="doc" @rules="go(2)" /><template
         v-if="doc.tool === 1"
         ><p v-if="!cards.length">新建卡牌，或在画板中选择便签转为卡牌。</p>
@@ -1018,7 +1253,93 @@ function selectCard(p: Piece) {
           ><button @click="go(8)">批量调整</button
           ><button @click="go(4)">检查与制作</button>
         </div>
-        <div class="deck">
+        <div class="galleryBar" v-if="cards.length">
+          <div class="filters">
+            <input
+              type="search"
+              aria-label="筛选卡牌"
+              placeholder="搜索卡名、内容或牌堆"
+              v-model="cardQuery"
+            /><select aria-label="筛选牌堆" v-model="cardGroup">
+              <option value="">全部牌堆</option>
+              <option
+                v-for="(rows, k) in Object.fromEntries(piles)"
+                :value="k"
+                :key="k"
+              >
+                {{ k }} · {{ rows.reduce((n, r) => n + r.total, 0) }} 张
+              </option>
+            </select>
+            <button
+              :aria-pressed="pendingOnly"
+              @click="pendingOnly = !pendingOnly"
+            >
+              待补打
+            </button>
+            <div class="seg">
+              <button :aria-pressed="!cardRows" @click="cardRows = false">
+                画廊</button
+              ><button :aria-pressed="cardRows" @click="cardRows = true">
+                列表
+              </button>
+            </div>
+          </div>
+          <div class="deckTools">
+            <template v-if="pageCount > 1"
+              ><button :disabled="galleryPage === 0" @click="changePage(-1)">
+                上一页</button
+              ><span>{{ galleryPage + 1 }} / {{ pageCount }}</span
+              ><button
+                :disabled="galleryPage + 1 === pageCount"
+                @click="changePage(1)"
+              >
+                下一页
+              </button></template
+            >
+            <b>{{ gallery.length }} 种 · {{ galleryTotal }} 张</b>
+            <button
+              v-if="cardGroup || cardQuery || pendingOnly"
+              @click="clearFilters"
+            >
+              清除筛选</button
+            ><button :disabled="!gallery.length" @click="setPile">
+              批量归堆
+            </button>
+            <input
+              v-if="!cardRows"
+              type="range"
+              aria-label="卡面缩放"
+              min="120"
+              max="320"
+              v-model.number="cardScale"
+            />
+          </div>
+        </div>
+        <p v-if="cards.length && !gallery.length" class="empty">
+          没有匹配的卡牌，请调整筛选条件。
+        </p>
+        <div v-if="cardRows" class="cardRows">
+          <button
+            v-for="{ p, n, total } in visibleCards"
+            :key="p.id"
+            :aria-pressed="p === current"
+            @click="selected = p.id"
+          >
+            <b>{{ p.title }}</b
+            ><span>{{ pileName(p) }}</span
+            ><small>{{ resolved(doc, p) }}</small
+            ><b>{{ total }} 张</b
+            ><small>{{ n ? "待印 " + n : "已备齐" }}</small>
+          </button>
+        </div>
+        <div
+          v-else
+          class="deck"
+          :style="{
+            gridTemplateColumns:
+              'repeat(auto-fill,minmax(min(100%,' + cardScale + 'px),1fr))',
+          }"
+        >
           <button
             class="playing"
             :style="
@@ -1033,15 +1354,18 @@ function selectCard(p: Piece) {
                   }
                 : {}
             "
-            :aria-label="p.layout ? p.title + ' × ' + p.n : undefined"
-            v-for="{ p } in cards"
+            :aria-label="p.layout ? p.title + ' × ' + total : undefined"
+            v-for="{ p, total } in visibleCards"
             :key="p.id"
             :class="{ active: current === p }"
             @click="selected = p.id"
           >
             <FacePreview v-if="p.layout" :d="doc" :p="p" /><template v-else
               ><i></i><b>{{ p.title }}</b
-              ><span>{{ resolved(doc, p) }}</span></template
+              ><span>{{ resolved(doc, p) }}</span
+              ><small v-if="p.pile" class="pileTag">{{
+                p.pile
+              }}</small></template
             ><small
               :style="
                 p.layout
@@ -1054,21 +1378,47 @@ function selectCard(p: Piece) {
                     }
                   : {}
               "
-              >× {{ p.n }}</small
+              >× {{ total }}</small
             >
           </button>
         </div></template
       >
       <template v-if="doc.tool === 2">
-        <textarea
-          aria-label="规则正文"
-          class="rules"
-          v-model="doc.rules"
-          placeholder="用 Markdown 编写规则。输入 {价格} 引用共享价格。"
-        ></textarea>
-        <Rules :d="doc" />
-        <h3>替换变量后</h3>
-        <article>{{ resolved(doc) }}</article></template
+        <div class="seg">
+          <button
+            v-for="(v, i) in ['编写', '对照', '阅读']"
+            :key="i"
+            :aria-pressed="ruleMode === i"
+            @click="ruleMode = i"
+          >
+            {{ v }}
+          </button>
+        </div>
+        <div v-if="ruleMode !== 2" class="ruleInsert">
+          <button @click="insertRule('## ')">小节</button
+          ><button @click="insertRule('{人数}')">人数</button
+          ><button @click="insertRule('{起始金币}')">起始金币</button
+          ><button @click="insertRule('[[牌库]]')">牌库</button
+          ><button v-if="doc.sequence" @click="insertRule('[[流程]]')">
+            回合流程</button
+          ><button @click="insertRule('{{桌面}}')">开局图</button>
+        </div>
+        <div :class="{ compareRules: ruleMode === 1 }">
+          <div v-show="ruleMode !== 2">
+            <textarea
+              ref="ruleInput"
+              aria-label="规则正文"
+              class="rules"
+              v-model="doc.rules"
+              placeholder="用 Markdown 编写规则。输入 {价格} 引用共享价格。"
+            ></textarea>
+            <Rules :d="doc" />
+          </div>
+          <div class="rulePreview">
+            <h3>替换变量后</h3>
+            <article>{{ resolved(doc) }}</article>
+          </div>
+        </div></template
       >
       <template v-if="doc.tool === 3"
         ><Analysis :d="doc" /><Extensions :d="doc" /><FlowLab
@@ -1280,7 +1630,10 @@ function selectCard(p: Piece) {
         <hr
       /></template>
       <div class="inspectorName">
-        <Glyph :i="doc.tool" />{{ tools[doc.tool] }} · 属性
+        <Glyph :i="doc.tool === 11 ? 15 : doc.tool === 10 ? 11 : doc.tool" />{{
+          tools[doc.tool]
+        }}
+        · 属性
       </div>
       <div id="batchLibrary"></div>
       <div id="tileInspector"></div>
@@ -1292,6 +1645,16 @@ function selectCard(p: Piece) {
       />
       <template v-if="current && doc.tool < 2"
         ><h3>{{ current.kind === "note" ? "便签" : "卡牌" }}属性</h3>
+        <p
+          v-if="
+            current.kind === 'card' &&
+            doc.tool === 1 &&
+            !gallery.some((r) => r.p.id === current?.id)
+          "
+          class="hint"
+        >
+          当前卡牌已不在筛选结果内
+        </p>
         <button
           v-if="current.kind === 'card'"
           class="primary"
@@ -1316,6 +1679,28 @@ function selectCard(p: Piece) {
           >
             单卡牌背
           </button>
+          <label
+            >所属牌堆<input
+              aria-label="所属牌堆"
+              list="knownPiles"
+              placeholder="主牌堆"
+              :value="current.pile"
+              @change="
+                (e) => {
+                  const name = (e.target as HTMLInputElement).value.trim();
+                  if (name.includes(']')) {
+                    (e.target as HTMLInputElement).value = current!.pile || '';
+                    notice = '请移除右方括号';
+                  } else {
+                    current!.pile = name;
+                    clearFilters();
+                  }
+                }
+              "
+          /></label>
+          <datalist id="knownPiles">
+            <option v-for="v in piles.keys()" :key="v" :value="v" />
+          </datalist>
           <p v-if="current.back || doc.back">
             {{ current.back ? "已单独设置牌背" : "跟随共用牌背" }} ·
             {{
@@ -1428,6 +1813,19 @@ function selectCard(p: Piece) {
       /></template>
       <div v-if="doc.setup">
         <h3>当前开局</h3>
+        <select
+          v-if="doc.tool !== 6 && doc.tool !== 4"
+          aria-label="快速切换开局"
+          :value="doc.setup.selected"
+          @change="
+            (e) =>
+              selectProfile(doc!, Number((e.target as HTMLSelectElement).value))
+          "
+        >
+          <option v-for="(v, i) in doc.setup.profiles" :key="i" :value="i">
+            {{ v.name }}
+          </option>
+        </select>
         <p>
           {{ currentSetup(doc)?.name }} ·
           {{ currentSetup(doc)?.players }} 人<br />每人

@@ -21,6 +21,17 @@ import Library from "./Library.vue";
 const props = defineProps<{ d: Draft }>();
 defineEmits<{ edit: [t: Target]; kit: [] }>();
 const all = computed(() => targets(props.d));
+const groupName = ref("");
+function assignGroup() {
+  const name = groupName.value.trim();
+  if (!name || name.includes("]")) {
+    notice.value = "请输入不含右方括号的牌堆名称";
+    return;
+  }
+  const cards = selection.value.filter((t) => !("shape" in t));
+  for (const t of cards) if (!("shape" in t)) t.pile = name;
+  notice.value = "已将 " + cards.length + " 种卡牌归入 " + name;
+}
 const filter = ref(""),
   page = ref(0),
   size = 20;
@@ -176,8 +187,8 @@ function restore(t: Target) {
     <summary>CSV 格式与更新规则</summary>
     <p>
       UTF-8
-      表头可用「类型,名称,内容,数量,价格,ID」，仅名称必填。类型可填卡牌、方形板块或六角板块。ID
-      匹配时仅更新文件提供的列，其他行新增。价格留空跟随共享值。数量为每套基础数量，开局方案可另行指定用牌数。
+      表头可用「类型,名称,内容,数量,价格,ID,牌堆」，仅名称必填。类型可填卡牌、方形板块或六角板块。ID
+      匹配时仅更新文件提供的列，其他行新增。卡牌可选填牌堆，省略整列保留原归属。价格留空跟随共享值。数量为每套基础数量，开局方案可另行指定用牌数。
     </p>
   </details>
   <div class="actions">
@@ -190,6 +201,13 @@ function restore(t: Target) {
     <button @click="chosen = new Set(rows.map((t) => t.id))">全选结果</button
     ><button @click="chosen.clear()">清空选择</button>
     <small>已选 {{ selection.length }} / {{ all.length }}</small>
+    <template v-if="selection.some((t) => !('shape' in t))"
+      ><input
+        aria-label="批量牌堆名"
+        placeholder="输入牌堆名"
+        v-model="groupName"
+      /><button @click="assignGroup">选中卡牌归堆</button></template
+    >
   </div>
   <section class="actions group">
     <select
@@ -242,7 +260,8 @@ function restore(t: Target) {
             />
           </td>
           <td>
-            <input v-model.lazy="t.title" aria-label="配件名称" /><small>{{
+            <small v-if="!('shape' in t) && t.pile">{{ t.pile }}</small
+            ><input v-model.lazy="t.title" aria-label="配件名称" /><small>{{
               names[kind(t)]
             }}</small>
           </td>

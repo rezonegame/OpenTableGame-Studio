@@ -47,10 +47,10 @@ export function changed(old: Reference, now: Reference) {
   return old.text !== now.text || old.title !== now.title;
 }
 export const presets = [
-  { name: "全部组件", ids: [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10] },
+  { name: "全部组件", ids: [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11] },
   { name: "创意构思", ids: [0, 2, 9] },
   { name: "卡牌制作", ids: [1, 4, 8] },
-  { name: "机制测试", ids: [0, 3, 5, 6] },
+  { name: "机制测试", ids: [0, 3, 5, 6, 11] },
   { name: "仅画板", ids: [0] },
 ];
 export type Prefs = {
@@ -78,6 +78,7 @@ export function preferences(raw: string | null): Prefs {
       typeof p.compact === "boolean"
     ) {
       if (p.active.join(",") === "0,1,2,3,4,5,6,7,8,9") p.active.push(10);
+      if (p.active.join(",") === "0,1,2,3,4,5,6,7,8,9,10") p.active.push(11);
       return p;
     }
   } catch {}

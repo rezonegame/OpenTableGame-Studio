@@ -1,0 +1,482 @@
+{
+  "id": "b861a47d-6685-40c3-ab94-4c4c04728f0b",
+  "version": 1,
+  "title": "雪线远征",
+  "date": 1797523844145,
+  "tool": 11,
+  "coins": 6,
+  "setup": {
+    "profiles": [
+      {
+        "name": "双人竞速",
+        "players": 2,
+        "tables": 2,
+        "coins": 6,
+        "bank": 20,
+        "fixed": false,
+        "cards": {
+          "0a9c17cb-c092-4088-b649-8885222c8857": 3,
+          "58def406-3a70-44fc-b78b-f401805e2b1d": 3,
+          "12a26475-fe81-493b-9a22-3e4900d2f5e6": 4
+        }
+      },
+      {
+        "name": "四人远征",
+        "players": 4,
+        "tables": 1,
+        "coins": 6,
+        "bank": 20,
+        "fixed": false,
+        "cards": {}
+      }
+    ],
+    "selected": 0,
+    "mode": "single",
+    "supplies": [
+      {
+        "id": "gold",
+        "name": "金币",
+        "per": 0,
+        "extra": 0,
+        "own": 0,
+        "borrow": 0,
+        "other": 0,
+        "print": false
+      },
+      {
+        "id": "2ef84f95-f0be-4f67-ab80-8a3d24367258",
+        "name": "补给",
+        "per": 0,
+        "extra": 18,
+        "own": 0,
+        "borrow": 0,
+        "other": 0,
+        "print": true
+      },
+      {
+        "id": "6df05701-3bc4-4324-b453-164d7009ed65",
+        "name": "帐篷",
+        "per": 3,
+        "extra": 0,
+        "own": 0,
+        "borrow": 0,
+        "other": 0,
+        "print": true
+      }
+    ]
+  },
+  "price": 2,
+  "items": [
+    {
+      "id": "d05d2993-dfaa-4cee-9a4c-3e06e4b626ba",
+      "title": "晴空",
+      "text": "日照穿过云海。",
+      "n": 3,
+      "x": 60,
+      "y": 310,
+      "kind": "card",
+      "price": null,
+      "pile": "天气"
+    },
+    {
+      "id": "0798379b-6955-41e3-8329-8959a92cff71",
+      "title": "风雪",
+      "text": "山脊被白雾覆盖。",
+      "n": 2,
+      "x": 315,
+      "y": 310,
+      "kind": "card",
+      "price": null,
+      "pile": "天气"
+    },
+    {
+      "id": "0a9c17cb-c092-4088-b649-8885222c8857",
+      "title": "冰川",
+      "text": "记录一道冰裂缝。",
+      "n": 6,
+      "x": 570,
+      "y": 310,
+      "kind": "card",
+      "price": null,
+      "pile": "路标"
+    },
+    {
+      "id": "58def406-3a70-44fc-b78b-f401805e2b1d",
+      "title": "石塔",
+      "text": "记录一处石塔。",
+      "n": 6,
+      "x": 60,
+      "y": 510,
+      "kind": "card",
+      "price": null,
+      "pile": "路标"
+    },
+    {
+      "id": "12a26475-fe81-493b-9a22-3e4900d2f5e6",
+      "title": "松林",
+      "text": "记录一片松林。",
+      "n": 8,
+      "x": 315,
+      "y": 510,
+      "kind": "card",
+      "price": null,
+      "pile": "路标"
+    },
+    {
+      "id": "2aaa82e0-a53f-4b6a-9dce-279ced8ed9a4",
+      "title": "天气",
+      "text": "勘察天气",
+      "n": 1,
+      "x": 60,
+      "y": 68,
+      "kind": "note",
+      "price": null,
+      "category": "阶段"
+    },
+    {
+      "id": "296919a7-3c4b-439d-9856-ada770e8f387",
+      "title": "整备",
+      "text": "采购帐篷 / 运输补给",
+      "n": 1,
+      "x": 315,
+      "y": 68,
+      "kind": "note",
+      "price": null,
+      "category": "阶段"
+    },
+    {
+      "id": "43e9b727-583e-4bbc-8573-7739cd217148",
+      "title": "登山",
+      "text": "冲顶 / 沿山脊前进 / 扎营",
+      "n": 1,
+      "x": 570,
+      "y": 68,
+      "kind": "note",
+      "price": null,
+      "category": "阶段"
+    }
+  ],
+  "links": [
+    [
+      "2aaa82e0-a53f-4b6a-9dce-279ced8ed9a4",
+      "296919a7-3c4b-439d-9856-ada770e8f387"
+    ],
+    [
+      "296919a7-3c4b-439d-9856-ada770e8f387",
+      "43e9b727-583e-4bbc-8573-7739cd217148"
+    ]
+  ],
+  "rules": "# 雪线远征\n\n将每位玩家的自备棋子放在海拔 0 处。准备 12 份公共补给，另外 6 份放在供应区。玩家 1 先行。天气和路标分别洗混，翻开后公开记录旅程，无额外效果。\n\n## 牌堆\n\n天气 · [[牌库:天气]]\n\n路标 · [[牌库:路标]]\n\n[[流程]]",
+  "plays": [],
+  "made": {},
+  "sequence": {
+    "rounds": 5,
+    "goal": 9,
+    "rotate": true,
+    "resources": [
+      {
+        "id": "d802c70f-057b-4bb5-884d-28afcd80b065",
+        "name": "金币",
+        "start": 0,
+        "coins": true,
+        "shared": false,
+        "weight": 0,
+        "limit": 0
+      },
+      {
+        "id": "2412e3b0-771d-4361-9852-7ff6eb3fc783",
+        "name": "补给",
+        "start": 12,
+        "coins": false,
+        "shared": true,
+        "weight": 0,
+        "limit": 18
+      },
+      {
+        "id": "06bd7d03-347f-493c-8c30-9883253d57c6",
+        "name": "帐篷",
+        "start": 1,
+        "coins": false,
+        "shared": false,
+        "weight": 0,
+        "limit": 3
+      },
+      {
+        "id": "a68177da-d700-4c81-a389-b92a962fd8ca",
+        "name": "海拔",
+        "start": 0,
+        "coins": false,
+        "shared": false,
+        "weight": 1,
+        "limit": 0
+      }
+    ],
+    "phases": [
+      {
+        "name": "天气",
+        "once": true,
+        "moves": [
+          {
+            "name": "勘察天气",
+            "effects": [
+              {
+                "id": "2412e3b0-771d-4361-9852-7ff6eb3fc783",
+                "delta": -1,
+                "min": 0
+              }
+            ],
+            "draw": "天气",
+            "amount": 1
+          }
+        ]
+      },
+      {
+        "name": "整备",
+        "once": false,
+        "moves": [
+          {
+            "name": "采购帐篷",
+            "effects": [
+              {
+                "id": "d802c70f-057b-4bb5-884d-28afcd80b065",
+                "delta": -1,
+                "min": 0,
+                "price": true
+              },
+              {
+                "id": "06bd7d03-347f-493c-8c30-9883253d57c6",
+                "delta": 1,
+                "min": 0
+              }
+            ],
+            "draw": "",
+            "amount": 1
+          },
+          {
+            "name": "运输补给",
+            "effects": [
+              {
+                "id": "2412e3b0-771d-4361-9852-7ff6eb3fc783",
+                "delta": 3,
+                "min": 0
+              },
+              {
+                "id": "d802c70f-057b-4bb5-884d-28afcd80b065",
+                "delta": 1,
+                "min": 0
+              }
+            ],
+            "draw": "",
+            "amount": 1
+          }
+        ]
+      },
+      {
+        "name": "登山",
+        "once": false,
+        "moves": [
+          {
+            "name": "冲顶",
+            "effects": [
+              {
+                "id": "2412e3b0-771d-4361-9852-7ff6eb3fc783",
+                "delta": -2,
+                "min": 0
+              },
+              {
+                "id": "06bd7d03-347f-493c-8c30-9883253d57c6",
+                "delta": -1,
+                "min": 0
+              },
+              {
+                "id": "a68177da-d700-4c81-a389-b92a962fd8ca",
+                "delta": 3,
+                "min": 0
+              }
+            ],
+            "draw": "路标",
+            "amount": 1
+          },
+          {
+            "name": "沿山脊前进",
+            "effects": [
+              {
+                "id": "2412e3b0-771d-4361-9852-7ff6eb3fc783",
+                "delta": -1,
+                "min": 0
+              },
+              {
+                "id": "a68177da-d700-4c81-a389-b92a962fd8ca",
+                "delta": 1,
+                "min": 0
+              }
+            ],
+            "draw": "",
+            "amount": 1
+          },
+          {
+            "name": "扎营",
+            "effects": [
+              {
+                "id": "06bd7d03-347f-493c-8c30-9883253d57c6",
+                "delta": 1,
+                "min": 0
+              }
+            ],
+            "draw": "",
+            "amount": 1
+          }
+        ]
+      }
+    ]
+  },
+  "atlas": {
+    "tiles": [
+      {
+        "id": "0edbe18e-7d5e-4f22-a795-9ca2c6b872d5",
+        "shape": "square",
+        "title": "0",
+        "text": "",
+        "color": "#ffffff",
+        "n": 0
+      },
+      {
+        "id": "899df425-098a-49dc-9d0b-42ba15e41b30",
+        "shape": "square",
+        "title": "1",
+        "text": "",
+        "color": "#ffffff",
+        "n": 0
+      },
+      {
+        "id": "3731d9b3-68ae-40f5-9b30-c23f54ab847f",
+        "shape": "square",
+        "title": "2",
+        "text": "",
+        "color": "#ffffff",
+        "n": 0
+      },
+      {
+        "id": "08621c7a-ecd3-4cca-ac12-e8eae276a20a",
+        "shape": "square",
+        "title": "3",
+        "text": "",
+        "color": "#ffffff",
+        "n": 0
+      },
+      {
+        "id": "2e790ce5-99c0-48c7-ae30-dee02632b1cb",
+        "shape": "square",
+        "title": "4",
+        "text": "",
+        "color": "#ffffff",
+        "n": 0
+      },
+      {
+        "id": "ac00f4cb-5921-4115-8bbc-3c1110a2d3ec",
+        "shape": "square",
+        "title": "5",
+        "text": "",
+        "color": "#ffffff",
+        "n": 0
+      },
+      {
+        "id": "da82805a-6fdf-45b9-b884-9f9ab6e3deaa",
+        "shape": "square",
+        "title": "6",
+        "text": "",
+        "color": "#ffffff",
+        "n": 0
+      },
+      {
+        "id": "9380ea38-f724-48c3-83af-6b4bce1aa11e",
+        "shape": "square",
+        "title": "7",
+        "text": "",
+        "color": "#ffffff",
+        "n": 0
+      },
+      {
+        "id": "6fef2481-50ab-4fab-ac2a-738f85a402bb",
+        "shape": "square",
+        "title": "8",
+        "text": "",
+        "color": "#ffffff",
+        "n": 0
+      },
+      {
+        "id": "222f9743-1783-4788-8989-9af602d19448",
+        "shape": "square",
+        "title": "9",
+        "text": "",
+        "color": "#ffffff",
+        "n": 0
+      },
+      {
+        "id": "d1df6389-0eec-480a-b536-282be8054190",
+        "shape": "square",
+        "title": "10",
+        "text": "",
+        "color": "#ffffff",
+        "n": 0
+      },
+      {
+        "id": "eb5f9b8c-3954-480d-865b-725ff00d77b7",
+        "shape": "square",
+        "title": "11",
+        "text": "",
+        "color": "#ffffff",
+        "n": 0
+      }
+    ],
+    "square": [
+      "0edbe18e-7d5e-4f22-a795-9ca2c6b872d5",
+      "899df425-098a-49dc-9d0b-42ba15e41b30",
+      "3731d9b3-68ae-40f5-9b30-c23f54ab847f",
+      "08621c7a-ecd3-4cca-ac12-e8eae276a20a",
+      "2e790ce5-99c0-48c7-ae30-dee02632b1cb",
+      "ac00f4cb-5921-4115-8bbc-3c1110a2d3ec",
+      "da82805a-6fdf-45b9-b884-9f9ab6e3deaa",
+      "9380ea38-f724-48c3-83af-6b4bce1aa11e",
+      "6fef2481-50ab-4fab-ac2a-738f85a402bb",
+      "222f9743-1783-4788-8989-9af602d19448",
+      "d1df6389-0eec-480a-b536-282be8054190",
+      "eb5f9b8c-3954-480d-865b-725ff00d77b7"
+    ],
+    "hex": [
+      "",
+      "",
+      "",
+      "",
+      "",
+      "",
+      "",
+      "",
+      "",
+      "",
+      "",
+      "",
+      "",
+      "",
+      "",
+      "",
+      "",
+      "",
+      "",
+      "",
+      "",
+      "",
+      "",
+      ""
+    ],
+    "grids": {
+      "square": {
+        "rows": 1,
+        "cols": 12,
+        "size": 15
+      }
+    }
+  },
+  "tokenMade": {},
+  "tileMade": {}
+}

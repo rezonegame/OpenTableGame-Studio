@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { computed, watch, ref } from "vue";
+import { stacks, pileName } from "./engine";
 import { deck, type Trial } from "./design";
 import { currentSetup } from "./setup";
 import { type Draft } from "./model";
@@ -14,7 +15,11 @@ const sides = ref(6),
   hits = ref(1),
   cost = ref(1),
   gain = ref(2);
-const cards = computed(() => deck(props.d));
+const pile = ref(""),
+  groups = computed(() => stacks(props.d));
+const cards = computed(() =>
+  deck(props.d).filter((v) => !pile.value || pileName(v.p) === pile.value),
+);
 const chosen = ref<string[]>([]),
   src = ref(props.d.items[0]?.id ?? ""),
   dst = ref(props.d.items.at(-1)?.id ?? "");
@@ -42,6 +47,7 @@ const fields = {
   cost,
   gain,
   chosen,
+  pile,
   src,
   dst,
 };
@@ -49,7 +55,7 @@ const compare = ref(""),
   title = ref("");
 function restore(t: Trial, before = "") {
   for (const key of Object.keys(fields) as (keyof Trial)[])
-    fields[key].value = key === "chosen" ? [...t.chosen] : t[key];
+    fields[key].value = key === "chosen" ? [...t.chosen] : (t[key] ?? "");
   compare.value = before;
 }
 if (props.d.analysisState) restore(props.d.analysisState);
@@ -133,7 +139,11 @@ function freeze() {
   (props.d.studies ??= []).unshift({
     name: title.value || tabs[active.value],
     trial: JSON.parse(JSON.stringify(trial.value)),
-    inputs: (currentSetup(props.d)?.name ?? "默认") + " · " + result.value[0],
+    inputs:
+      (active.value === 1 ? (pile.value || "全部卡牌") + " · " : "") +
+      (currentSetup(props.d)?.name ?? "默认") +
+      " · " +
+      result.value[0],
     result: result.value[1],
     at: Date.now(),
   });
@@ -169,6 +179,19 @@ function freeze() {
     ></template>
     <template v-else-if="active === 1"
       ><p>按当前开局方案的单桌牌库，不放回抽取。</p>
+      <label
+        >计算范围<select
+          aria-label="试算牌堆"
+          v-model="pile"
+          @change="chosen = []"
+        >
+          <option value="">全部卡牌</option>
+          <option v-if="pile && !groups.has(pile)" :value="pile">
+            已移除 · {{ pile }}
+          </option>
+          <option v-for="k in groups.keys()" :key="k">{{ k }}</option>
+        </select></label
+      >
       <button @click="chosen = []" v-if="chosen.length">清空目标牌</button>
       <label v-for="{ p, total } in cards" :key="p.id"
         ><input

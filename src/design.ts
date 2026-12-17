@@ -1,3 +1,4 @@
+import { instructions, scenario, stacks } from "./engine.ts";
 import { resolved, type Draft } from "./model.ts";
 import { cardCount, requirement, currentSetup } from "./setup.ts";
 import { validName } from "./variables.ts";
@@ -28,6 +29,7 @@ export type Session = {
   price: number;
 };
 export type Trial = {
+  pile?: string;
   active: number;
   sides: number;
   count: number;
@@ -56,6 +58,7 @@ function validTrial(v?: Trial) {
     range(v.gain, 0, 9999) &&
     Array.isArray(v.chosen) &&
     v.chosen.every(str) &&
+    (v.pile === undefined || str(v.pile)) &&
     str(v.src) &&
     str(v.dst)
   );
@@ -264,7 +267,20 @@ export function rules(d: Draft) {
       : []),
   ].join("\n\n");
   const lookup = new Map(objects(d).map((v) => [v.id, v]));
+  const groups = text.includes("[[牌库:") ? stacks(d) : undefined;
   return text
+    .replaceAll("[[流程]]", () =>
+      d.sequence ? instructions(scenario(d, d.sequence)) : "[[流程]]",
+    )
+    .replace(/\[\[牌库:([^\]]+)\]\]/g, (m, name: string) => {
+      const group = groups?.get(name);
+      return group
+        ? group
+            .filter((v) => v.total)
+            .map((v) => v.total + " 张" + v.p.title)
+            .join("、") || "（空牌堆）"
+        : m;
+    })
     .replaceAll(
       "[[牌库]]",
       () =>

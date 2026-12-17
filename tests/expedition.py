@@ -1,0 +1,101 @@
+from pathlib import Path
+from playwright.sync_api import sync_playwright
+import fitz,json,time,traceback
+out=Path("output/0.4.0").resolve()
+out.mkdir(parents=True,exist_ok=True)
+errors=[]
+url=Path("portable/index.html").resolve().as_uri()
+w=sync_playwright().start(); b=w.chromium.launch(channel='msedge',headless=True)
+def start(x=1280,y=800):
+ global p
+ p=b.new_page(viewport=dict(width=x,height=y),offline=True)
+ p.set_default_timeout(18000)
+ p.on("dialog",lambda d:(print("confirm",d.message[:85]),d.accept()))
+ p.on("pageerror",lambda e:errors.append(str(e)))
+ p.goto(url);p.locator(".tiles button").first.wait_for()
+def btn(t):return p.get_by_role("button",name=t,exact=True)
+def hit(t):btn(t).click()
+def el(t):return p.get_by_label(t,exact=True)
+def fill(t,v):e=el(t);e.fill(str(v));e.blur()
+def nav(i):p.locator("nav button").nth(i+1).click()
+def log(t):print(t,flush=True)
+def info():log(p.locator("body").aria_snapshot()[-780:])
+def shot(n):
+ p.wait_for_timeout(220)
+ p.screenshot(path=out/(n+".png"))
+ log((n,p.evaluate("()=>[...document.querySelectorAll('main,aside,header,.docTabs,dialog[open],.launch')].map(v=>[v.tagName,v.scrollWidth-v.clientWidth,v.scrollHeight-v.clientHeight])")))
+def save(t,n):
+ with p.expect_download(timeout=45000) as a:hit(t)
+ a.value.save_as(out/n)
+ if p.locator(".notice button").count():p.locator(".notice button").click()
+ if n.endswith("pdf"):
+  with fitz.open(out/n) as pdf:log((n,[len(pg.get_image_info()) for pg in pdf]))
+def load(n):p.locator('input[type=file]').first.set_input_files(out/n);p.locator("nav").wait_for()
+def read(n):return json.loads((out/n).read_text(encoding="utf8"))
+start()
+
+
+shot("new-home")
+hit("示例 · 雪线远征");hit("回合推演")
+hit("开始推演")
+def act(t):p.locator(".round button").filter(has_text=t).first.click()
+act("勘察天气")
+shot("engine")
+act("采购帐篷");act("运输补给");act("冲顶");act("沿山脊前进")
+assert "第 2 / 5 轮" in p.locator(".round").inner_text()
+hit("撤回一步");act("沿山脊前进")
+nav(1);shot("new-cards")
+el("筛选牌堆").select_option(value="天气")
+assert p.locator('.playing').count()==2
+hit("列表");shot("new-list")
+nav(2);hit("对照");shot("new-rules")
+assert "采购帐篷" in p.locator("article").inner_text()
+hit("设计检查");shot("review");p.keyboard.press("Escape")
+nav(11);fill("交易价格 · 金币",3)
+p.get_by_text("已暂停",exact=False).wait_for()
+fill("交易价格 · 金币",2)
+save("导出推演记录","turn.md")
+assert "冲顶" in (out/"turn.md").read_text(encoding="utf8")
+save("导出 JSON","resume.json")
+hit("归档到试玩");p.locator("article").filter(has_text="勘察天气").first.wait_for()
+hit("← 启动台");load("resume.json")
+p.locator(".round").wait_for()
+p.set_viewport_size(dict(width=780,height=560));shot("new-small")
+p.set_viewport_size(dict(width=1280,height=800))
+hit("批量试算")
+hit("运行批量试算")
+hit("保存机制试算")
+save("导出试算报告","survey.md")
+assert "获胜份额" in (out/"survey.md").read_text(encoding="utf8")
+shot("survey")
+hit("回看首个阻塞样本")
+assert "第 3 / 5 轮" in p.locator(".round").inner_text()
+assert p.locator(".round button:disabled").count()==2
+shot("blocked")
+nav(3)
+p.locator("summary").filter(has_text="专项分析").click()
+hit("实际牌库")
+el("试算牌堆").select_option(value="天气")
+p.locator("details").filter(has_text="专项分析").get_by_text("晴空 × 3",exact=False).first.click()
+assert "90.00%" in p.locator("main").inner_text()
+hit("保存试算快照")
+nav(2);save("导出 Markdown","expedition.md");save("规则 PDF","expedition.pdf")
+nav(4);save("全部 PDF","cards.pdf");save("全部标记 PDF","tokens.pdf");save("板块与版图 PDF","board.pdf")
+with fitz.open(out/"cards.pdf") as pdf:assert sum(len(pg.get_image_info()) for pg in pdf)==15
+nav(8)
+el("选择第 1 行").check();fill("批量牌堆名","气候");hit("选中卡牌归堆")
+nav(1);hit("画廊");el("筛选牌堆").select_option(value="气候")
+assert p.locator('.playing').count()==1
+hit("← 启动台")
+d=read("resume.json")
+d["items"]=[dict(d["items"][0],title=f"测试卡 {i}",id=f"item{i}") for i in range(1000)]
+d.update(tool=1,links=[])
+p.locator("input[type=file]").first.set_input_files(dict(name="1000.json",mimeType="application/json",buffer=json.dumps(d).encode()))
+btn("下一页").wait_for()
+assert p.locator(".playing").count()==72
+hit("下一页")
+assert "测试卡 72" in p.locator(".playing").first.inner_text()
+fill("筛选卡牌","测试卡 999")
+assert p.locator(".playing").count()==1
+assert not errors,errors
+b.close();w.stop()

@@ -16,6 +16,7 @@ const paths = [
   "M3 10a9 9 0 1 1 1 7 M3 4v6h6 M12 7v6l4 2",
   "M10 14l4-4 M7 11l-2 2a4 4 0 0 0 6 6l2-2 M11 7l2-2a4 4 0 0 1 6 6l-2 2",
   "M3 9V4h5 M16 4h5v5 M21 15v5h-5 M8 20H3v-5",
+  "M3 4h7v5H3z M14 15h7v5h-7z M10 6h7v5l-2-2m2 2 2-2 M14 18H7v-5l-2 2m2-2 2 2",
 ];
 </script>
 <template>

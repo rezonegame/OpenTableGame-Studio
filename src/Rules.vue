@@ -2,11 +2,13 @@
 import { computed, ref } from "vue";
 import { resolved, type Draft } from "./model";
 import { currentSetup, problem } from "./setup";
+import { stacks } from "./engine";
 import { diagram } from "./diagram";
 import { objects, deck, ruleIssue, tableIssue } from "./design";
 import Qty from "./Qty.vue";
 import { output } from "./io";
 const props = defineProps<{ d: Draft }>();
+const groups = computed(() => stacks(props.d));
 const items = computed(() => objects(props.d));
 const mismatches = computed(() => {
   const d = props.d,
@@ -183,6 +185,26 @@ async function print() {
   </div>
   <div class="actions">
     <button @click="d.rules += '[[牌库]]'">追加单桌牌库</button
+    ><select
+      v-if="groups.size"
+      aria-label="插入牌堆"
+      @change="
+        (e) => {
+          const el = e.target as HTMLSelectElement;
+          if (el.value) d.rules += '[[牌库:' + el.value + ']]';
+          el.value = '';
+        }
+      "
+    >
+      <option value="">追加指定牌堆…</option>
+      <option v-for="n in groups.keys()" :key="n">{{ n }}</option>
+    </select>
+    <button
+      v-if="d.sequence"
+      :disabled="d.rules.includes('[[流程]]')"
+      @click="d.rules += '\n\n[[流程]]'"
+    >
+      追加机制流程</button
     ><select
       aria-label="插入数量"
       @change="

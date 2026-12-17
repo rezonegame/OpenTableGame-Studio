@@ -1,3 +1,4 @@
+import { validSequence, type Sequence } from "./engine.ts";
 import { rules, validDesign, type Design } from "./design.ts";
 import { validRuns, type Run } from "./production.ts";
 import { validExperiment, type Experiment } from "./compare.ts";
@@ -36,6 +37,7 @@ export const tools = [
   "批量设计",
   "设计方法",
   "虚拟桌面",
+  "机制编排",
 ] as const;
 export const roles = {
   income: "每轮产出",
@@ -51,6 +53,7 @@ export type Flow = {
 };
 export type Method = { name: string; prompts: string[] };
 export type Piece = {
+  pile?: string;
   category?: string;
   back?: Layout;
   baseline?: Baseline;
@@ -72,6 +75,7 @@ export type Piece = {
   sourceId?: string;
 };
 export type Draft = Design & {
+  sequence?: Sequence;
   runs?: Run[];
   project?: { id: string; name: string; source?: string };
   ink?: Stroke[];
@@ -150,7 +154,7 @@ export function create(tool = 0, demo = false): Draft {
         ),
         piece("港口", "card", 100, 360, "交付 4 份木材，获得 1 张订单。"),
       ]
-    : tool === 8 || tool === 9
+    : tool === 8 || tool === 9 || tool === 11
       ? []
       : [piece(tool === 1 ? "新卡牌" : "新想法", tool === 1 ? "card" : "note")];
   return {
@@ -160,7 +164,7 @@ export function create(tool = 0, demo = false): Draft {
     date: Date.now(),
     tool,
     coins: 6,
-    setup: tool === 6 ? initial(6) : undefined,
+    setup: tool === 6 || tool === 11 ? initial(6) : undefined,
     price: 2,
     items,
     links: demo
@@ -205,6 +209,7 @@ export function validateDraft(d: any, local = false): Draft {
   const num = (v: any) => Number.isSafeInteger(v) && v > 0 && v <= 9999;
   if (
     !d ||
+    !validSequence(d.sequence) ||
     !validDesign(d) ||
     !validRuns(d.runs) ||
     !validPress(d.press) ||
@@ -285,6 +290,7 @@ export function validateDraft(d: any, local = false): Draft {
   for (const p of d.items) {
     if (
       !p ||
+      (p.pile !== undefined && typeof p.pile !== "string") ||
       !validBase(p.baseline) ||
       !validRef(p.reference) ||
       (p.issue !== undefined &&

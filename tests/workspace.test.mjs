@@ -14,12 +14,18 @@ test("Presets survive reload and invalid settings recover", () => {
     compact: true,
   };
   assert.deepEqual(preferences(JSON.stringify(p)), p);
-  for (const active of [[], [-1], [11]])
+  assert.equal(
+    preferences(
+      JSON.stringify({ ...p, active: Array.from({ length: 11 }, (_, i) => i) }),
+    ).active.length,
+    12,
+  );
+  for (const active of [[], [-1], [12]])
     assert.equal(
       preferences(JSON.stringify({ ...p, active })).active.length,
-      11,
+      12,
     );
-  assert.equal(preferences("{").active.length, 11);
+  assert.equal(preferences("{").active.length, 12);
 });
 test("History retains pins outside age and size budgets", () => {
   const row = { at: 1, data: "{}", label: "", locked: false };

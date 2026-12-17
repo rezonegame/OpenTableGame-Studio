@@ -1,5 +1,12 @@
 <script setup lang="ts">
-import { ref, watch, computed, defineAsyncComponent, onMounted } from "vue";
+import {
+  nextTick,
+  ref,
+  watch,
+  computed,
+  defineAsyncComponent,
+  onMounted,
+} from "vue";
 import {
   roles,
   tools,
@@ -22,15 +29,25 @@ import Inventory from "./Inventory.vue";
 import Updates from "./Updates.vue";
 import { invoke } from "@tauri-apps/api/core";
 import icon from "../icon.svg";
+import StudioMenu from "./StudioMenu.vue";
+import Glyph from "./Glyph.vue";
+import Harbor from "./Harbor.vue";
+import { preferences } from "./workspace";
+import { checkpoint, flushVersions } from "./versions";
+import { flushWrites } from "./io";
 import "./style.css";
 if (desktop)
   import("@tauri-apps/api/window").then(({ getCurrentWindow }) => {
     const win = getCurrentWindow();
     win.onCloseRequested(async (event) => {
-      if (!doc.value) return;
       event.preventDefault();
       try {
-        await save(doc.value);
+        if (doc.value) {
+          journal();
+          await save(doc.value);
+        }
+        await flushWrites();
+        await flushVersions();
         await win.destroy();
       } catch (e) {
         err(e);
@@ -99,19 +116,18 @@ const docs = ref<Draft[]>([]),
   status = ref("正在读取"),
   input = ref<HTMLInputElement>(),
   busy = ref(false);
-const icons = ["◇", "▥", "¶", "∑", "☷", "◷", "⚑", "⬡", "▦", "✧"],
-  desc = [
-    "便签、连线与构思",
-    "卡面、效果与数量",
-    "编写规则与引用价格",
-    "资源收支与起手概率",
-    "A4 拼版与增量补打",
-    "记录本轮问题与反馈",
-    "人数、资源与用牌方案",
-    "地形编辑、网格与拼版",
-    "表格、CSV 与个人资料库",
-    "头脑风暴与机制资料",
-  ];
+const desc = [
+  "便签、连线与构思",
+  "卡面、效果与数量",
+  "编写规则与引用价格",
+  "资源收支与起手概率",
+  "A4 拼版与增量补打",
+  "记录本轮问题与反馈",
+  "人数、资源与用牌方案",
+  "地形编辑、网格与拼版",
+  "表格、CSV 与个人资料库",
+  "头脑风暴与机制资料",
+];
 const current = computed(() =>
   doc.value?.items.find((p) => p.id === selected.value),
 );
@@ -133,7 +149,7 @@ const chance = computed(() => {
     miss *= Math.max(0, deck.value - target.value - i) / (deck.value - i);
   return ((1 - miss) * 100).toFixed(2) + "%";
 });
-const undo: string[] = [],
+let undo: string[] = [],
   redo: string[] = [];
 let before = "",
   timer = 0,
@@ -171,6 +187,14 @@ function journal() {
   if (!d) return;
   const s = JSON.stringify(d);
   if (s !== before) {
+    const now = Date.now();
+    if (now - (last.get(d.id) ?? 0) >= 120000) {
+      last.set(d.id, now);
+      checkpoint(d.id, before).catch((e) => {
+        last.delete(d.id);
+        err("无法保存历史版本 · " + String(e));
+      });
+    }
     undo.push(before);
     while (
       undo.length > 1 &&
@@ -183,8 +207,9 @@ function journal() {
 }
 watch(
   doc,
-  () => {
-    if (!doc.value || JSON.stringify(doc.value) === before) return;
+  (value, previous) => {
+    if (!doc.value || (value !== previous && JSON.stringify(value) === before))
+      return;
     status.value = "待保存";
     clearTimeout(timer);
     timer = window.setTimeout(() => {
@@ -205,27 +230,139 @@ function history(back: boolean) {
   doc.value = JSON.parse(entry);
   persist(doc.value!);
 }
+const mac = navigator.platform.includes("Mac");
+const menu = ref<InstanceType<typeof StudioMenu>>();
+const prefs = ref(preferences(localStorage.getItem("otgs.space")));
+watch(
+  prefs,
+  (v) => {
+    try {
+      localStorage.setItem("otgs.space", JSON.stringify(v));
+    } catch (e) {
+      err(e);
+    }
+  },
+  { deep: true },
+);
+const focus = ref(false);
+const tabs = ref<Draft[]>([]);
+const sessions = new Map<
+  string,
+  { undo: string[]; redo: string[]; selection: string }
+>();
+const last = new Map<string, number>();
+function remember() {
+  const d = doc.value;
+  if (!d) return;
+  journal();
+  persist(d);
+  docs.value = [d, ...docs.value.filter((x) => x.id !== d.id)];
+  tabs.value = tabs.value.map((x) => (x.id === d.id ? d : x));
+  sessions.set(d.id, { undo, redo, selection: selected.value });
+}
 function open(d: Draft) {
+  if (doc.value?.id === d.id) return;
+  remember();
+  const session = sessions.get(d.id);
+  undo = session?.undo ?? [];
+  redo = session?.redo ?? [];
   if (d.tool === 7) d.atlas ??= blank();
   tileId.value = "";
+  focusBoard.value = false;
   doc.value = d;
   d.date = Date.now();
+  if (!tabs.value.some((x) => x.id === d.id)) tabs.value.push(d);
+  nextTick(() =>
+    document
+      .querySelector(".tabStrip .selected")
+      ?.scrollIntoView({ block: "nearest", inline: "nearest" }),
+  );
   before = JSON.stringify(d);
-  undo.length = redo.length = 0;
   selected.value =
-    (d.tool === 1 ? d.items.find((p) => p.kind === "card") : d.items[0])?.id ||
-    "";
+    session?.selection ??
+    ((d.tool === 1 ? d.items.find((p) => p.kind === "card") : d.items[0])?.id ||
+      "");
   notice.value = "";
   persist(d);
+  clearImages();
+}
+function closeTab(id: string) {
+  const i = tabs.value.findIndex((t) => t.id === id);
+  if (doc.value?.id === id) {
+    const other = tabs.value[i + 1] ?? tabs.value[i - 1];
+    if (other) open(other);
+    else home();
+  }
+  tabs.value = tabs.value.filter((t) => t.id !== id);
+  sessions.delete(id);
 }
 function home() {
   if (!doc.value) return;
-  persist(doc.value);
-  docs.value = [doc.value, ...docs.value.filter((x) => x.id !== doc.value!.id)];
+  remember();
   doc.value = undefined;
+  focus.value = false;
   clearImages();
   notice.value = "";
 }
+function restore(d: Draft) {
+  if (d.id !== doc.value?.id) return;
+  d.date = Date.now();
+  doc.value = d;
+  selected.value = d.items[0]?.id ?? "";
+  before = JSON.stringify(d);
+  undo = [];
+  redo = [];
+  persist(d);
+  notice.value = "已恢复，原内容保存在版本历史中";
+}
+function immediate() {
+  if (!doc.value) return;
+  journal();
+  persist(doc.value);
+}
+function command(n: number) {
+  if (doc.value) go(n);
+  else open(create(n));
+}
+function toggle() {
+  focus.value = !focus.value;
+}
+window.addEventListener("keydown", (e) => {
+  if (e.isComposing || document.querySelector("dialog[open]")) return;
+  const mod = e.ctrlKey || e.metaKey,
+    k = e.key.toLowerCase();
+  if (mod && k === "k") {
+    e.preventDefault();
+    menu.value?.show();
+    return;
+  }
+  if (!doc.value) return;
+  if (e.key === "F8" || (e.key === "Escape" && focus.value)) {
+    e.preventDefault();
+    toggle();
+    return;
+  }
+  if (!mod) return;
+  if (k === "s") {
+    e.preventDefault();
+    immediate();
+    return;
+  }
+  if (k === "o") {
+    e.preventDefault();
+    home();
+    return;
+  }
+  if (
+    e.target instanceof HTMLElement &&
+    e.target.closest("input,textarea,select,[contenteditable]")
+  )
+    return;
+  if (k === "z" || k === "y") {
+    e.preventDefault();
+    history(k === "z" && !e.shiftKey);
+  }
+});
 window.addEventListener("pagehide", () => {
   if (doc.value && !desktop)
     localStorage.setItem("otgs.v1:" + doc.value.id, JSON.stringify(doc.value));
@@ -387,72 +524,173 @@ function selectCard(p: Piece) {
 }
 </script>
 <template>
-  <header>
-    <button class="brand" @click="home">
-      <img :src="icon" alt="" />OpenTableGame Studio
+  <header :class="{ editing: doc }">
+    <button class="brand" @click="home" aria-label="OpenTableGame Studio">
+      <img :src="icon" alt="" /><span>OpenTableGame <b>Studio</b></span>
     </button>
-    <template v-if="doc"
-      ><input class="name" aria-label="文档名" v-model="doc.title" /><button
-        @click="history(true)"
-      >
-        撤销</button
-      ><button @click="history(false)">重做</button
-      ><button @click="exportDoc('json')">导出 JSON</button></template
-    >
-    <Updates v-if="desktop" :home="!doc" />
+    <template v-if="doc">
+      <input class="name" aria-label="文档名" v-model="doc.title" />
+      <div class="historyTools">
+        <button title="撤销 · Ctrl / ⌘ Z" @click="history(true)">撤销</button
+        ><button title="重做 · Ctrl / ⌘ Shift Z" @click="history(false)">
+          重做
+        </button>
+      </div>
+    </template>
     <span class="status">{{ desktop ? "本机" : "浏览器" }} · {{ status }}</span>
+    <button
+      class="quick"
+      @click="menu?.show()"
+      aria-label="命令面板"
+      title="命令面板 · Ctrl / ⌘ K"
+    >
+      <Glyph :i="10" /><span>命令</span><kbd>{{ mac ? "⌘" : "Ctrl" }} K</kbd>
+    </button>
+    <button
+      @click="menu?.show('工作空间')"
+      aria-label="工作空间"
+      title="工作空间"
+    >
+      <Glyph :i="11" /><span>工作空间</span>
+    </button>
+    <template v-if="doc">
+      <button
+        title="版本历史"
+        aria-label="版本历史"
+        @click="menu?.show('版本历史')"
+      >
+        <Glyph :i="12" />
+      </button>
+      <button
+        title="跨文档引用"
+        aria-label="跨文档引用"
+        @click="menu?.show('跨文档引用')"
+      >
+        <Glyph :i="13" />
+      </button>
+      <button
+        :aria-pressed="focus"
+        title="专注模式 · F8"
+        aria-label="专注模式"
+        @click="toggle"
+      >
+        <Glyph :i="14" />
+      </button>
+      <button class="primary" @click="exportDoc('json')">导出 JSON</button>
+    </template>
+    <Updates v-if="desktop" :home="!doc" />
   </header>
+  <StudioMenu
+    ref="menu"
+    :prefs="prefs"
+    :docs="docs"
+    :d="doc"
+    @open="open"
+    @go="command"
+    @restore="restore"
+    @home="home"
+    @locate="locate"
+    @focus="toggle"
+    @save="immediate"
+  />
+  <div v-if="doc" class="docTabs">
+    <div class="tabStrip">
+      <div v-for="d in tabs" :key="d.id" :class="{ selected: d.id === doc.id }">
+        <button :title="d.title" @click="open(d)">
+          <Glyph :i="d.tool" /><span>{{
+            (d.id === doc.id ? doc.title : d.title) || "未命名"
+          }}</span></button
+        ><button :aria-label="'关闭标签 ' + d.title" @click="closeTab(d.id)">
+          ×
+        </button>
+      </div>
+    </div>
+    <button
+      @click="home"
+      aria-label="新建或打开文档"
+      title="新建或打开文档 · Ctrl / ⌘ O"
+    >
+      ＋
+    </button>
+    <small v-if="!prefs.active.includes(doc.tool)"
+      >临时打开 · {{ tools[doc.tool] }}</small
+    >
+  </div>
   <div class="notice" role="alert" v-if="notice">
     {{ notice }} <button @click="notice = ''">关闭</button>
   </div>
-  <section v-if="!doc" class="launch">
+  <section v-if="!doc" class="launch" :class="{ dense: prefs.compact }">
     <div class="intro">
       <div>
-        <small>本地工作台　/　01</small>
+        <small>创作启动台</small>
         <h1>今天想设计什么？</h1>
-        <p>从单个工具开始，随时把想法带到桌面上。</p>
+        <div class="actions">
+          <button class="primary" @click="input?.click()">导入 JSON</button
+          ><Inventory /><input
+            ref="input"
+            type="file"
+            accept=".json"
+            hidden
+            @change="load"
+          />
+        </div>
       </div>
       <button class="sample" @click="open(create(0, true))">
-        <span>示例 · 交易游戏</span><strong>雾港集市　↗</strong
-        ><em>打开一份可编辑副本</em>
+        <Harbor /><span>示例 · 交易游戏</span><strong>雾港集市</strong
+        ><em>打开可编辑副本　↗</em>
+      </button>
+    </div>
+    <div class="line sectionTitle">
+      <h2>新建文档</h2>
+      <button @click="menu?.show('工作空间')">
+        自定义组件　{{ prefs.active.length }} / {{ tools.length }}
       </button>
     </div>
     <div class="tiles">
-      <button v-for="(t, i) in tools" :key="t" @click="open(create(i))">
-        <i>{{ icons[i] }}</i
-        ><b>{{ t }}</b
+      <button
+        v-for="(t, i) in tools"
+        v-show="prefs.active.includes(i)"
+        :key="t"
+        @click="open(create(i))"
+      >
+        <i><Glyph :i="i" /></i><b>{{ t }}</b
         ><span>{{ desc[i] }}</span>
       </button>
     </div>
-    <div class="line">
-      <h2 style="margin-right: auto">最近草稿</h2>
+    <div class="line sectionTitle">
+      <h2>最近草稿</h2>
       <button @click="open(bridge())">示例 · 河谷造桥</button
-      ><button @click="open(forest())">示例 · 林场建房</button><Inventory />
-      <button @click="input?.click()">导入 JSON</button
-      ><input ref="input" type="file" accept=".json" hidden @change="load" />
+      ><button @click="open(forest())">示例 · 林场建房</button>
     </div>
     <p class="hint" v-if="!desktop">
-      浏览器预览的草稿保存在当前浏览器中。请导出 JSON
-      备份，清除站点数据会删除这些草稿。
+      草稿保存在此浏览器中，清除站点数据会删除本地内容。请定期导出 JSON 备份。
     </p>
-    <p v-if="!docs.length" class="empty">开始创作后，草稿会自动出现在这里。</p>
+    <p v-if="!docs.length" class="empty">
+      打开组件开始创作，草稿会自动保存在这里。
+    </p>
     <button class="row" v-for="d in docs" :key="d.id" @click="open(d)">
-      <b>{{ d.title || "未命名" }}</b
+      <Glyph :i="d.tool" /><b>{{ d.title || "未命名" }}</b
       ><span>{{ tools[d.tool] }}</span
       ><small>{{ fmt(d.date) }}</small>
     </button>
   </section>
-  <div v-else class="workspace">
+  <div
+    v-else
+    class="workspace"
+    :key="doc.id"
+    :class="{ focused: focus, dense: prefs.compact }"
+  >
     <nav>
-      <button class="back" @click="home">← 启动台</button
-      ><button
+      <button class="back" @click="home">← 启动台</button>
+      <button
         v-for="(t, i) in tools"
         :key="t"
+        v-show="prefs.active.includes(i) || doc.tool === i"
         :class="{ on: doc.tool === i }"
+        :aria-current="doc.tool === i ? 'page' : undefined"
         @click="go(i)"
       >
-        <i>{{ icons[i] }}</i
-        >{{ t }}
+        <Glyph :i="i" />{{ t }}
       </button>
     </nav>
     <Board
@@ -713,6 +951,9 @@ function selectCard(p: Piece) {
         </p>
         <hr
       /></template>
+      <div class="inspectorName">
+        <Glyph :i="doc.tool" />{{ tools[doc.tool] }} · 属性
+      </div>
       <div id="batchLibrary"></div>
       <div id="tileInspector"></div>
       <Layers
@@ -730,7 +971,9 @@ function selectCard(p: Piece) {
         >
           视觉排版
         </button>
-        <button v-if="source" @click="locate(source)">
+        <button v-if="current.reference" @click="menu?.show('跨文档引用')">
+          管理引用 ↗</button
+        ><button v-if="source" @click="locate(source)">
           定位来源 · {{ source.title || "未命名" }}</button
         ><small v-else-if="current.sourceId">来源已移除，保留当前卡面</small>
         <label>名称<input v-model="current.title" /></label

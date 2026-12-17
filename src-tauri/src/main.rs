@@ -112,6 +112,33 @@ async fn write_library(app: tauri::AppHandle, data: String) -> Result<(), String
     let _: Vec<serde_json::Value> = serde_json::from_str(&data).map_err(|e| e.to_string())?;
     updates::atomic(&library_path(&app)?, data.as_bytes())
 }
+fn versions_path(app: &tauri::AppHandle, id: &str) -> Result<PathBuf, String> {
+    if id.len() != 36 || !id.bytes().all(|b| b.is_ascii_hexdigit() || b == b'-') {
+        return Err("invalid id".into());
+    }
+    let dir = app
+        .path()
+        .app_data_dir()
+        .map_err(|e| e.to_string())?
+        .join("draft-history");
+    fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
+    Ok(dir.join(format!("{id}.json")))
+}
+
+#[tauri::command]
+async fn read_versions(app: tauri::AppHandle, id: String) -> Result<String, String> {
+    match fs::read_to_string(versions_path(&app, &id)?) {
+        Ok(data) => Ok(data),
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok("[]".into()),
+        Err(e) => Err(e.to_string()),
+    }
+}
+
+#[tauri::command]
+async fn write_versions(app: tauri::AppHandle, id: String, data: String) -> Result<(), String> {
+    let _: Vec<serde_json::Value> = serde_json::from_str(&data).map_err(|e| e.to_string())?;
+    updates::atomic(&versions_path(&app, &id)?, data.as_bytes())
+}
 fn main() {
     if updates::redirect() {
         return;
@@ -123,6 +150,8 @@ fn main() {
             write_library,
             read_stock,
             write_stock,
+            read_versions,
+            write_versions,
             read_drafts,
             write_draft,
             export_file,

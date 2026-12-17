@@ -1,3 +1,4 @@
+import { validRef, type Reference } from "./workspace.ts";
 import {
   libraryValid,
   layoutValid,
@@ -37,6 +38,7 @@ export const roles = {
 export type Flow = { role: keyof typeof roles; amount: number | null };
 export type Method = { name: string; prompts: string[] };
 export type Piece = {
+  reference?: Reference;
   issue?: "待验证" | "需调整" | "已解决";
   templateId?: string;
   layout?: Layout;
@@ -248,6 +250,7 @@ export function imported(data: string): Draft {
   for (const p of d.items) {
     if (
       !p ||
+      !validRef(p.reference) ||
       (p.issue !== undefined &&
         !["待验证", "需调整", "已解决"].includes(p.issue)) ||
       (p.area !== undefined && typeof p.area !== "string") ||

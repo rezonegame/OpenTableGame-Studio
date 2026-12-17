@@ -1633,3 +1633,65 @@ main .ruleInsert button {
     margin-bottom: 4px;
   }
 }
+
+.touchSelect {
+  display: none;
+}
+@media (any-pointer: coarse) {
+  .touchSelect {
+    display: inline-flex;
+  }
+  .touchSelect[aria-pressed="true"] {
+    background: #c8eadc;
+    color: #12473e;
+  }
+  .plane,
+  .felt button,
+  .handle {
+    -webkit-user-select: none;
+    user-select: none;
+  }
+  .plane .floating {
+    width: max-content;
+    max-width: calc(100% - 16px);
+    white-space: normal;
+    flex-wrap: wrap;
+    justify-content: center;
+    bottom: 9px;
+  }
+  .plane .floating button,
+  .plane .groupTools button,
+  .plane .pens button,
+  .docTabs button {
+    min-height: 34px;
+    min-width: 34px;
+  }
+  .plane .floating button,
+  .plane .groupTools button {
+    padding: 6px 9px;
+  }
+  .plane .groupTools {
+    max-height: 36%;
+    overflow: auto;
+  }
+  button {
+    touch-action: manipulation;
+  }
+  .workspace nav button {
+    min-height: 36px;
+  }
+  main .actions button,
+  aside button,
+  dialog .tools button,
+  main .seq button {
+    min-height: 38px;
+  }
+  input[type="checkbox"] {
+    width: 18px;
+    height: 18px;
+    vertical-align: middle;
+  }
+  .resizePanel {
+    width: 16px;
+  }
+}

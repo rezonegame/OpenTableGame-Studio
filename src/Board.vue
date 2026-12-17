@@ -220,7 +220,27 @@ function hover(n: number) {
     emit("hover", n);
   }
 }
+const fingers = new Map<number, { x: number; y: number }>();
+const selecting = ref(false);
+function span() {
+  const [a, b] = fingers.values();
+  const rect = surface.value!.getBoundingClientRect();
+  return {
+    x: (a.x + b.x) / 2 - rect.left,
+    y: (a.y + b.y) / 2 - rect.top,
+    length: Math.max(1, Math.hypot(a.x - b.x, a.y - b.y)),
+  };
+}
 function finish(e?: PointerEvent) {
+  if (e) {
+    if (e.type === "lostpointercapture" && e.target !== surface.value) return;
+    if (fingers.delete(e.pointerId) && fingers.size) {
+      // Wait for both fingers to lift before starting another drag.
+      return;
+    }
+    if (drag?.id !== e.pointerId) return;
+  }
+
   const dest = e?.type === "pointerup" && drag?.p ? destination(e) : -1;
   hover(-1);
   if (dest >= 0 && drag?.p) {
@@ -246,12 +266,33 @@ function finish(e?: PointerEvent) {
   drag = undefined;
 }
 onUnmounted(finish);
-let drag: { x: number; y: number; p?: Piece } | undefined;
+let drag:
+  | { id: number; pending: boolean; x: number; y: number; p?: Piece }
+  | undefined;
 function start(e: PointerEvent, p?: Piece) {
-  if (e.button !== 0 || drag) return;
-  if (!p) multi.value.clear();
+  if (e.button !== 0) return;
+  if (e.pointerType === "touch") {
+    if (fingers.size >= 2 || (drag && !fingers.size)) return;
+    if (fingers.size || (!link.value && !selecting.value)) {
+      fingers.set(e.pointerId, { x: e.clientX, y: e.clientY });
+      surface.value?.setPointerCapture(e.pointerId);
+      if (fingers.size === 2) {
+        preview.value = undefined;
+        drag = undefined;
+        hover(-1);
+        return;
+      }
+    }
+  } else if (drag || fingers.size) return;
+  if (!p) {
+    multi.value.clear();
+    selecting.value = false;
+  }
   if (p) {
-    if (!link.value && (e.shiftKey || e.ctrlKey || e.metaKey)) {
+    if (
+      !link.value &&
+      (selecting.value || e.shiftKey || e.ctrlKey || e.metaKey)
+    ) {
       if (!multi.value.size && props.selected)
         multi.value.add(props.selected.id);
       if (multi.value.has(p.id)) multi.value.delete(p.id);
@@ -270,10 +311,31 @@ function start(e: PointerEvent, p?: Piece) {
     }
   }
   surface.value?.setPointerCapture(e.pointerId);
-  drag = { x: e.clientX, y: e.clientY, p };
+  drag = {
+    id: e.pointerId,
+    pending: e.pointerType === "touch",
+    x: e.clientX,
+    y: e.clientY,
+    p,
+  };
 }
 function move(e: PointerEvent) {
-  if (!drag) return;
+  if (fingers.has(e.pointerId)) {
+    const before = fingers.size === 2 ? span() : undefined;
+    fingers.set(e.pointerId, { x: e.clientX, y: e.clientY });
+    if (before) {
+      const next = span(),
+        k = Math.min(3, Math.max(0.2, (z.value * next.length) / before.length));
+      x.value = next.x - ((before.x - x.value) * k) / z.value;
+      y.value = next.y - ((before.y - y.value) * k) / z.value;
+      z.value = k;
+      return;
+    }
+  }
+  if (!drag || drag.id !== e.pointerId) return;
+  if (drag.pending && Math.hypot(e.clientX - drag.x, e.clientY - drag.y) < 6)
+    return;
+  drag.pending = false;
   const dx = e.clientX - drag.x,
     dy = e.clientY - drag.y;
   if (drag.p) {
@@ -470,10 +532,28 @@ function center() {
       ><button @click="arrange(false)">竖排</button
       ><button @click="organize('area')">移入区域</button
       ><button @click="organize('layer')">移入图层</button
-      ><button @click="multi.clear()">取消多选</button>
+      ><button @click="grid">网格排列</button
+      ><button @click="cloneGroup">复制连线组</button
+      ><button
+        @click="
+          multi.clear();
+          selecting = false;
+        "
+      >
+        取消多选
+      </button>
     </div>
     <div class="floating" @pointerdown.stop>
-      <button @click="fit">全览</button
+      <button
+        class="touchSelect"
+        :aria-pressed="selecting"
+        @click="
+          selecting = !selecting;
+          link = '';
+        "
+      >
+        {{ selecting ? "完成多选" : "多选" }}</button
+      ><button @click="fit">全览</button
       ><button @click="center">{{ Math.round(z * 100) }}% · 定位</button
       ><button
         @click="
@@ -485,7 +565,13 @@ function center() {
         "
       >
         ＋ 便签</button
-      ><button :disabled="!selected" @click="link = link ? '' : selected!.id">
+      ><button
+        :disabled="!selected"
+        @click="
+          selecting = false;
+          link = link ? '' : selected!.id;
+        "
+      >
         {{ link ? "点选目标 · 再按取消" : "连线 / 取消连线" }}
       </button>
       <button

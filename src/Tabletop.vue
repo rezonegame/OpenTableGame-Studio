@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { trackPointer } from "./gesture";
 import { watch, ref, computed } from "vue";
 import type { Draft } from "./model";
 import { artwork } from "./diagram";
@@ -141,29 +142,35 @@ function center(q: Zone) {
   p.y = Math.max(0, q.y + (q.h - p.h) / 2);
 }
 function drag(e: PointerEvent, i: number) {
+  if (e.pointerType === "touch" && !e.isPrimary) return;
   active.value = i;
   const p = sel.value,
     { x, y } = p,
     el = e.currentTarget as HTMLElement,
     rect = el.parentElement!.getBoundingClientRect();
-  el.setPointerCapture(e.pointerId);
-  el.onpointermove = (m) => {
-    p.x = Math.min(
-      t.value.w - 1,
-      Math.max(
-        0,
-        Math.round(x + ((m.clientX - e.clientX) * t.value.w) / rect.width),
-      ),
-    );
-    p.y = Math.min(
-      t.value.h - 1,
-      Math.max(
-        0,
-        Math.round(y + ((m.clientY - e.clientY) * t.value.h) / rect.height),
-      ),
-    );
-  };
-  el.onlostpointercapture = () => (el.onpointermove = null);
+
+  trackPointer(
+    e,
+    (m) => {
+      p.x = Math.min(
+        t.value.w - 1,
+        Math.max(
+          0,
+          Math.round(x + ((m.clientX - e.clientX) * t.value.w) / rect.width),
+        ),
+      );
+      p.y = Math.min(
+        t.value.h - 1,
+        Math.max(
+          0,
+          Math.round(y + ((m.clientY - e.clientY) * t.value.h) / rect.height),
+        ),
+      );
+    },
+    () => {
+      Object.assign(p, { x, y });
+    },
+  );
 }
 import { diagram } from "./diagram";
 async function download() {

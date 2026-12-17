@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { trackPointer } from "./gesture";
 import { computed, ref } from "vue";
 import {
   parts,
@@ -72,32 +73,40 @@ const images = computed(() => {
   return urls;
 });
 function drag(e: PointerEvent, i: number) {
+  if (e.pointerType === "touch" && !e.isPrimary) return;
   index.value = i;
   const o = current.value;
   id.value = o.id;
   const el = e.currentTarget as HTMLElement,
     rect = el.parentElement!.getBoundingClientRect();
-  el.setPointerCapture(e.pointerId);
+
   const { x, y } = o;
-  el.onpointermove = (m) => {
-    o.x = Math.max(
-      0,
-      Math.min(
-        f.value.width - o.w,
-        Math.round(x + ((m.clientX - e.clientX) * f.value.width) / rect.width),
-      ),
-    );
-    o.y = Math.max(
-      0,
-      Math.min(
-        f.value.height - o.h,
-        Math.round(
-          y + ((m.clientY - e.clientY) * f.value.height) / rect.height,
+  trackPointer(
+    e,
+    (m) => {
+      o.x = Math.max(
+        0,
+        Math.min(
+          f.value.width - o.w,
+          Math.round(
+            x + ((m.clientX - e.clientX) * f.value.width) / rect.width,
+          ),
         ),
-      ),
-    );
-  };
-  el.onlostpointercapture = () => (el.onpointermove = null);
+      );
+      o.y = Math.max(
+        0,
+        Math.min(
+          f.value.height - o.h,
+          Math.round(
+            y + ((m.clientY - e.clientY) * f.value.height) / rect.height,
+          ),
+        ),
+      );
+    },
+    () => {
+      Object.assign(o, { x, y });
+    },
+  );
 }
 function style(o: Placement) {
   return {

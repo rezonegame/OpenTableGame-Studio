@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { trackPointer } from "./gesture";
 import { ref, computed, onMounted, watchEffect } from "vue";
 import {
   type Target,
@@ -88,28 +89,33 @@ function setSize(key: "width" | "height", e: Event) {
   el.value = String(layout.value[key]);
 }
 function vertex(e: PointerEvent, q: [number, number]) {
+  if (e.pointerType === "touch" && !e.isPrimary) return;
   const node = e.currentTarget as HTMLElement,
     box = node.parentElement!.getBoundingClientRect();
-  node.setPointerCapture(e.pointerId);
-  node.onpointermove = (ev) => {
-    q[0] = Math.min(
-      100,
-      Math.max(
-        0,
-        Math.round((1000 * (ev.clientX - box.left)) / box.width) / 10,
-      ),
-    );
-    q[1] = Math.min(
-      100,
-      Math.max(
-        0,
-        Math.round((1000 * (ev.clientY - box.top)) / box.height) / 10,
-      ),
-    );
-  };
-  node.onlostpointercapture = () => {
-    node.onpointermove = null;
-  };
+  const [prevX, prevY] = q;
+  trackPointer(
+    e,
+    (ev) => {
+      q[0] = Math.min(
+        100,
+        Math.max(
+          0,
+          Math.round((1000 * (ev.clientX - box.left)) / box.width) / 10,
+        ),
+      );
+      q[1] = Math.min(
+        100,
+        Math.max(
+          0,
+          Math.round((1000 * (ev.clientY - box.top)) / box.height) / 10,
+        ),
+      );
+    },
+    () => {
+      q[0] = prevX;
+      q[1] = prevY;
+    },
+  );
 }
 function splitEdge() {
   const pts = item.value.points!;
@@ -209,6 +215,7 @@ function move(i: number) {
   idx.value = i;
 }
 function start(e: PointerEvent, i: number) {
+  if (e.pointerType === "touch" && !e.isPrimary) return;
   if (e.button !== 0) return;
   idx.value = i;
   const el = e.currentTarget as HTMLElement,
@@ -216,39 +223,42 @@ function start(e: PointerEvent, i: number) {
   const p = item.value,
     { x, y, w, h } = p,
     resize = (e.target as HTMLElement).classList.contains("resize");
-  el.setPointerCapture(e.pointerId);
-  el.onpointermove = (ev) => {
-    if (resize) {
-      p.w = Math.min(
-        100 - x,
-        Math.max(
-          1,
-          Math.round(w + (100 * (ev.clientX - e.clientX)) / rect.width),
-        ),
+
+  trackPointer(
+    e,
+    (ev) => {
+      if (resize) {
+        p.w = Math.min(
+          100 - x,
+          Math.max(
+            1,
+            Math.round(w + (100 * (ev.clientX - e.clientX)) / rect.width),
+          ),
+        );
+        p.h = Math.min(
+          100 - y,
+          Math.max(
+            1,
+            Math.round(h + (100 * (ev.clientY - e.clientY)) / rect.height),
+          ),
+        );
+        return;
+      }
+      p.x = align(
+        x + ((ev.clientX - e.clientX) * 100) / rect.width,
+        p.w,
+        snap.value && !ev.altKey,
       );
-      p.h = Math.min(
-        100 - y,
-        Math.max(
-          1,
-          Math.round(h + (100 * (ev.clientY - e.clientY)) / rect.height),
-        ),
+      p.y = align(
+        y + ((ev.clientY - e.clientY) * 100) / rect.height,
+        p.h,
+        snap.value && !ev.altKey,
       );
-      return;
-    }
-    p.x = align(
-      x + ((ev.clientX - e.clientX) * 100) / rect.width,
-      p.w,
-      snap.value && !ev.altKey,
-    );
-    p.y = align(
-      y + ((ev.clientY - e.clientY) * 100) / rect.height,
-      p.h,
-      snap.value && !ev.altKey,
-    );
-  };
-  el.onlostpointercapture = () => {
-    el.onpointermove = null;
-  };
+    },
+    () => {
+      Object.assign(p, { x, y, w, h });
+    },
+  );
 }
 function box(l: Layer) {
   return {
@@ -793,5 +803,25 @@ input[type="color"] {
 }
 textarea {
   height: 64px;
+}
+@media (any-pointer: coarse) {
+  .resize::after,
+  .vertex::after {
+    content: "";
+    position: absolute;
+    inset: -9px;
+    border-radius: 50%;
+    touch-action: none;
+  }
+  .resize {
+    width: 16px;
+    height: 16px;
+    right: -8px;
+    bottom: -8px;
+  }
+  .vertex {
+    width: 16px;
+    height: 16px;
+  }
 }
 </style>

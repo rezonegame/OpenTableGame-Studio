@@ -1,12 +1,15 @@
 <script setup lang="ts">
 import { ref, computed, watch } from "vue";
+import Practice from "./Practice.vue";
+import { parsePack } from "./resources";
+import { output } from "./io";
 import Resources from "./Resources.vue";
 import { methods, insert } from "./methods";
 import type { Draft, Method, Piece } from "./model";
 const props = defineProps<{ d: Draft }>();
-const emit = defineEmits<{ board: [p: Piece]; lab: [] }>();
+const emit = defineEmits<{ board: [p: Piece]; issue: [p: Piece]; lab: [] }>();
 const browsing = ref(false),
-  mode = ref(0),
+  mode = ref(props.d.exercises?.length ? 1 : 0),
   name = ref(""),
   prompts = ref<string[]>([]),
   notice = ref("");
@@ -36,7 +39,11 @@ function edit(m: Method) {
 }
 watch(
   () => props.d,
-  (d) => edit(d.methodDraft ?? methods[0]),
+  (d) => {
+    const previousMode = mode.value;
+    edit(d.methodDraft ?? methods[0]);
+    mode.value = previousMode;
+  },
   { immediate: true },
 );
 watch(
@@ -55,6 +62,35 @@ function save() {
   props.d.methods.push(draft.value);
   notice.value = "已存入当前文档";
 }
+async function exportMethods() {
+  try {
+    const list = [...(props.d.methods ?? []), draft.value].filter(
+      (m, i, a) =>
+        m.name.trim() &&
+        m.prompts.every((v) => v.trim()) &&
+        a.findIndex((x) => JSON.stringify(x) === JSON.stringify(m)) === i,
+    );
+    if (!list.length) throw Error("请填写方法名称和步骤");
+    const p = parsePack(
+      JSON.stringify({
+        format: "otgs.resources/1",
+        id: "methods-" + props.d.id,
+        title: props.d.title.slice(0, 72) + " · 个人方法",
+        version: Date.now(),
+        entries: list.map((m, i) => ({
+          ...m,
+          id: "method-" + i,
+          kind: "方法",
+          tags: ["个人方法"],
+        })),
+      }),
+    );
+    if (await output("个人方法", "json", JSON.stringify(p, null, 2)))
+      notice.value = "已导出 " + list.length + " 条，可在设计资源库中导入";
+  } catch (e) {
+    notice.value = String(e);
+  }
+}
 function create() {
   const items = insert(props.d, draft.value);
   emit("board", items[0]);
@@ -64,9 +100,16 @@ function create() {
   <Resources v-if="browsing" @use="take" @close="browsing = false" />
   <div class="actions">
     <button :class="{ primary: !mode }" @click="mode = 0">头脑风暴</button
+    ><button :class="{ primary: mode === 1 }" @click="mode = 1">引导练习</button
     ><button @click="browsing = true">机制资料库</button
     ><button @click="emit('lab')">设计实验室 ↗</button>
   </div>
+  <Practice
+    v-if="mode === 1"
+    :m="draft"
+    :d="d"
+    @board="(p) => emit('issue', p)"
+  />
   <template v-if="!mode">
     <div class="actions">
       <button v-for="m in methods" :key="m.name" @click="take(m)">
@@ -96,6 +139,7 @@ function create() {
         <button :disabled="prompts.length >= 12" @click="prompts.push('')">
           ＋ 步骤
         </button>
+        <button @click="exportMethods">导出方法包</button>
         <button :disabled="!draft.name || !draft.prompts.length" @click="save">
           保存方法副本
         </button>

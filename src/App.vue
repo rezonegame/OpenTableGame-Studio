@@ -888,6 +888,7 @@ function selectCard(p: Piece) {
         </article></template
       >
       <Methods
+        @issue="locate"
         v-if="doc.tool === 9"
         :d="doc"
         @board="

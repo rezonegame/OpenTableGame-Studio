@@ -1,3 +1,5 @@
+import { validExperiment, type Experiment } from "./compare.ts";
+import { validExercises, type Exercise } from "./practice.ts";
 import { validNetwork, type Stroke, type Route } from "./network.ts";
 import { validPress, backFace, type Press } from "./press.ts";
 import {
@@ -72,6 +74,8 @@ export type Draft = {
   back?: Layout;
   press?: Press;
   variables?: Variable[];
+  exercises?: Exercise[];
+  experiment?: Experiment;
   methodDraft?: Method;
   methods?: Method[];
   playIssue?: string;
@@ -203,6 +207,8 @@ export function imported(data: string): Draft {
           (id: unknown) =>
             typeof id === "string" && d.media && Object.hasOwn(d.media, id),
         ))) ||
+    !validExperiment(d.experiment) ||
+    !validExercises(d.exercises) ||
     (d.methodDraft !== undefined &&
       (!d.methodDraft ||
         typeof d.methodDraft.name !== "string" ||

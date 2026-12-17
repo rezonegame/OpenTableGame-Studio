@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { computed, ref } from "vue";
+import Comparison from "./Comparison.vue";
 import Debugger from "./Debugger.vue";
 import Simulation from "./Simulation.vue";
 import Trial from "./Trial.vue";
@@ -50,6 +51,7 @@ function turnLabel(t: number | null) {
     :rows="report.rows"
     @edit="(p) => $emit('edit', p)"
   />
+  <Comparison :d="d" :rows="report.rows" @edit="(p) => $emit('edit', p)" />
   <article>
     <h3>资源收支 · 最早达成回合</h3>
     <p v-if="!report.rows.length">

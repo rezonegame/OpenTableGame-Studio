@@ -16,6 +16,7 @@ import {
   type Shelf,
 } from "./resources";
 import type { Method } from "./model";
+defineProps<{ pairing?: boolean }>();
 const emit = defineEmits<{ close: []; use: [m: Method] }>();
 const dialog = ref<HTMLDialogElement>(),
   input = ref<HTMLInputElement>();
@@ -296,7 +297,9 @@ function take() {
             </h4>
             <p>{{ p }}</p>
           </div>
-          <button class="primary" @click="take">用作构思模板</button>
+          <button class="primary" @click="take">
+            {{ pairing ? "与此资料组合" : "用作构思模板" }}
+          </button>
           <small>创建可编辑副本，后续修改不会影响资料库。</small>
         </section>
         <section v-else class="detail">

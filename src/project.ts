@@ -1,3 +1,4 @@
+import { dependencies } from "./design.ts";
 import { imported, type Draft } from "./model.ts";
 import type { Entry } from "./asset.ts";
 export type Project = { id: string; name: string };
@@ -13,8 +14,7 @@ export function collect(
   const missing = new Set<string>();
   for (const d of roots) if (!known.has(d.id)) docs.set(d.id, d);
   for (const d of docs.values())
-    for (const p of d.items) {
-      const key = p.reference?.doc;
+    for (const key of dependencies(d)) {
       if (!key || known.has(key) || docs.has(key)) continue;
       const v = available.get(key);
       if (auto && v) docs.set(key, v);
@@ -41,6 +41,11 @@ export function copyGroup(
     ids.set(d.id, next.id);
     return next;
   });
+  for (const d of copies)
+    for (const b of d.bindings ?? []) {
+      if (!ids.has(b.source)) ids.set(b.source, crypto.randomUUID());
+      b.source = ids.get(b.source)!;
+    }
   for (const d of copies)
     for (const p of d.items)
       if (p.reference) {

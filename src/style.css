@@ -991,3 +991,60 @@ main > .paper {
   outline: 2px dashed #f2b846;
   outline-offset: 2px;
 }
+
+.studioBox {
+  border: 1px solid #d6e3dc;
+  border-radius: 12px;
+  padding: 14px 16px;
+  margin: 12px 0;
+  background: white;
+  overflow-wrap: anywhere;
+}
+.studioBox summary {
+  font-weight: 600;
+  cursor: pointer;
+  color: #1d584d;
+  padding: 3px 0;
+}
+.studioBox details {
+  margin: 10px 0;
+}
+.studioBox .actions {
+  margin: 10px 0;
+}
+.studioBox :is(input, select, textarea) {
+  max-width: 100%;
+}
+.workspace.folded:not(.focused) {
+  grid-template-columns: 58px minmax(0, 1fr) clamp(232px, 21vw, 310px);
+}
+.folded nav button span {
+  display: none;
+}
+.folded nav button {
+  padding: 10px;
+  justify-content: center;
+}
+.workspace.hideProps:not(.focused) {
+  grid-template-columns: 150px minmax(0, 1fr);
+}
+.workspace.hideProps.folded:not(.focused) {
+  grid-template-columns: 58px minmax(0, 1fr);
+}
+.hideProps > aside {
+  display: none;
+}
+.workspace nav {
+  overflow-y: auto;
+}
+.workspace nav button {
+  white-space: nowrap;
+}
+.deck .playing {
+  content-visibility: auto;
+  contain-intrinsic-size: auto 240px;
+}
+:focus-visible {
+  outline: 2px solid #278275;
+  outline-offset: 2px;
+}

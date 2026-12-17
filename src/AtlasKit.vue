@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { confirmLatest } from "./production";
 import { computed } from "vue";
 import { parts, plan, confirmPlan, shapes } from "./atlas";
 import type { Draft } from "./model";
@@ -10,6 +11,7 @@ const pending = computed(() =>
   result.value.rows.reduce((s, r) => s + r.pending, 0),
 );
 function done() {
+  if (confirmLatest(props.d, "tileMade")) return;
   if (confirm("确认本次散件和整张版图都已制作完成？")) confirmPlan(props.d);
 }
 </script>

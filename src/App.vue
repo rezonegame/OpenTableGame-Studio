@@ -1,4 +1,42 @@
 <script setup lang="ts">
+import { damaged, browserWrite } from "./io";
+import { versions as recoverable } from "./versions";
+import { confirmLatest, snapshot, pendingRun } from "./production";
+import Runs from "./Runs.vue";
+async function recover(id: string) {
+  try {
+    for (const v of await recoverable(id)) {
+      let d: Draft;
+      try {
+        d = imported(v.data);
+      } catch {
+        continue;
+      }
+      if (confirm("以新副本恢复 " + d.title + " · " + fmt(v.at) + "？")) {
+        d.title += " · 恢复";
+        open(d);
+        return;
+      }
+    }
+    notice.value = "没有选中可恢复版本，原文件已保留";
+  } catch (e) {
+    err(e);
+  }
+}
+import { synchronize } from "./design";
+const Links = defineAsyncComponent(() => import("./Links.vue"));
+const Tabletop = defineAsyncComponent(() => import("./Tabletop.vue"));
+const folded = ref(localStorage.getItem("otgs.rail") === "1"),
+  hideProps = ref(false),
+  queryDraft = ref("");
+watch(folded, (v) => localStorage.setItem("otgs.rail", v ? "1" : "0"));
+const Play = defineAsyncComponent(() => import("./Play.vue"));
+const Rules = defineAsyncComponent(() => import("./Rules.vue"));
+const Analysis = defineAsyncComponent(() => import("./Analysis.vue"));
+const Assistant = defineAsyncComponent(() => import("./Assistant.vue"));
+const assistantOpen = ref(false);
+const Preflight = defineAsyncComponent(() => import("./Preflight.vue"));
+const Extensions = defineAsyncComponent(() => import("./Extensions.vue"));
 import Variables from "./Variables.vue";
 import { amountOf, render } from "./variables";
 import { printable } from "./stage";
@@ -176,6 +214,7 @@ const desc = [
   "地形编辑、网格与拼版",
   "表格、CSV 与个人资料库",
   "头脑风暴与机制资料",
+  "尺寸、摆放与开局图",
 ];
 const current = computed(() =>
   doc.value?.items.find((p) => p.id === selected.value),
@@ -313,6 +352,7 @@ function open(d: Draft) {
   inspect.value = -1;
   if (doc.value?.id === d.id) return;
   remember();
+  const sync = synchronize(d, docs.value);
   const session = sessions.get(d.id);
   undo = session?.undo ?? [];
   redo = session?.redo ?? [];
@@ -332,7 +372,7 @@ function open(d: Draft) {
     session?.selection ??
     ((d.tool === 1 ? d.items.find((p) => p.kind === "card") : d.items[0])?.id ||
       "");
-  notice.value = "";
+  notice.value = sync.length ? "更新关联 · " + sync.join("、") : "";
   persist(d);
   clearImages();
 }
@@ -415,7 +455,7 @@ window.addEventListener("keydown", (e) => {
 });
 window.addEventListener("pagehide", () => {
   if (doc.value && !desktop)
-    localStorage.setItem("otgs.v1:" + doc.value.id, JSON.stringify(doc.value));
+    browserWrite(doc.value.id, JSON.stringify(doc.value));
 });
 const inspect = ref(-1);
 function go(i: number) {
@@ -493,7 +533,8 @@ async function exportDoc(
   busy.value = true;
   notice.value = "";
   try {
-    const d = JSON.parse(JSON.stringify(doc.value)) as Draft;
+    const original = doc.value!;
+    const d = JSON.parse(JSON.stringify(original)) as Draft;
     delete d.project;
     if (ext === "json" && d.media) {
       const used = new Set(
@@ -521,6 +562,14 @@ async function exportDoc(
       delete d.setup;
       d.made = {};
     }
+    const run =
+      ext === "pdf" && !batch
+        ? snapshot(
+            d,
+            tokens ? "tokenMade" : shape === "atlas" ? "tileMade" : "made",
+            only,
+          )
+        : undefined;
     const bytes =
       ext === "pdf"
         ? shape === "atlas"
@@ -546,8 +595,17 @@ async function exportDoc(
         ext,
         bytes,
       )
-    )
+    ) {
+      if (run && run.rows.length) {
+        const live =
+          doc.value?.id === original.id
+            ? doc.value
+            : (docs.value.find((v) => v.id === original.id) ?? original);
+        (live.runs ??= []).unshift(run);
+        if (doc.value !== live) await save(live);
+      }
       notice.value = "已提交导出 · " + ext.toUpperCase();
+    }
   } catch (e) {
     err(e);
   } finally {
@@ -556,6 +614,7 @@ async function exportDoc(
 }
 function made() {
   const d = doc.value!;
+  if (confirmLatest(d, "made")) return;
   if (!confirm("确认已制齐当前清单中的所有卡牌？后续补打将与当前版本比较。"))
     return;
   d.made = Object.fromEntries(
@@ -587,6 +646,17 @@ function play() {
     });
     d.playDraft = "";
   }
+}
+function duplicateCard(p: Piece) {
+  const c = JSON.parse(JSON.stringify(p)) as Piece;
+  c.id = crypto.randomUUID();
+  c.title += " · 副本";
+  c.x += 30;
+  c.y += 30;
+  delete c.sourceId;
+  delete c.reference;
+  doc.value!.items.push(c);
+  selected.value = c.id;
 }
 function selectCard(p: Piece) {
   selected.value = p.id;
@@ -668,7 +738,21 @@ function selectCard(p: Piece) {
     @focus="toggle"
     @save="immediate"
   />
+  <Assistant
+    v-if="doc && assistantOpen"
+    :d="doc"
+    :p="current"
+    @close="assistantOpen = false"
+  />
   <div v-if="doc" class="docTabs">
+    <button
+      title="收放导航"
+      aria-label="收放导航"
+      :aria-pressed="folded"
+      @click="folded = !folded"
+    >
+      ☰
+    </button>
     <div class="tabStrip">
       <div v-for="d in tabs" :key="d.id" :class="{ selected: d.id === doc.id }">
         <button :title="d.title" @click="open(d)">
@@ -686,6 +770,14 @@ function selectCard(p: Piece) {
       title="新建或打开文档 · Ctrl / ⌘ O"
     >
       ＋
+    </button>
+    <button @click="assistantOpen = true">设计助手</button
+    ><button
+      aria-label="显示属性"
+      :aria-pressed="!hideProps"
+      @click="hideProps = !hideProps"
+    >
+      {{ hideProps ? "展开属性" : "收起属性" }}
     </button>
     <small v-if="!prefs.active.includes(doc.tool)"
       >临时打开 · {{ tools[doc.tool] }}</small
@@ -755,10 +847,32 @@ function selectCard(p: Piece) {
     <p class="hint" v-if="!desktop">
       草稿保存在此浏览器中，清除站点数据会删除本地内容。请定期导出 JSON 备份。
     </p>
+    <article v-if="damaged.length">
+      <strong>已隔离 {{ damaged.length }} 份无法读取的草稿，原件未改动</strong>
+      <p v-for="id in damaged" :key="id">
+        {{ id }} <button @click="recover(id)">从历史恢复副本</button>
+      </p>
+    </article>
     <p v-if="!docs.length" class="empty">
       打开组件开始创作，草稿会自动保存在这里。
     </p>
-    <button class="row" v-for="d in docs" :key="d.id" @click="open(d)">
+    <input
+      v-if="docs.length > 3"
+      type="search"
+      aria-label="查找本地文档"
+      v-model="queryDraft"
+      placeholder="按标题或项目查找草稿"
+    />
+    <button
+      class="row"
+      v-for="d in docs.filter((v) =>
+        (v.title + ' ' + (v.project?.name ?? ''))
+          .toLowerCase()
+          .includes(queryDraft.trim().toLowerCase()),
+      )"
+      :key="d.id"
+      @click="open(d)"
+    >
       <Glyph :i="d.tool" /><b>{{ d.title || "未命名" }}</b
       ><span
         >{{ d.project ? d.project.name + " · " : "" }}{{ tools[d.tool] }}</span
@@ -769,20 +883,24 @@ function selectCard(p: Piece) {
     v-else
     class="workspace"
     :key="doc.id"
-    :class="{ focused: focus, dense: prefs.compact }"
+    :class="{ focused: focus, dense: prefs.compact, folded, hideProps }"
   >
     <nav>
-      <button class="back" @click="home">← 启动台</button>
+      <button class="back" aria-label="← 启动台" title="启动台" @click="home">
+        ← <span>启动台</span>
+      </button>
       <button
         v-for="(t, i) in tools"
         :key="t"
         v-show="prefs.active.includes(i) || doc.tool === i"
         :data-transfer="i === 1 || i === 7 ? i : undefined"
         :class="{ on: doc.tool === i, dropReady: dropTarget === i }"
+        :title="t"
+        :aria-label="t"
         :aria-current="doc.tool === i ? 'page' : undefined"
         @click="go(i)"
       >
-        <Glyph :i="i" />{{ t }}
+        <Glyph :i="i === 10 ? 11 : i" /><span>{{ t }}</span>
       </button>
     </nav>
     <Board
@@ -819,8 +937,14 @@ function selectCard(p: Piece) {
           导出 Markdown
         </button>
       </div>
-      <template v-if="doc.tool === 1"
+      <Tabletop v-if="doc.tool === 10" :d="doc" @rules="go(2)" /><template
+        v-if="doc.tool === 1"
         ><p v-if="!cards.length">新建卡牌，或在画板中选择便签转为卡牌。</p>
+        <div class="actions" v-if="current?.kind === 'card'">
+          <button @click="duplicateCard(current)">复制当前卡牌</button
+          ><button @click="go(8)">批量调整</button
+          ><button @click="go(4)">检查与制作</button>
+        </div>
         <div class="deck">
           <button
             class="playing"
@@ -869,11 +993,16 @@ function selectCard(p: Piece) {
           v-model="doc.rules"
           placeholder="用 Markdown 编写规则。输入 {价格} 引用共享价格。"
         ></textarea>
+        <Rules :d="doc" />
         <h3>替换变量后</h3>
         <article>{{ resolved(doc) }}</article></template
       >
       <template v-if="doc.tool === 3"
-        ><FlowLab :inspect="inspect" :d="doc" @edit="locate" />
+        ><Analysis :d="doc" /><Extensions :d="doc" /><FlowLab
+          :inspect="inspect"
+          :d="doc"
+          @edit="locate"
+        />
         <article>
           <h3>最多能交易几次？</h3>
           <label
@@ -951,6 +1080,9 @@ function selectCard(p: Piece) {
           @edit="editTile"
           @print="(only) => exportDoc('pdf', only, false, undefined, 'atlas')"
         />
+        <Preflight :d="doc" @edit="selectCard" @tile="editTile" /><Runs
+          :d="doc"
+        />
         <h3>卡牌</h3>
         <PrintOptions :d="doc" :rows="cards" />
         <p>默认 63 × 88 mm　·　按尺寸分批拼版　·　打印比例 100%</p>
@@ -981,12 +1113,20 @@ function selectCard(p: Piece) {
             全部 PDF</button
           ><button :disabled="busy || !pending" @click="exportDoc('pdf', true)">
             仅补打 {{ pending }} 张</button
-          ><button :disabled="!pending" @click="made">确认全部制作完成</button>
+          ><button
+            :disabled="busy || (!pending && !pendingRun(doc, 'made'))"
+            @click="made"
+          >
+            确认全部制作完成
+          </button>
         </div>
-        <p>仅导出不会更改补打基准。确认前请核对实际制作数量。</p></template
+        <p>
+          快捷确认按最近待确认的卡牌批次登记。没有待确认批次时可手动登记当前清单。
+        </p></template
       >
       <template v-if="doc.tool === 5"
-        ><p v-if="doc.setup">{{ describe(doc.setup) }}</p>
+        ><Play :d="doc" />
+        <p v-if="doc.setup">{{ describe(doc.setup) }}</p>
         <label v-if="issues.length"
           >关联试玩问题<select
             class="issuePick"
@@ -1000,6 +1140,7 @@ function selectCard(p: Piece) {
           </select></label
         >
         <textarea
+          aria-label="试玩笔记"
           v-model="doc.playDraft"
           placeholder="哪一步卡住了？下次准备试什么？"
         ></textarea
@@ -1049,6 +1190,7 @@ function selectCard(p: Piece) {
       @print="(batch, shape) => exportDoc('pdf', false, false, batch, shape)"
     />
     <aside>
+      <div id="tableInspector"></div>
       <template v-if="doc.tool === 9 || doc.tool === 5"
         ><h3>画板问题 · {{ issues.length }}</h3>
         <button v-for="p in issues" :key="p.id" @click="locate(p)">
@@ -1219,6 +1361,7 @@ function selectCard(p: Piece) {
         </p>
         <hr />
       </div>
+      <Links v-if="doc.project" :d="doc" :docs="docs" />
       <h3>共享变量</h3>
       <label
         >交易价格 · 金币<input

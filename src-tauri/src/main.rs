@@ -1,4 +1,5 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
+mod assistant;
 mod updates;
 use std::{fs, io::Write, path::PathBuf};
 use tauri::Manager;
@@ -13,13 +14,24 @@ fn folder(app: &tauri::AppHandle) -> Result<PathBuf, String> {
     fs::create_dir_all(&p).map_err(|e| e.to_string())?;
     Ok(p)
 }
+static DRAFT_LOCK: std::sync::Mutex<()> = std::sync::Mutex::new(());
+fn digest(data: &str) -> String {
+    hex::encode(ring::digest::digest(&ring::digest::SHA256, data.as_bytes()).as_ref())
+}
 #[tauri::command]
-async fn read_drafts(app: tauri::AppHandle) -> Result<Vec<String>, String> {
+async fn read_drafts(app: tauri::AppHandle) -> Result<Vec<(String, String, String)>, String> {
+    let _guard = DRAFT_LOCK.lock().map_err(|_| "draft lock")?;
     let mut list = Vec::new();
     for entry in fs::read_dir(folder(&app)?).map_err(|e| e.to_string())? {
         let p = entry.map_err(|e| e.to_string())?.path();
         if p.extension().and_then(|s| s.to_str()) == Some("json") {
-            list.push(fs::read_to_string(p).map_err(|e| e.to_string())?);
+            let name = p
+                .file_stem()
+                .unwrap_or_default()
+                .to_string_lossy()
+                .to_string();
+            let data = fs::read_to_string(&p).unwrap_or_default();
+            list.push((name, digest(&data), data));
         }
     }
     Ok(list)
@@ -54,19 +66,36 @@ fn create_group(dir: &std::path::Path, rows: Vec<String>) -> Result<(), String> 
     result
 }
 #[tauri::command]
-async fn write_group(app: tauri::AppHandle, rows: Vec<String>) -> Result<(), String> {
-    create_group(&folder(&app)?, rows)
+async fn write_group(app: tauri::AppHandle, rows: Vec<String>) -> Result<Vec<String>, String> {
+    let _guard = DRAFT_LOCK.lock().map_err(|_| "draft lock")?;
+    let hashes = rows.iter().map(|s| digest(s)).collect();
+    create_group(&folder(&app)?, rows)?;
+    Ok(hashes)
 }
 #[tauri::command]
-async fn write_draft(app: tauri::AppHandle, data: String) -> Result<(), String> {
+async fn write_draft(
+    app: tauri::AppHandle,
+    data: String,
+    expected: Option<String>,
+) -> Result<String, String> {
+    let _guard = DRAFT_LOCK.lock().map_err(|_| "draft lock")?;
     let path = draft_path(&folder(&app)?, &data)?;
+    let now = match fs::read_to_string(&path) {
+        Ok(s) => Some(digest(&s)),
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => None,
+        Err(e) => return Err(e.to_string()),
+    };
+    if expected != now {
+        return Err("草稿已在外部更改，请另存副本并重启".into());
+    }
     let tmp = path.with_extension("tmp");
     let mut file = fs::File::create(&tmp).map_err(|e| e.to_string())?;
     file.write_all(data.as_bytes())
         .and_then(|_| file.sync_all())
         .map_err(|e| e.to_string())?;
     drop(file);
-    fs::rename(tmp, path).map_err(|e| e.to_string())
+    fs::rename(tmp, path).map_err(|e| e.to_string())?;
+    Ok(digest(&data))
 }
 #[tauri::command]
 async fn export_file(
@@ -79,6 +108,7 @@ async fn export_file(
         "pdf" => "pdf",
         "md" => "md",
         "csv" => "csv",
+        "png" => "png",
         _ => return Err("unsupported format".into()),
     };
     let chosen = app
@@ -206,6 +236,7 @@ fn main() {
             write_stock,
             read_versions,
             write_versions,
+            assistant::suggest,
             read_drafts,
             write_draft,
             write_group,

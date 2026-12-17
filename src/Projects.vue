@@ -1,6 +1,9 @@
 <script setup lang="ts">
+import { plan } from "./atlas";
+import { tokenPlan } from "./setup";
+import { dependencies } from "./design";
 import { computed, ref, onMounted } from "vue";
-import { tools, create, type Draft } from "./model";
+import { manifest, tools, create, type Draft } from "./model";
 import { save, saveGroup, output, flushWrites } from "./io";
 import { clone } from "./batch";
 import { useAsset, type Entry } from "./asset";
@@ -47,6 +50,15 @@ const pending = computed(() =>
     auto.value,
     members.value,
   ),
+);
+const inventory = computed(() =>
+  members.value.map((v) => ({
+    v,
+    links: dependencies(v).length,
+    cards: manifest(v).reduce((n, r) => n + r.n, 0),
+    tiles: plan(v).rows.reduce((n, r) => n + r.pending, 0),
+    tokens: tokenPlan(v).reduce((n, r) => n + r.pending, 0),
+  })),
 );
 const assets = computed(() => catalog(members.value));
 const destination = computed(
@@ -217,6 +229,19 @@ function copy(entry: Entry) {
           </button>
         </section>
         <section>
+          <details class="studioBox" v-if="members.length">
+            <summary>项目制作与依赖</summary>
+            <p>按各稿自己的开局配置统计待制作数量。</p>
+            <button
+              class="row"
+              v-for="r in inventory"
+              :key="r.v.id"
+              @click="emit('open', r.v)"
+            >
+              {{ r.v.title }} · {{ r.links }} 个来源 · {{ r.cards }} 卡 /
+              {{ r.tiles }} 板 / {{ r.tokens }} 标记
+            </button>
+          </details>
           <h3>项目素材 · {{ assets.length }}</h3>
           <p>
             自动汇总图片与排版模板。复制后可以独立修改，在批量设计中可收藏到个人库。
@@ -240,7 +265,12 @@ function copy(entry: Entry) {
               alt=""
             /><span
               >{{ item.template ? "模板" : "图片" }} · {{ item.name }}</span
-            ><button @click="copy(item)">复制素材</button>
+            ><button
+              :aria-label="'复制素材 ' + item.name + ' 到 ' + destination.title"
+              @click="copy(item)"
+            >
+              复制素材
+            </button>
           </div>
           <hr />
           <p>

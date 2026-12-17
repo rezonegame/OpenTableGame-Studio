@@ -67,7 +67,7 @@ export async function sheet(d: Draft, only: boolean) {
   const rows = manifest(d);
   const total = rows.reduce((s, r) => s + (only ? r.n : r.total), 0);
   if (!total) throw Error("没有要打印的卡牌");
-  if (total > 900) throw Error("单次最多输出 900 张，请分批制作");
+  if (total > 1200) throw Error("单次最多输出 1200 张，请分批制作");
   const settings = d.press ?? defaults(),
     duplex = settings.flip !== "single",
     border = !settings.marks && !settings.bleed;
@@ -76,10 +76,12 @@ export async function sheet(d: Draft, only: boolean) {
     reverse: PDFPage,
     index = 0,
     last = "";
+  const c = document.createElement("canvas");
+  let rendered = 0;
   for (const { p, n, total: count } of rows) {
     const copies = only ? n : count;
     if (!copies) continue;
-    const c = document.createElement("canvas");
+    if (rendered++ % 4 === 0) await new Promise((r) => setTimeout(r, 0));
     const layout = expand(d, p);
     const { width: w, height: h } = layout ?? { width: 63, height: 88 };
     if (layout) {
@@ -165,7 +167,7 @@ export async function sheet(d: Draft, only: boolean) {
       index++;
     }
   }
-  return pdf.save();
+  return pdf.save({ objectsPerTick: 30 });
 }
 
 export async function tokens(d: Draft, only: boolean) {

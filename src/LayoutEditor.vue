@@ -276,6 +276,10 @@ async function upload() {
     loading.value = false;
   }
 }
+function shrink() {
+  for (const l of layers.value)
+    if (l.kind === "text" && !l.hidden) l.size = Math.max(1, l.size - 1);
+}
 function save() {
   for (const l of layers.value)
     if (l.kind === "image" && local[l.text]) {
@@ -471,6 +475,7 @@ function reset() {
       </div>
       <section>
         <h3>成品尺寸</h3>
+        <button v-if="error" @click="shrink">预览文字缩小一级</button>
         <template v-if="part"
           ><label
             ><input style="width: auto" type="checkbox" v-model="cut" />

@@ -78,6 +78,7 @@ const refs = computed(
         };
       }) ?? [],
 );
+const linkMode = ref("snapshot");
 function insert() {
   const d = props.d!,
     r = preview.value!;
@@ -88,7 +89,8 @@ function insert() {
     d.items.reduce((y, p) => Math.max(y, p.y + 194), 68),
     r.text,
   );
-  p.reference = { ...r };
+  if (linkMode.value !== "copy")
+    p.reference = { ...r, live: linkMode.value === "live" };
   d.items.push(p);
   close();
   emit("locate", p);
@@ -99,7 +101,7 @@ function refresh(entry: (typeof refs.value)[number]) {
     return;
   p.title = latest.title;
   p.text = latest.text;
-  p.reference = { ...latest };
+  p.reference = { ...latest, live: p.reference?.live };
 }
 function close() {
   panel.value?.close();
@@ -399,7 +401,13 @@ function savePreset() {
             </select></label
           >
           <p>{{ preview?.text.slice(0, 160) || "内容为空" }}</p>
-          <button class="primary" @click="insert">引用到画板</button></template
+          <label
+            >关联方式<select v-model="linkMode">
+              <option value="snapshot">关联快照 · 手动刷新</option>
+              <option value="live">动态引用 · 打开时更新未修改的字段组</option>
+              <option value="copy">独立副本</option>
+            </select></label
+          ><button class="primary" @click="insert">引用到画板</button></template
         >
         <p v-else>先创建另一份草稿即可引用。</p>
         <section v-for="r in refs" :key="r.p.id">

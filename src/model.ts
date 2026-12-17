@@ -1,3 +1,5 @@
+import { rules, validDesign, type Design } from "./design.ts";
+import { validRuns, type Run } from "./production.ts";
 import { validExperiment, type Experiment } from "./compare.ts";
 import { validExercises, type Exercise } from "./practice.ts";
 import { validNetwork, type Stroke, type Route } from "./network.ts";
@@ -33,6 +35,7 @@ export const tools = [
   "板块与版图",
   "批量设计",
   "设计方法",
+  "虚拟桌面",
 ] as const;
 export const roles = {
   income: "每轮产出",
@@ -67,7 +70,8 @@ export type Piece = {
   layer?: string;
   sourceId?: string;
 };
-export type Draft = {
+export type Draft = Design & {
+  runs?: Run[];
   project?: { id: string; name: string; source?: string };
   ink?: Stroke[];
   routes?: Route[];
@@ -172,7 +176,7 @@ export function create(tool = 0, demo = false): Draft {
   };
 }
 export const resolved = (d: Draft, p?: Piece) =>
-  render(d, p?.text ?? d.rules, p?.price);
+  render(d, p?.text ?? rules(d), p?.price);
 export function manifest(d: Draft) {
   return d.items
     .filter((p) => p.kind === "card")
@@ -194,10 +198,14 @@ export function manifest(d: Draft) {
     });
 }
 export function imported(data: string): Draft {
-  const d = JSON.parse(data),
-    num = (v: any) => Number.isSafeInteger(v) && v > 0 && v <= 9999;
+  return validateDraft(JSON.parse(data));
+}
+export function validateDraft(d: any, local = false): Draft {
+  const num = (v: any) => Number.isSafeInteger(v) && v > 0 && v <= 9999;
   if (
     !d ||
+    !validDesign(d) ||
+    !validRuns(d.runs) ||
     !validPress(d.press) ||
     !layoutValid(d.back, d) ||
     !validAtlas(d.atlas) ||
@@ -325,7 +333,9 @@ export function imported(data: string): Draft {
     throw Error("配件标识冲突");
   if (!validNetwork(d)) throw Error("无效的笔迹或资源转移");
   if (!validLinks(d)) throw Error("无效模板引用");
+  if (local) return d;
   delete d.project;
+  if (d.runs) for (const r of d.runs) r.archive = true;
   if (d.setup) for (const s of d.setup.supplies) delete s.stockId;
   return {
     ...d,

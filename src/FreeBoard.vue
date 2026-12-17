@@ -204,7 +204,13 @@ function front() {
       <p class="warn" v-else>检查文字溢出或裁切轮廓</p>
       <button class="primary" @click="$emit('layout', t)">视觉排版</button>
       <template v-if="t.part"
-        ><label>名称<input v-model="t.title" /></label
+        ><p
+          v-if="['stand', 'dial', 'box', 'screen', 'stickers'].includes(t.part)"
+        >
+          沿外框裁切，浅色分隔带中心为折线。骰面沿格线分开，转盘中心可装指针。卡盒按
+          66 × 91 × 18 mm 试折，侧边粘接，端盖用胶带固定。
+        </p>
+        <label>名称<input v-model="t.title" /></label
         ><label>内容<textarea v-model="t.text" /></label>
         <Qty v-model="t.n" :max="99">散件数量</Qty
         ><label

@@ -2,16 +2,54 @@ import { invoke, isTauri } from "@tauri-apps/api/core";
 import type { Draft } from "./model";
 export const desktop = isTauri();
 const prefix = "otgs.v1:";
+import { validateDraft } from "./model";
+export const damaged: string[] = [];
+const revisions = new Map<string, string>();
+function decode(id: string, data: string) {
+  const d = JSON.parse(data) as Draft;
+  if (
+    d.id !== id ||
+    d.version !== 1 ||
+    !d.made ||
+    !Array.isArray(d.items) ||
+    !Array.isArray(d.plays) ||
+    !Array.isArray(d.links) ||
+    typeof d.title !== "string"
+  )
+    throw Error("草稿异常");
+  if (
+    d.project &&
+    (typeof d.project.id !== "string" || typeof d.project.name !== "string")
+  )
+    throw Error("项目异常");
+  validateDraft(d, true);
+  return d;
+}
 export async function drafts() {
-  const rows: string[] = desktop
+  const rows: [string, string, string][] = desktop
     ? await invoke("read_drafts")
     : Object.keys(localStorage)
         .filter((k) => k.startsWith(prefix))
-        .map((k) => localStorage.getItem(k)!);
-  return rows
-    .map((s) => JSON.parse(s) as Draft)
-    .filter((d) => d.version === 1)
-    .sort((a, b) => b.date - a.date);
+        .map((k) => {
+          const raw = localStorage.getItem(k)!;
+          return [k.slice(prefix.length), raw, raw];
+        });
+  const list: Draft[] = [];
+  for (const [id, rev, data] of rows) {
+    try {
+      list.push(decode(id, data));
+      revisions.set(id, rev);
+    } catch {
+      damaged.push(id);
+    }
+  }
+  return list.sort((a, b) => b.date - a.date);
+}
+export function browserWrite(id: string, data: string) {
+  if ((localStorage.getItem(prefix + id) ?? undefined) !== revisions.get(id))
+    throw Error("草稿已在外部更改，请另存副本并重启");
+  localStorage.setItem(prefix + id, data);
+  revisions.set(id, data);
 }
 let queue = Promise.resolve();
 export function save(d: Draft) {
@@ -20,8 +58,15 @@ export function save(d: Draft) {
   queue = queue
     .catch(() => {})
     .then(async () => {
-      if (desktop) await invoke("write_draft", { data });
-      else localStorage.setItem(prefix + id, data);
+      if (desktop)
+        revisions.set(
+          id,
+          await invoke<string>("write_draft", {
+            data,
+            expected: revisions.get(id) ?? null,
+          }),
+        );
+      else browserWrite(id, data);
     });
   return queue;
 }
@@ -53,7 +98,11 @@ export function saveGroup(group: Draft[]) {
   queue = queue
     .catch(() => {})
     .then(async () => {
-      if (desktop) return invoke<void>("write_group", { rows });
+      if (desktop) {
+        const hashes = await invoke<string[]>("write_group", { rows });
+        group.forEach((d, i) => revisions.set(d.id, hashes[i]));
+        return;
+      }
       const created: string[] = [];
       try {
         for (const [i, d] of group.entries()) {
@@ -62,6 +111,7 @@ export function saveGroup(group: Draft[]) {
           localStorage.setItem(key, rows[i]);
           created.push(key);
         }
+        group.forEach((d, i) => revisions.set(d.id, rows[i]));
       } catch (e) {
         for (const key of created) localStorage.removeItem(key);
         throw e;

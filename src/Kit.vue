@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { confirmLatest } from "./production";
 import { computed, onMounted } from "vue";
 import type { Draft } from "./model";
 import { modes, problem, tokenPlan, supply, requirement } from "./setup";
@@ -23,6 +24,7 @@ const pending = computed(() =>
   rows.value.reduce((sum, r) => sum + r.pending, 0),
 );
 function confirmTokens() {
+  if (confirmLatest(props.doc, "tokenMade")) return;
   if (!confirm("确认本清单内的纸质标记已全部制齐？")) return;
   props.doc.tokenMade = Object.fromEntries(
     rows.value.map((r) => [r.s.id, { key: r.key, n: r.print }]),

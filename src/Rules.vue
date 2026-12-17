@@ -1,0 +1,191 @@
+<script setup lang="ts">
+import { computed, ref } from "vue";
+import { resolved, type Draft } from "./model";
+import { currentSetup, problem } from "./setup";
+import { diagram } from "./diagram";
+import Qty from "./Qty.vue";
+import { output } from "./io";
+const props = defineProps<{ d: Draft }>();
+const items = computed(() => [
+  ...props.d.items,
+  ...(props.d.atlas?.tiles ?? []),
+]);
+const issues = computed(() => {
+  const d = props.d,
+    out = new Set<string>();
+  if (d.setup && problem(d.setup)) out.add(problem(d.setup));
+  for (const x of [resolved(d), ...d.items.map((v) => resolved(d, v))]) {
+    for (const m of x.matchAll(/\[\[.+?\]\]|\{[^}]+\}/g))
+      out.add("未解析的引用 " + m[0]);
+  }
+  for (const v of d.terms ?? []) {
+    if (!v.name || !v.meaning) out.add("术语缺少名称或释义");
+    if (d.terms!.filter((t) => t.name === v.name).length > 1)
+      out.add("术语重复 " + v.name);
+  }
+  if (d.chapters?.some((c) => c.players) && !currentSetup(d))
+    out.add("未设置开局人数，限定人数章节已隐藏");
+  return [...out];
+});
+const status = ref("");
+async function print() {
+  try {
+    const { PDFDocument } = await import("pdf-lib");
+    const pdf = await PDFDocument.create();
+    const canvas = document.createElement("canvas");
+    canvas.width = 1240;
+    canvas.height = 1754;
+    const g = canvas.getContext("2d")!;
+    let y = 0;
+    function start() {
+      g.fillStyle = "white";
+      g.fillRect(0, 0, 1240, 1754);
+      g.fillStyle = "#173832";
+      y = 115;
+    }
+    async function page() {
+      const p = pdf.addPage([595.28, 841.89]);
+      p.drawImage(await pdf.embedPng(canvas.toDataURL()), {
+        width: 595.28,
+        height: 841.89,
+        x: 0,
+        y: 0,
+      });
+    }
+    start();
+    for (const text of [
+      "# " + props.d.title,
+      ...resolved(props.d).split("\n"),
+    ]) {
+      const head = /^#{1,6} /.test(text);
+      g.font = head ? "bold 42px sans-serif" : "28px sans-serif";
+      let line = "";
+      for (const c of text.replace(/^#{1,6} /, "")) {
+        if (g.measureText(line + c).width > 1050) {
+          g.fillText(line, 92, y);
+          line = "";
+          y += 44;
+          if (y > 1630) {
+            await page();
+            start();
+          }
+        }
+        line += c;
+      }
+      g.fillText(line, 92, y);
+      y += head ? 72 : 47;
+      if (y > 1630) {
+        await page();
+        start();
+      }
+    }
+    if (y > 115) await page();
+    const d = props.d;
+    if (
+      d.table &&
+      [
+        d.rules,
+        ...(d.chapters ?? [])
+          .filter((c) => !c.players || c.players === currentSetup(d)?.players)
+          .map((c) => c.body),
+      ].some((s) => s.includes("{{桌面}}"))
+    ) {
+      const c = diagram(d.table);
+      const page = pdf.addPage([841.89, 595.28]),
+        scale = Math.min(780 / c.width, 535 / c.height),
+        w = c.width * scale,
+        h = c.height * scale;
+      page.drawImage(await pdf.embedPng(c.toDataURL()), {
+        x: (841.89 - w) / 2,
+        y: (595.28 - h) / 2,
+        width: w,
+        height: h,
+      });
+    }
+    if (await output(props.d.title + "-规则", "pdf", await pdf.save()))
+      status.value = "已导出当前人数的规则";
+  } catch (e) {
+    status.value = String(e);
+  }
+}
+</script>
+<template>
+  <div class="actions">
+    <button @click="print">规则 PDF</button
+    ><button
+      @click="
+        (d.chapters ??= []).push({ name: '新章节', body: '', players: 0 })
+      "
+    >
+      添加章节</button
+    ><button @click="(d.terms ??= []).push({ name: '', meaning: '' })">
+      添加术语
+    </button>
+    <select
+      v-if="items.length"
+      aria-label="插入配件引用"
+      @change="
+        (e) => {
+          const s = e.target as HTMLSelectElement;
+          if (s.value) d.rules += '[[' + s.value + ']]';
+          s.value = '';
+        }
+      "
+    >
+      <option value="">追加配件引用…</option>
+      <option v-for="v in items" :key="v.id" :value="v.id">
+        {{ v.title }}
+      </option>
+    </select>
+  </div>
+  <p role="status">{{ status }}</p>
+  <div class="studioBox" v-for="(c, i) in d.chapters" :key="i">
+    <div class="actions">
+      <input aria-label="章节名称" v-model="c.name" /><Qty
+        v-model="c.players"
+        :max="99"
+        >限定人数 · 0 通用</Qty
+      >
+      <button
+        :disabled="!i"
+        @click="d.chapters!.splice(i - 1, 0, ...d.chapters!.splice(i, 1))"
+      >
+        上移</button
+      ><button @click="d.chapters!.splice(i, 1)">移除章节</button>
+    </div>
+    <textarea v-model="c.body" aria-label="章节正文"></textarea>
+    <svg
+      v-if="d.table && c.body.includes('{{桌面}}')"
+      :viewBox="'0 0 ' + d.table.w + ' ' + d.table.h"
+      style="background: #e1f0e9; width: 100%; max-height: 320px"
+    >
+      <g v-for="o in d.table.objects" :key="o.id">
+        <rect
+          :x="o.x"
+          :y="o.y"
+          :width="o.w"
+          :height="o.h"
+          :rx="o.round ? o.w / 2 : 1"
+          stroke="#15413a"
+          fill="white"
+        />
+        <text
+          :x="o.x + o.w / 2"
+          :y="o.y + o.h / 2"
+          text-anchor="middle"
+          :font-size="Math.min(16, o.w / (o.name.length + 1))"
+        >
+          {{ o.name }}
+        </text>
+      </g>
+    </svg>
+  </div>
+  <div class="actions" v-for="(t, i) in d.terms" :key="i">
+    <input aria-label="术语" v-model="t.name" placeholder="术语" /><input
+      aria-label="释义"
+      v-model="t.meaning"
+      placeholder="释义"
+    /><button @click="d.terms!.splice(i, 1)">移除术语</button>
+  </div>
+  <p class="warn" v-for="s in issues" :key="s">{{ s }}</p>
+</template>

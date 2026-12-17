@@ -9,6 +9,11 @@ export const parts = {
   terrain: "自由地形",
   token: "异形配件",
   panel: "玩家面板",
+  stand: "折叠立绘",
+  dial: "转盘",
+  stickers: "骰面贴纸",
+  screen: "玩家屏风",
+  box: "折叠卡盒",
 };
 export type Part = keyof typeof parts;
 export type Grid = { cols: number; rows: number; size: number };
@@ -66,6 +71,138 @@ export function part(kind: Part): Tile {
   t.perPlayer = kind === "panel";
   t.cut = kind !== "panel";
   t.n = kind === "terrain" ? 0 : 1;
+  const box = (
+    x: number,
+    y: number,
+    w: number,
+    h: number,
+    color = "#edf4ee",
+  ) => ({ ...layer("box"), x, y, w, h, color });
+  const text = (
+    value: string,
+    x: number,
+    y: number,
+    w: number,
+    h: number,
+    size = 6,
+  ) => ({ ...layer("text", value), x, y, w, h, size });
+  const line = (y: number) => box(0, y, 100, 1, "#849e96");
+  t.cut = ["token", "terrain", "dial", "box"].includes(kind);
+  if (kind === "stand") {
+    t.layout = {
+      width: 42,
+      height: 120,
+      layers: [
+        box(0, 0, 100, 100),
+        line(10),
+        line(50),
+        line(89),
+        text("{名称}", 5, 19, 90, 21, 5),
+        text("{内容}", 5, 60, 90, 20, 4),
+      ],
+    };
+    return t;
+  }
+  if (kind === "screen") {
+    t.layout = {
+      width: 180,
+      height: 90,
+      layers: [
+        box(0, 0, 100, 100),
+        box(24, 0, 1, 100, "#86ad9a"),
+        box(75, 0, 1, 100, "#86ad9a"),
+        text("{名称}", 27, 7, 46, 18),
+        text("{内容}", 27, 27, 46, 68, 4),
+      ],
+    };
+    return t;
+  }
+  if (kind === "stickers") {
+    t.layout = {
+      width: 48,
+      height: 32,
+      layers: Array.from({ length: 6 }, (_, i) => {
+        const x = (i % 3) * 33,
+          y = Math.floor(i / 3) * 50;
+        return [
+          box(x, y, 33, 50, "#95aba6"),
+          box(x + 1, y + 1, 31, 48, "#ffffff"),
+          text(String(i + 1), x + 5, y + 6, 23, 37, 14),
+        ];
+      }).flat(),
+    };
+    return t;
+  }
+  if (kind === "dial") {
+    const point = (i: number, n: number, r: number): [number, number] => [
+      50 + r * Math.sin((i * 2 * Math.PI) / n),
+      50 - r * Math.cos((i * 2 * Math.PI) / n),
+    ];
+    t.layout = {
+      width: 90,
+      height: 90,
+      layers: [
+        {
+          ...layer("poly"),
+          x: 0,
+          y: 0,
+          w: 100,
+          h: 100,
+          color: "#fffbee",
+          points: Array.from({ length: 32 }, (_, i) => point(i, 32, 50)),
+        },
+        ...Array.from({ length: 8 }, (_, i) => {
+          const [x, y] = point(i, 8, 36);
+          return text(String(i + 1), x - 6, y - 6, 12, 12);
+        }),
+        { ...layer("disc"), x: 48, y: 48, w: 4, h: 4, color: "#1b564b" },
+      ],
+    };
+    return t;
+  }
+  if (kind === "box") {
+    // 66 × 91 × 18 mm sleeve, glue seam on the right, opposing end flaps.
+    const w = 180,
+      h = 127,
+      pts: [number, number][] = [
+        [0, 18],
+        [0, 0],
+        [66, 0],
+        [66, 18],
+        [180, 18],
+        [180, 109],
+        [150, 109],
+        [150, 127],
+        [84, 127],
+        [84, 109],
+        [0, 109],
+      ];
+    t.layout = {
+      width: w,
+      height: h,
+      layers: [
+        {
+          ...layer("poly"),
+          x: 0,
+          y: 0,
+          w: 100,
+          h: 100,
+          points: pts.map(
+            ([x, y]) => [(x / w) * 100, (y / h) * 100] as [number, number],
+          ),
+          color: "#f3eee1",
+        },
+        ...[66, 84, 150, 168].map((x) =>
+          box((x / w) * 100 - 0.5, 14, 1, 72, "#b9b5a9"),
+        ),
+        line(14),
+        line(85),
+        text("{名称}", 2, 19, 31, 40, 4),
+        text("{内容}", 49, 20, 32, 60, 3),
+      ],
+    };
+    return t;
+  }
   const poly = layer("poly");
   Object.assign(poly, {
     x: 0,

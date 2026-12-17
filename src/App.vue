@@ -11,6 +11,8 @@ import {
   type Piece,
 } from "./model";
 import { desktop, drafts, save, output } from "./io";
+import Updates from "./Updates.vue";
+import { invoke } from "@tauri-apps/api/core";
 import icon from "../icon.svg";
 import "./style.css";
 if (desktop)
@@ -74,6 +76,7 @@ onMounted(async () => {
   try {
     docs.value = await drafts();
     status.value = "本地草稿";
+    if (desktop) await invoke("update_ready");
   } catch (e) {
     status.value = "读取异常";
     err(e);
@@ -255,6 +258,7 @@ function selectCard(p: Piece) {
       ><button @click="history(false)">重做</button
       ><button @click="exportDoc('json')">导出 JSON</button></template
     >
+    <Updates v-if="desktop" :home="!doc" />
     <span class="status">{{ desktop ? "本机" : "浏览器" }} · {{ status }}</span>
   </header>
   <div class="notice" role="alert" v-if="notice">

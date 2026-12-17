@@ -1,4 +1,5 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
+mod updates;
 use std::{fs, io::Write, path::PathBuf};
 use tauri::Manager;
 use tauri_plugin_dialog::DialogExt;
@@ -43,7 +44,8 @@ async fn export_file(app: tauri::AppHandle, extension:String, bytes:Vec<u8>)->Re
     Ok(false)
 }
 fn main() {
+    if updates::redirect(){return}
     tauri::Builder::default().plugin(tauri_plugin_dialog::init())
-        .invoke_handler(tauri::generate_handler![read_drafts,write_draft,export_file])
+        .invoke_handler(tauri::generate_handler![read_drafts,write_draft,export_file,updates::update_info,updates::update_check,updates::update_apply,updates::update_ready])
         .run(tauri::generate_context!()).expect("Unable to start Studio");
 }

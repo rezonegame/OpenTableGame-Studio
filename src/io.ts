@@ -44,3 +44,6 @@ export async function output(
   setTimeout(() => URL.revokeObjectURL(a.href), 30000);
   return true;
 }
+export function flushWrites() {
+  return queue;
+}

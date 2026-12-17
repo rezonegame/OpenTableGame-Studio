@@ -1,5 +1,20 @@
 name: Desktop
-on: [push, workflow_dispatch]
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+    inputs:
+      channel:
+        description: Release channel
+        type: choice
+        options: [nightly, beta, stable]
+        default: nightly
+env:
+  STUDIO_BUILD: ${{ github.run_number }}
+  STUDIO_CHANNEL: ${{ inputs.channel || 'nightly' }}
+concurrency:
+  group: studio-${{ inputs.channel || 'nightly' }}
+  cancel-in-progress: false
 permissions:
   contents: read
 jobs:
@@ -25,9 +40,27 @@ jobs:
           workspaces: src-tauri
       - run: npm ci
       - run: npm test
+      - run: npm run build
+      - run: cargo test --release --manifest-path src-tauri/Cargo.toml
       - run: npm run tauri -- build
         env:
           NO_STRIP: 'true'
+      - name: Collect platform payload
+        shell: bash
+        run: |
+          set -e
+          mkdir payload
+          cd src-tauri/target/release
+          case "$RUNNER_OS" in
+            Windows) cp opentablegame-studio.exe ../../../payload/windows-x86_64 ;;
+            Linux) cp bundle/appimage/*.AppImage ../../../payload/linux-x86_64 ;;
+            macOS) test "$(uname -m)" = arm64; cp bundle/macos/*.app/Contents/MacOS/opentablegame-studio ../../../payload/macos-aarch64 ;;
+          esac
+      - uses: actions/upload-artifact@v4
+        with:
+          name: payload-${{ matrix.os }}
+          path: payload/
+          if-no-files-found: error
       - if: runner.os == 'Windows'
         uses: actions/upload-artifact@v4
         with:
@@ -44,3 +77,40 @@ jobs:
             src-tauri/target/release/bundle/**/*.AppImage
             src-tauri/Cargo.lock
 
+
+
+  publish:
+    needs: desktop
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: payload-*
+          merge-multiple: true
+          path: payload
+      - run: node scripts/sign.mjs
+        env:
+          STUDIO_RELEASE_KEY: ${{ secrets.STUDIO_RELEASE_KEY }}
+      - name: Publish channel after all platforms pass
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -eu
+          tag="studio-$STUDIO_CHANNEL"
+          title="OpenTableGame Studio $STUDIO_CHANNEL · build $STUDIO_BUILD"
+          if ! gh release view "$tag" >/dev/null 2>&1; then
+            gh release create "$tag" --target "$GITHUB_SHA" --title "$title" --draft --notes-file RELEASE.md
+          fi
+          gh release upload "$tag" publish/*.otgs --clobber
+          gh release upload "$tag" publish/*.signed --clobber
+          if [ "$STUDIO_CHANNEL" = stable ]; then
+            gh release edit "$tag" --title "$title" --draft=false --prerelease=false --latest --notes-file RELEASE.md
+          else
+            gh release edit "$tag" --title "$title" --draft=false --prerelease --latest=false --notes-file RELEASE.md
+          fi

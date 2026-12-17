@@ -1,4 +1,6 @@
 //! Studio update protocol. Only verified releases can be staged. No user-provided URLs.
+#[path = "retention.rs"]
+mod retention;
 use ring::{digest, signature};
 use serde::{Deserialize, Serialize};
 use std::{
@@ -135,11 +137,7 @@ fn dir(n: u64) -> PathBuf {
     root().join(n.to_string())
 }
 fn executable(n: u64) -> PathBuf {
-    dir(n).join(if cfg!(windows) {
-        "Studio.exe"
-    } else {
-        "Studio"
-    })
+    dir(n).join(retention::PROGRAM)
 }
 fn verified(n: u64) -> Result<Meta> {
     let m = verify(&fs::read(dir(n).join("signed")).map_err(err)?, PUBLIC)?;
@@ -245,11 +243,50 @@ pub fn redirect() -> bool {
     let _ = point(0, None);
     false
 }
+fn prune_after_boot() {
+    let s = state();
+    let Some(previous) = s.previous else { return };
+    if running() == 0 || running() != s.current {
+        return;
+    }
+    let Ok(origin) = launcher() else { return };
+    // Avoid re-reading large binaries when there are no stale updates.
+    let safe = std::cell::OnceCell::new();
+    retention::prune(
+        &root(),
+        s.current,
+        previous,
+        &origin,
+        |id| {
+            *safe.get_or_init(|| {
+                verified(s.current).is_ok() && (previous == 0 || verified(previous).is_ok())
+            }) && verified(id).is_ok()
+        },
+        || {
+            let latest = state();
+            !UPDATING.load(Ordering::SeqCst)
+                && latest.current == s.current
+                && latest.previous == s.previous
+        },
+    );
+}
 #[tauri::command]
 pub fn update_ready() -> Result<()> {
     if let Ok(token) = env::var("OTGS_READY") {
         let id = token.parse::<u128>().map_err(err)?;
-        atomic(&root().join(format!("ready-{id}")), b"ok")?
+        let ack = root().join(format!("ready-{id}"));
+        atomic(&ack, b"ok")?;
+        // The parent consumes the acknowledgement only after start() succeeds.
+        // Do not block the UI, or clean up during a failed or unconfirmed boot.
+        let _ = std::thread::Builder::new().name("studio-retention".into()).spawn(move || {
+            for _ in 0..300 {
+                if matches!(ack.try_exists(), Ok(false)) {
+                    prune_after_boot();
+                    break;
+                }
+                std::thread::sleep(Duration::from_millis(100));
+            }
+        });
     }
     Ok(())
 }

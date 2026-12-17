@@ -120,7 +120,7 @@ async function apply(rollback = false) {
     </article>
     <hr />
     <p>
-      仅切换程序版本。原程序作为启动入口，请保留。离线包独立校验，不受所选通道限制。
+      启动成功后仅保留当前和上一版更新。请保留原始启动入口。回退不会还原草稿。离线包独立校验，不受所选通道限制。
     </p>
     <button v-if="info?.rollback" :disabled="busy" @click="apply(true)">
       回到上一版本

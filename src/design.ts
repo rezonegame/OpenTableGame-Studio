@@ -1,5 +1,5 @@
 import { resolved, type Draft } from "./model.ts";
-import { currentSetup } from "./setup.ts";
+import { cardCount, requirement, currentSetup } from "./setup.ts";
 import { validName } from "./variables.ts";
 export type Binding = { source: string; name: string; last: number };
 export type Zone = {
@@ -13,7 +13,7 @@ export type Zone = {
   role: "piece" | "slot" | "keep";
   source?: string;
 };
-export type Table = { w: number; h: number; objects: Zone[] };
+export type Table = { players?: number; w: number; h: number; objects: Zone[] };
 export type Chapter = { name: string; body: string; players: number };
 export type Term = { name: string; meaning: string };
 export type Session = {
@@ -22,10 +22,46 @@ export type Session = {
   end?: number;
   events: { at: number; name: string }[];
   batch: string;
+  batches?: string[];
+  scores?: number[];
   config: string;
   price: number;
 };
+export type Trial = {
+  active: number;
+  sides: number;
+  count: number;
+  threshold: number;
+  n: number;
+  hits: number;
+  cost: number;
+  gain: number;
+  chosen: string[];
+  src: string;
+  dst: string;
+};
+function validTrial(v?: Trial) {
+  if (v === undefined) return true;
+  const range = (n: number, min: number, max: number) =>
+    Number.isInteger(n) && n >= min && n <= max;
+  return (
+    !!v &&
+    range(v.active, 0, 3) &&
+    range(v.sides, 2, 100) &&
+    range(v.count, 1, 20) &&
+    range(v.threshold, 1, 2000) &&
+    range(v.n, 0, 200) &&
+    range(v.hits, 0, 200) &&
+    range(v.cost, 1, 9999) &&
+    range(v.gain, 0, 9999) &&
+    Array.isArray(v.chosen) &&
+    v.chosen.every(str) &&
+    str(v.src) &&
+    str(v.dst)
+  );
+}
 export type Study = {
+  trial?: Trial;
   name: string;
   inputs: string;
   result: string;
@@ -37,6 +73,7 @@ export type Design = {
   chapters?: Chapter[];
   terms?: Term[];
   studies?: Study[];
+  analysisState?: Trial;
   sessions?: Session[];
 };
 const str = (s: unknown) => typeof s === "string";
@@ -60,10 +97,16 @@ export function validDesign(d: Design) {
         num(b.last),
     ) &&
     list(d.chapters, (c) => str(c.name) && str(c.body) && num(c.players)) &&
+    validTrial(d.analysisState) &&
     list(d.terms, (c) => str(c.name) && str(c.meaning)) &&
     list(
       d.studies,
-      (v) => str(v.name) && str(v.inputs) && str(v.result) && num(v.at),
+      (v) =>
+        validTrial(v.trial) &&
+        str(v.name) &&
+        str(v.inputs) &&
+        str(v.result) &&
+        num(v.at),
     ) &&
     list(
       d.sessions,
@@ -72,6 +115,9 @@ export function validDesign(d: Design) {
         num(v.start) &&
         (v.end === undefined || num(v.end)) &&
         str(v.batch) &&
+        list(v.batches, str) &&
+        (v.scores === undefined ||
+          (Array.isArray(v.scores) && v.scores.every(Number.isFinite))) &&
         str(v.config) &&
         num(v.price) &&
         Array.isArray(v.events) &&
@@ -79,6 +125,8 @@ export function validDesign(d: Design) {
     ) &&
     (t === undefined ||
       (!!t &&
+        (t.players === undefined ||
+          (Number.isInteger(t.players) && t.players > 0 && t.players <= 99)) &&
         num(t.w) &&
         num(t.h) &&
         t.w >= 100 &&
@@ -92,6 +140,7 @@ export function validDesign(d: Design) {
           (o) =>
             str(o.name) &&
             str(o.id) &&
+            (o.source === undefined || str(o.source)) &&
             [o.x, o.y, o.w, o.h].every(num) &&
             o.w > 0 &&
             o.h > 0 &&
@@ -150,6 +199,59 @@ export function synchronize(d: Draft, all: Draft[]) {
   }
   return updates;
 }
+export function tableIssue(d: Draft) {
+  const t = d.table,
+    n = currentSetup(d)?.players;
+  if (!t?.objects.length) return "缺少当前方案的桌面布局";
+  const seats = t.objects.filter((o) => /^玩家 [0-9]+$/.test(o.name)).length;
+  if (
+    n &&
+    ((t.players && t.players !== n) || (!t.players && seats && seats !== n))
+  )
+    return "桌面人数与当前方案不符，请重新铺设";
+  return "";
+}
+export function ruleIssue(d: Draft) {
+  const count = currentSetup(d)?.players;
+  return [
+    d.rules,
+    ...(d.chapters ?? [])
+      .filter((c) => !c.players || c.players === count)
+      .map((c) => c.body),
+  ].some((s) => s.includes("{{桌面}}"))
+    ? tableIssue(d)
+    : "";
+}
+export function objects(d: Draft) {
+  const c = currentSetup(d);
+  return [
+    ...d.items.map((p) => ({
+      id: p.id,
+      title: p.title,
+      type: p.kind === "card" ? "卡牌" : p.category || "想法",
+      n: p.kind === "card" ? (c ? cardCount(p, c) : p.n) : undefined,
+    })),
+    ...(d.atlas?.tiles ?? []).map((p) => ({
+      id: p.id,
+      title: p.title,
+      type: p.part ? "配件" : "板块",
+      n: p.n * (p.perPlayer ? (c?.players ?? 1) : 1),
+    })),
+    ...(d.setup?.supplies ?? []).map((p) => ({
+      id: p.id,
+      title: p.name,
+      type: "物资",
+      n: c ? requirement(p, c) : undefined,
+    })),
+  ];
+}
+export function deck(d: Draft) {
+  const c = currentSetup(d);
+  return d.items
+    .filter((p) => p.kind === "card")
+    .map((p) => ({ p, total: c ? cardCount(p, c) : p.n }))
+    .filter((r) => r.total > 0);
+}
 export function rules(d: Draft) {
   const count = currentSetup(d)?.players;
   const text = [
@@ -161,9 +263,17 @@ export function rules(d: Draft) {
       ? ["## 术语", ...d.terms.map((t) => "- " + t.name + " — " + t.meaning)]
       : []),
   ].join("\n\n");
+  const lookup = new Map(objects(d).map((v) => [v.id, v]));
   return text
+    .replaceAll(
+      "[[牌库]]",
+      () =>
+        deck(d)
+          .map((v) => v.total + " 张" + v.p.title)
+          .join("、") || "（空牌库）",
+    )
     .replaceAll("{{桌面}}", () =>
-      d.table
+      d.table && !tableIssue(d)
         ? "桌面 " +
           d.table.w +
           " × " +
@@ -185,14 +295,12 @@ export function rules(d: Draft) {
                 " mm",
             )
             .join("\n")
-        : "[缺少桌面布局]",
+        : "[" + tableIssue(d) + "]",
     )
-    .replace(
-      /\[\[([^\]]+)\]\]/g,
-      (m, id) =>
-        d.items.find((p) => p.id === id)?.title ??
-        d.atlas?.tiles.find((p) => p.id === id)?.title ??
-        m,
+    .replace(/\[\[([^\]]+)\]\]/g, (m, id: string) =>
+      id.startsWith("数量:")
+        ? (lookup.get(id.slice(3))?.n?.toString() ?? m)
+        : (lookup.get(id)?.title ?? m),
     );
 }
 export function tableWarnings(t: Table) {
@@ -209,6 +317,14 @@ export function tableWarnings(t: Table) {
         q.y >= p.y + p.h
       )
         continue;
+      if (
+        q.role === "piece" &&
+        !q.source?.startsWith("map/") &&
+        !p.source?.startsWith("map/") &&
+        p.id < q.id &&
+        messages.size < 12
+      )
+        messages.add(p.name + " 与 " + q.name + " 重叠");
       if (q.role === "keep") messages.add(p.name + " 覆盖保留区 " + q.name);
       if (q.role === "slot") {
         const gap = [

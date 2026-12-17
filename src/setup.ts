@@ -1,6 +1,7 @@
 import type { Draft, Piece } from "./model.ts";
 export const modes = { single: "单次试玩", box: "完整盒装", multi: "多桌测试" };
 export type Profile = {
+  layout?: import("./design.ts").Table;
   name: string;
   players: number;
   tables: number;
@@ -183,4 +184,15 @@ export function validateSetup(s: Setup) {
       [t.per, t.extra, t.own, t.borrow, t.other].every((n) => valid(n))
     );
   });
+}
+
+// Only the selected profile uses the legacy top-level table. Inactive layouts
+// travel with their profile even when profiles are copied, removed or renamed.
+export function selectProfile(d: Draft, index: number) {
+  const s = d.setup!;
+  if (index === s.selected || !s.profiles[index]) return;
+  s.profiles[s.selected].layout = d.table;
+  d.table = s.profiles[index].layout;
+  delete s.profiles[index].layout;
+  s.selected = index;
 }

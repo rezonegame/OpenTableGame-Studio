@@ -1,4 +1,4 @@
-import { dependencies } from "./design.ts";
+import { synchronize, dependencies } from "./design.ts";
 import { imported, type Draft } from "./model.ts";
 import type { Entry } from "./asset.ts";
 export type Project = { id: string; name: string };
@@ -27,6 +27,7 @@ export function copyGroup(
   project: Project,
   existing: Draft[] = [],
   migration = false,
+  resume = false,
 ) {
   const ids = new Map<string, string>();
   for (const d of existing) {
@@ -37,6 +38,25 @@ export function copyGroup(
     if (typeof d.id !== "string" || !d.id || ids.has(d.id))
       throw Error("无效或重复的文档标识");
     const next = imported(JSON.stringify(d));
+    if (resume) {
+      for (const k of ["made", "tileMade", "tokenMade"] as const) {
+        const rows = d[k] ?? {};
+        if (
+          typeof rows !== "object" ||
+          Array.isArray(rows) ||
+          Object.values(rows).some(
+            (r) =>
+              !r ||
+              typeof r.key !== "string" ||
+              !Number.isSafeInteger(r.n) ||
+              r.n < 0,
+          )
+        )
+          throw Error("制作基准无效");
+        next[k] = JSON.parse(JSON.stringify(rows));
+      }
+      next.runs?.forEach((r, i) => (r.archive = d.runs![i].archive));
+    }
     next.project = migration ? { ...project } : { ...project, source: d.id };
     ids.set(d.id, next.id);
     return next;
@@ -55,9 +75,51 @@ export function copyGroup(
       }
   return copies;
 }
+export function prepare(source: Draft[]) {
+  const docs: Draft[] = JSON.parse(JSON.stringify(source));
+  const pending = new Set(docs),
+    byId = new Map(docs.map((d) => [d.id, d])),
+    notes: string[] = [];
+  while (pending.size) {
+    const before = pending.size;
+    for (const d of pending) {
+      const refs = dependencies(d);
+      if (refs.some((k) => pending.has(byId.get(k)!))) continue;
+      if (refs.some((k) => !byId.has(k)))
+        notes.push(d.title + " · 缺少来源，保留预览");
+      const changed = synchronize(d, docs);
+      if (changed.length) notes.push(d.title + " · 更新 " + changed.join("、"));
+      for (const b of d.bindings ?? []) {
+        const src = byId.get(b.source);
+        const val = (v?: Draft) =>
+          b.name === "价格"
+            ? v?.price
+            : v?.variables?.find((x) => x.name === b.name)?.value;
+        if (val(d) !== b.last || val(src) !== b.last)
+          notes.push(d.title + " · 保留本地值 " + b.name);
+      }
+      for (const p of d.items)
+        if (
+          p.reference &&
+          (!p.reference.live ||
+            p.reference.text !== p.text ||
+            p.reference.title !== p.title ||
+            (p.reference.item &&
+              !byId
+                .get(p.reference.doc)
+                ?.items.some((i) => i.id === p.reference!.item)))
+        )
+          notes.push(d.title + " · 保留快照 " + p.title);
+      pending.delete(d);
+    }
+    if (before === pending.size) break;
+  }
+  for (const d of pending) notes.push(d.title + " · 涉及循环引用，保留快照");
+  return { docs, notes };
+}
 export function bundle(name: string, source: Draft[]) {
   const images = new Map<string, number>();
-  const docs = source.map(({ media, project, ...doc }) => {
+  const docs = prepare(source).docs.map(({ media, project, ...doc }) => {
     const mediaRefs = Object.entries(media ?? {}).map(([id, url]) => {
       if (!images.has(url)) images.set(url, images.size);
       return [id, images.get(url)];
@@ -70,7 +132,7 @@ export function bundle(name: string, source: Draft[]) {
     2,
   );
 }
-export function unpack(raw: string) {
+export function unpack(raw: string, resume = false) {
   const pack = JSON.parse(raw);
   const invalid = Error("项目包格式错误或素材缺失");
   if (
@@ -109,6 +171,7 @@ export function unpack(raw: string) {
     { id: crypto.randomUUID(), name: pack.name.trim() },
     [],
     true,
+    resume,
   );
 }
 export function catalog(docs: Draft[]) {

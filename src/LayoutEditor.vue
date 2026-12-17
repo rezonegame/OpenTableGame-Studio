@@ -127,6 +127,28 @@ function splitEdge() {
     b = pts[(at + 1) % pts.length];
   pts.splice(at + 1, 0, [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2]);
 }
+function nudge(e: KeyboardEvent) {
+  if (
+    (e.target as Element).closest("input,textarea,select,[contenteditable]") ||
+    !item.value ||
+    !["ArrowUp", "ArrowLeft", "ArrowDown", "ArrowRight"].includes(e.key)
+  )
+    return;
+  e.preventDefault();
+  e.stopPropagation();
+  const l = item.value,
+    h = ["ArrowRight", "ArrowLeft"].includes(e.key),
+    k = h ? "x" : "y";
+  l[k] = Math.max(
+    0,
+    Math.min(
+      100 - (h ? l.w : l.h),
+      l[k] +
+        ((e.shiftKey ? 100 : 10) / span(k)) *
+          (["ArrowUp", "ArrowLeft"].includes(e.key) ? -1 : 1),
+    ),
+  );
+}
 function duplicate() {
   layers.value.splice(idx.value + 1, 0, JSON.parse(JSON.stringify(item.value)));
   idx.value++;
@@ -314,7 +336,7 @@ function reset() {
 }
 </script>
 <template>
-  <dialog ref="modal" @cancel="emit('close')">
+  <dialog @keydown="nudge" ref="modal" @cancel="emit('close')">
     <div class="line">
       <h2>
         {{ shared ? "共用牌背" : back ? "单卡牌背" : "视觉排版" }} ·
@@ -390,7 +412,8 @@ function reset() {
           </button>
         </div>
         <div v-if="item" class="tools">
-          <button :disabled="layers.length >= 64" @click="duplicate">
+          <small>方向键微调 0.1 mm · Shift 加速</small
+          ><button :disabled="layers.length >= 64" @click="duplicate">
             复制图层
           </button>
           <button :disabled="idx === layers.length - 1" @click="move(idx + 1)">

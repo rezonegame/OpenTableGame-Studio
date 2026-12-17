@@ -1,0 +1,389 @@
+{
+  "id": "78d58cb8-305d-430d-bead-a6037e2453e7",
+  "version": 1,
+  "title": "灯塔竞渡",
+  "date": 1797516202505,
+  "tool": 4,
+  "coins": 6,
+  "setup": {
+    "profiles": [
+      {
+        "name": "2 人标准局",
+        "players": 2,
+        "tables": 2,
+        "coins": 6,
+        "bank": 20,
+        "fixed": false,
+        "cards": {}
+      },
+      {
+        "name": "4 人标准局",
+        "players": 4,
+        "tables": 1,
+        "coins": 6,
+        "bank": 20,
+        "fixed": false,
+        "cards": {}
+      }
+    ],
+    "selected": 1,
+    "mode": "single",
+    "supplies": [
+      {
+        "id": "gold",
+        "name": "金币",
+        "per": 0,
+        "extra": 0,
+        "own": 0,
+        "borrow": 0,
+        "other": 0,
+        "print": true
+      }
+    ]
+  },
+  "price": 2,
+  "items": [
+    {
+      "id": "61acc8e4-ecfa-4698-b77d-40eab61fee62",
+      "title": "顺风",
+      "text": "得标者前进 2 格。",
+      "n": 1,
+      "x": 44,
+      "y": 72,
+      "kind": "note",
+      "price": null,
+      "area": "海港竞价 · 每轮只拍一张",
+      "layer": "设计方法",
+      "category": "行动"
+    },
+    {
+      "id": "36acfbd6-4bb4-4cbd-bbc3-1fc48e104358",
+      "title": "补给",
+      "text": "得标者收取 {价格} 枚金币。",
+      "n": 1,
+      "x": 346,
+      "y": 72,
+      "kind": "note",
+      "price": null,
+      "area": "海港竞价 · 每轮只拍一张",
+      "layer": "设计方法",
+      "category": "行动"
+    },
+    {
+      "id": "914174a3-c2d0-4699-bd27-1088b65ff0eb",
+      "title": "引航",
+      "text": "得标者前进 1 格，再收取 1 枚金币。",
+      "n": 1,
+      "x": 44,
+      "y": 282,
+      "kind": "note",
+      "price": null,
+      "area": "海港竞价 · 每轮只拍一张",
+      "layer": "设计方法",
+      "issue": "待验证",
+      "category": "行动"
+    },
+    {
+      "id": "8b68750e-42e9-4e27-bb26-50e3b29af658",
+      "title": "顺风",
+      "text": "得标者前进 2 格。",
+      "n": 4,
+      "x": 40,
+      "y": 494,
+      "kind": "card",
+      "price": null,
+      "sourceId": "61acc8e4-ecfa-4698-b77d-40eab61fee62",
+      "baseline": {
+        "title": "顺风",
+        "text": "得标者前进 2 格。"
+      }
+    },
+    {
+      "id": "5618d5e2-e1ee-4398-9217-5ca4d87ba899",
+      "title": "补给",
+      "text": "得标者收取 {价格} 枚金币。",
+      "n": 2,
+      "x": 290,
+      "y": 494,
+      "kind": "card",
+      "price": null,
+      "sourceId": "36acfbd6-4bb4-4cbd-bbc3-1fc48e104358",
+      "baseline": {
+        "title": "补给",
+        "text": "得标者收取 {价格} 枚金币。"
+      },
+      "layout": {
+        "width": 63,
+        "height": 88,
+        "layers": [
+          {
+            "kind": "box",
+            "x": 37,
+            "y": 13,
+            "w": 26,
+            "h": 2,
+            "text": "",
+            "color": "#31806a",
+            "size": 6
+          },
+          {
+            "kind": "text",
+            "x": 16,
+            "y": 19,
+            "w": 68,
+            "h": 19,
+            "text": "{名称}",
+            "color": "#193f37",
+            "size": 8
+          },
+          {
+            "kind": "text",
+            "x": 10,
+            "y": 40,
+            "w": 80,
+            "h": 43,
+            "text": "{内容}",
+            "color": "#193f37",
+            "size": 5
+          }
+        ]
+      }
+    },
+    {
+      "id": "5627ba2b-a577-4296-a96e-352fee04db2a",
+      "title": "引航",
+      "text": "得标者前进 1 格，再收取 1 枚金币。",
+      "n": 2,
+      "x": 540,
+      "y": 494,
+      "kind": "card",
+      "price": null,
+      "sourceId": "914174a3-c2d0-4699-bd27-1088b65ff0eb",
+      "baseline": {
+        "title": "引航",
+        "text": "得标者前进 1 格，再收取 1 枚金币。"
+      }
+    }
+  ],
+  "links": [
+    [
+      "61acc8e4-ecfa-4698-b77d-40eab61fee62",
+      "36acfbd6-4bb4-4cbd-bbc3-1fc48e104358"
+    ],
+    [
+      "36acfbd6-4bb4-4cbd-bbc3-1fc48e104358",
+      "914174a3-c2d0-4699-bd27-1088b65ff0eb"
+    ]
+  ],
+  "rules": "# 灯塔竞渡\n\n{人数} 人，每人 {起始金币} 枚金币和一枚自备小船。把十一格航道横放，小船放在最左端的 0 格。将 [[牌库]]洗混。\n\n## 一轮\n翻开一张牌，同时握拳暗出 0 至持有上限的金币。仅最高者付款到银行并执行牌面。平手从起拍员开始顺时针优先，每轮起拍员顺移一位。\n\n## 结算\n补给奖励 {价格} 枚金币。牌堆用完后领先者获胜，同格比剩余金币，再同则共享胜利。",
+  "plays": [],
+  "made": {},
+  "methodDraft": {
+    "name": "海港竞价 · 每轮只拍一张",
+    "prompts": [
+      "得标者前进 2 格。",
+      "得标者收取 {价格} 枚金币。",
+      "得标者前进 1 格，再收取 1 枚金币。"
+    ]
+  },
+  "methods": [
+    {
+      "name": "海港竞价 · 每轮只拍一张",
+      "prompts": [
+        "得标者前进 2 格。",
+        "得标者收取 {价格} 枚金币。",
+        "得标者前进 1 格，再收取 1 枚金币。"
+      ]
+    }
+  ],
+  "templates": [
+    {
+      "name": "航线事件",
+      "layout": {
+        "width": 63,
+        "height": 88,
+        "layers": [
+          {
+            "kind": "box",
+            "x": 37,
+            "y": 13,
+            "w": 26,
+            "h": 2,
+            "text": "",
+            "color": "#31806a",
+            "size": 6
+          },
+          {
+            "kind": "text",
+            "x": 16,
+            "y": 19,
+            "w": 68,
+            "h": 19,
+            "text": "{名称}",
+            "color": "#193f37",
+            "size": 8
+          },
+          {
+            "kind": "text",
+            "x": 10,
+            "y": 40,
+            "w": 80,
+            "h": 43,
+            "text": "{内容}",
+            "color": "#193f37",
+            "size": 5
+          }
+        ]
+      }
+    }
+  ],
+  "atlas": {
+    "tiles": [
+      {
+        "id": "e230f49e-be07-4cb0-b047-63e6f6151ce0",
+        "shape": "square",
+        "title": "航道",
+        "text": "",
+        "color": "#ffffff",
+        "n": 0
+      }
+    ],
+    "square": [
+      "e230f49e-be07-4cb0-b047-63e6f6151ce0",
+      "e230f49e-be07-4cb0-b047-63e6f6151ce0",
+      "e230f49e-be07-4cb0-b047-63e6f6151ce0",
+      "e230f49e-be07-4cb0-b047-63e6f6151ce0",
+      "e230f49e-be07-4cb0-b047-63e6f6151ce0",
+      "e230f49e-be07-4cb0-b047-63e6f6151ce0",
+      "e230f49e-be07-4cb0-b047-63e6f6151ce0",
+      "e230f49e-be07-4cb0-b047-63e6f6151ce0",
+      "e230f49e-be07-4cb0-b047-63e6f6151ce0",
+      "e230f49e-be07-4cb0-b047-63e6f6151ce0",
+      "e230f49e-be07-4cb0-b047-63e6f6151ce0"
+    ],
+    "hex": [
+      "",
+      "",
+      "",
+      "",
+      "",
+      "",
+      "",
+      "",
+      "",
+      "",
+      "",
+      "",
+      "",
+      "",
+      "",
+      "",
+      "",
+      "",
+      "",
+      "",
+      "",
+      "",
+      "",
+      ""
+    ],
+    "grids": {
+      "square": {
+        "cols": 11,
+        "rows": 1,
+        "size": 17
+      }
+    }
+  },
+  "table": {
+    "w": 1200,
+    "h": 800,
+    "objects": [
+      {
+        "name": "玩家 1",
+        "w": 150,
+        "h": 95,
+        "role": "piece",
+        "round": false,
+        "x": 225,
+        "y": 20,
+        "id": "0f5e8b96-0b22-4d3d-a220-a05aae94b7a9"
+      },
+      {
+        "name": "玩家 2",
+        "w": 150,
+        "h": 95,
+        "role": "piece",
+        "round": false,
+        "x": 825,
+        "y": 20,
+        "id": "9af8c816-9ed2-40f0-9ba9-af153ac19fb8"
+      },
+      {
+        "name": "玩家 3",
+        "w": 150,
+        "h": 95,
+        "role": "piece",
+        "round": false,
+        "x": 225,
+        "y": 685,
+        "id": "6cec75c2-ea5c-4b71-931f-68873cae9a50"
+      },
+      {
+        "name": "玩家 4",
+        "w": 150,
+        "h": 95,
+        "role": "piece",
+        "round": false,
+        "x": 825,
+        "y": 685,
+        "id": "f1f97666-0077-4aeb-a858-ab28df102788"
+      },
+      {
+        "name": "竞价区",
+        "w": 200,
+        "h": 110,
+        "role": "slot",
+        "round": false,
+        "x": 500,
+        "y": 345,
+        "id": "6893a487-c2b3-4d9d-ab45-2f603a951db0"
+      },
+      {
+        "name": "起始牌堆",
+        "w": 63,
+        "h": 88,
+        "role": "piece",
+        "round": false,
+        "x": 720,
+        "y": 356,
+        "id": "4b567c4d-c6f7-4ce6-8a72-2e665b8b44a1"
+      },
+      {
+        "name": "航道",
+        "w": 187,
+        "h": 17,
+        "role": "piece",
+        "round": false,
+        "x": 446,
+        "y": 500,
+        "id": "a8a744c0-c62a-4f48-9f3b-b62074979c4b",
+        "source": "map/square"
+      }
+    ],
+    "players": 4
+  },
+  "chapters": [
+    {
+      "name": "开局布局",
+      "players": 4,
+      "body": "{{桌面}}"
+    }
+  ],
+  "terms": [
+    {
+      "name": "起拍员",
+      "meaning": "座次平局的第一优先位。"
+    }
+  ]
+}

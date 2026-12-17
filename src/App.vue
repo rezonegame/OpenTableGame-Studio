@@ -23,7 +23,7 @@ async function recover(id: string) {
     err(e);
   }
 }
-import { synchronize } from "./design";
+import { ruleIssue, synchronize } from "./design";
 const Links = defineAsyncComponent(() => import("./Links.vue"));
 const Tabletop = defineAsyncComponent(() => import("./Tabletop.vue"));
 const folded = ref(localStorage.getItem("otgs.rail") === "1"),
@@ -34,6 +34,16 @@ const Play = defineAsyncComponent(() => import("./Play.vue"));
 const Rules = defineAsyncComponent(() => import("./Rules.vue"));
 const Analysis = defineAsyncComponent(() => import("./Analysis.vue"));
 const Assistant = defineAsyncComponent(() => import("./Assistant.vue"));
+const shelf = ref(false),
+  Shelf = defineAsyncComponent(() => import("./ObjectShelf.vue"));
+function jump(id: string) {
+  shelf.value = false;
+  const d = doc.value!,
+    p = d.items.find((v) => v.id === id);
+  if (p) p.kind === "card" ? selectCard(p) : locate(p);
+  else if (d.atlas?.tiles.some((t) => t.id === id)) editTile(id);
+  else go(4);
+}
 const assistantOpen = ref(false);
 const Preflight = defineAsyncComponent(() => import("./Preflight.vue"));
 const Extensions = defineAsyncComponent(() => import("./Extensions.vue"));
@@ -458,7 +468,47 @@ window.addEventListener("pagehide", () => {
     browserWrite(doc.value.id, JSON.stringify(doc.value));
 });
 const inspect = ref(-1);
+const positions = new Map<string, number[]>();
+function resizePanel(e: PointerEvent) {
+  const el = e.currentTarget as HTMLElement;
+  el.setPointerCapture(e.pointerId);
+  el.onpointermove = (v) => {
+    if (el.hasPointerCapture(v.pointerId))
+      document.documentElement.style.setProperty(
+        "--inspector",
+        Math.max(210, Math.min(460, window.innerWidth - v.clientX)) + "px",
+      );
+  };
+  el.onlostpointercapture = () => {
+    el.onpointermove = null;
+    try {
+      localStorage.setItem(
+        "studio.panel",
+        document.documentElement.style.getPropertyValue("--inspector"),
+      );
+    } catch {}
+  };
+}
+try {
+  const w = localStorage.getItem("studio.panel");
+  if (w && /^\d+px$/.test(w))
+    document.documentElement.style.setProperty("--inspector", w);
+} catch {}
 function go(i: number) {
+  const id = doc.value!.id;
+  if (doc.value!.tool !== i) {
+    positions.set(
+      id + ":" + doc.value!.tool,
+      ["main", "aside"].map((k) => document.querySelector(k)?.scrollTop ?? 0),
+    );
+    nextTick(() => {
+      if (doc.value?.id === id && doc.value.tool === i)
+        ["main", "aside"].forEach((k, n) => {
+          const el = document.querySelector(k);
+          if (el) el.scrollTop = positions.get(id + ":" + i)?.[n] ?? 0;
+        });
+    });
+  }
   inspect.value = -1;
   const d = doc.value!;
   if (i === 6 && !d.setup) d.setup = initial(d.coins);
@@ -534,6 +584,7 @@ async function exportDoc(
   notice.value = "";
   try {
     const original = doc.value!;
+    if (ext === "md" && ruleIssue(original)) throw Error(ruleIssue(original));
     const d = JSON.parse(JSON.stringify(original)) as Draft;
     delete d.project;
     if (ext === "json" && d.media) {
@@ -636,13 +687,24 @@ function play() {
   const d = doc.value!;
   if (d.playDraft?.trim()) {
     const issue = linkedIssue(d.playIssue);
+    const current = d.sessions?.[0],
+      session = current && !current.end ? current : undefined;
+    const note =
+      (session
+        ? session.title +
+          " · 第 " +
+          session.events.filter((e) => e.name === "新回合").length +
+          " 回合 · "
+        : "") + d.playDraft.trim();
+    session?.events.push({ at: Date.now(), name: note });
     d.plays.unshift({
       issueId: issue?.id,
       issueTitle: issue?.title,
       date: Date.now(),
-      text: d.playDraft?.trim(),
-      price: d.price,
-      configuration: d.setup ? describe(d.setup) : undefined,
+      text: note,
+      price: session?.price ?? d.price,
+      configuration:
+        session?.config ?? (d.setup ? describe(d.setup) : undefined),
     });
     d.playDraft = "";
   }
@@ -744,6 +806,16 @@ function selectCard(p: Piece) {
     :p="current"
     @close="assistantOpen = false"
   />
+  <Shelf
+    v-if="doc && shelf"
+    :d="doc"
+    @close="shelf = false"
+    @jump="jump"
+    @rules="
+      shelf = false;
+      go(2);
+    "
+  />
   <div v-if="doc" class="docTabs">
     <button
       title="收放导航"
@@ -771,7 +843,8 @@ function selectCard(p: Piece) {
     >
       ＋
     </button>
-    <button @click="assistantOpen = true">设计助手</button
+    <button @click="shelf = true">设计对象</button
+    ><button @click="assistantOpen = true">设计助手</button
     ><button
       aria-label="显示属性"
       :aria-pressed="!hideProps"
@@ -1190,6 +1263,11 @@ function selectCard(p: Piece) {
       @print="(batch, shape) => exportDoc('pdf', false, false, batch, shape)"
     />
     <aside>
+      <div
+        class="resizePanel"
+        title="拖动调整属性栏宽度"
+        @pointerdown.prevent="resizePanel"
+      ></div>
       <div id="tableInspector"></div>
       <template v-if="doc.tool === 9 || doc.tool === 5"
         ><h3>画板问题 · {{ issues.length }}</h3>

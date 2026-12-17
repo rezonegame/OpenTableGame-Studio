@@ -1,3 +1,6 @@
+<script lang="ts">
+const views = new Map<string, number[]>();
+</script>
 <script setup lang="ts">
 import { computed, ref, onMounted, onUnmounted, shallowRef, watch } from "vue";
 import type { Draft, Piece } from "./model";
@@ -29,6 +32,7 @@ const x = ref(0),
   surface = ref<HTMLElement>();
 const width = ref(0),
   height = ref(0);
+onUnmounted(() => views.set(props.d.id, [x.value, y.value, z.value]));
 let observer: ResizeObserver;
 onMounted(() => {
   observer = new ResizeObserver(([e]) => {
@@ -38,6 +42,11 @@ onMounted(() => {
   width.value = surface.value!.clientWidth;
   height.value = surface.value!.clientHeight;
   observer.observe(surface.value!);
+  const view = views.get(props.d.id);
+  if (view && !props.focus) {
+    [x.value, y.value, z.value] = view;
+    return;
+  }
   if (
     !props.focus &&
     (zones.value.length || props.d.ink?.length || props.d.routes?.length)
@@ -133,6 +142,36 @@ function arrange(horizontal: boolean) {
   ps.forEach((p, i) => {
     p.x = left + (horizontal ? 260 * i : 0);
     p.y = top + (horizontal ? 0 : 185 * i);
+  });
+}
+function cloneGroup() {
+  const d = props.d,
+    ids = new Map<string, string>();
+  const copies = group.value.map((p) => {
+    const n: Piece = JSON.parse(JSON.stringify(p));
+    n.id = crypto.randomUUID();
+    ids.set(p.id, n.id);
+    n.x += 42;
+    n.y += 42;
+    return n;
+  });
+  d.items.push(...copies);
+  for (const [a, b] of [...d.links])
+    if (ids.has(a) && ids.has(b)) d.links.push([ids.get(a)!, ids.get(b)!]);
+  for (const r of [...(d.routes ?? [])])
+    if (ids.has(r.from) && ids.has(r.to))
+      d.routes!.push({ ...r, from: ids.get(r.from)!, to: ids.get(r.to)! });
+  multi.value = new Set(ids.values());
+  if (copies[0]) emit("select", copies[0]);
+}
+function grid() {
+  const ps = group.value,
+    columns = Math.ceil(Math.sqrt(ps.length)),
+    left = Math.min(...ps.map((p) => p.x)),
+    top = Math.min(...ps.map((p) => p.y));
+  ps.forEach((p, i) => {
+    p.x = left + (i % columns) * 260;
+    p.y = top + Math.floor(i / columns) * 185;
   });
 }
 function organize(key: "area" | "layer") {

@@ -1,7 +1,8 @@
 <script setup lang="ts">
-import { ref, computed } from "vue";
+import { watch, ref, computed } from "vue";
 import type { Draft } from "./model";
-import { sizeOf } from "./atlas";
+import { artwork } from "./diagram";
+import { plan, sizeOf } from "./atlas";
 import { tableWarnings, type Zone } from "./design";
 import { currentSetup } from "./setup";
 import Qty from "./Qty.vue";
@@ -9,7 +10,7 @@ import { output } from "./io";
 const props = defineProps<{ d: Draft }>();
 const emit = defineEmits<{ rules: [] }>();
 props.d.table ??= { w: 1200, h: 800, objects: [] };
-const t = computed(() => props.d.table!),
+const t = computed(() => (props.d.table ??= { w: 1200, h: 800, objects: [] })),
   active = ref(0),
   zoom = ref(100),
   choice = ref(0);
@@ -20,6 +21,12 @@ const options = computed(() => [
   { name: "圆形标记", w: 18, h: 18, round: true },
   { name: "槽位", w: 20, h: 20, role: "slot" as const },
   { name: "计分区", w: 200, h: 80, role: "keep" as const },
+  ...plan(props.d).boards.map((v) => ({
+    name: { square: "方形", hex: "六角", free: "自由" }[v.shape] + "版图",
+    w: v.width,
+    h: v.height,
+    source: v.id,
+  })),
   ...props.d.items
     .filter((p) => p.kind === "card")
     .map((p) => ({
@@ -41,6 +48,49 @@ const options = computed(() => [
     source: s.id,
   })),
 ]);
+const fitted = ref(true),
+  pictures = ref(new Map<string, string>()),
+  status = ref("");
+const sources = computed(
+  () =>
+    new Map(
+      options.value
+        .filter((v) => "source" in v)
+        .map((v) => ["source" in v ? v.source : "", v]),
+    ),
+);
+const stale = computed(() =>
+  items.value.filter((p) => {
+    const v = p.source && sources.value.get(p.source);
+    return p.source && (!v || v.w !== p.w || v.h !== p.h);
+  }),
+);
+function refresh() {
+  for (const p of stale.value) {
+    const v = sources.value.get(p.source!);
+    if (v) {
+      p.w = v.w;
+      p.h = v.h;
+    }
+  }
+}
+let turn = 0;
+watch(
+  () => [items.value.map((v) => v.source).join("|"), options.value],
+  async () => {
+    const id = ++turn;
+    try {
+      const art = await artwork(t.value, props.d);
+      if (turn === id) {
+        pictures.value = new Map([...art].map(([k, c]) => [k, c.toDataURL()]));
+        status.value = "";
+      }
+    } catch {
+      status.value = "预览图片读取失败，请检查本地素材";
+    }
+  },
+  { immediate: true },
+);
 function add(v: Partial<Zone>) {
   if (items.value.length >= 500) return;
   active.value =
@@ -61,6 +111,7 @@ function deal() {
   t.value.objects = [];
   const { w, h } = t.value,
     n = currentSetup(props.d)?.players ?? 4;
+  t.value.players = n;
   for (let i = 0; i < n; i++)
     add({
       name: "玩家 " + (i + 1),
@@ -116,10 +167,14 @@ function drag(e: PointerEvent, i: number) {
 }
 import { diagram } from "./diagram";
 async function download() {
-  const c = diagram(t.value);
-  const blob = await new Promise<Blob | null>((r) => c.toBlob(r));
-  if (blob)
-    await output("setup", "png", new Uint8Array(await blob.arrayBuffer()));
+  try {
+    const c = await diagram(t.value, props.d);
+    const blob = await new Promise<Blob | null>((r) => c.toBlob(r));
+    if (blob)
+      await output("setup", "png", new Uint8Array(await blob.arrayBuffer()));
+  } catch (e) {
+    status.value = "导出失败 · " + String(e);
+  }
 }
 function link() {
   (props.d.chapters ??= []).push({
@@ -131,33 +186,41 @@ function link() {
 }
 </script>
 <template>
-  <div class="actions">
+  <div class="actions toolbar">
     <button @click="deal">按人数铺设</button
     ><button @click="download">导出开局图</button
     ><button @click="link">关联到规则书</button>
   </div>
-  <div class="actions">
-    <Qty v-model="t.w" :min="100" :max="5000">桌宽 mm</Qty
-    ><Qty v-model="t.h" :min="100" :max="5000">桌深 mm</Qty
-    ><label
-      >缩放 {{ zoom }}%<input
-        type="range"
-        min="50"
-        max="500"
-        v-model.number="zoom"
-    /></label>
-  </div>
-  <div class="actions">
+  <div class="actions toolbar">
     <select aria-label="桌面配件" v-model="choice">
       <option v-for="(v, i) in options" :value="i" :key="i">
         {{ v.name }} · {{ v.w }} × {{ +v.h.toFixed(2) }}
       </option></select
     ><button class="primary" @click="add(options[choice])">放上桌面</button>
+    <button
+      @click="
+        fitted = true;
+        zoom = 100;
+      "
+    >
+      适合窗口</button
+    ><small v-if="status">{{ status }}</small>
   </div>
+  <p v-if="stale.length">
+    来源缺失或尺寸改变 · {{ stale.map((v) => v.name).join("、") }}
+    <button @click="refresh">恢复可用原尺寸</button>
+  </p>
   <div class="scroll">
     <div
       class="felt"
-      :style="{ width: zoom + '%', aspectRatio: t.w + '/' + t.h }"
+      :style="{
+        width: fitted
+          ? 'min(100%, calc((clamp(180px, 100vh - 270px, 54vh) - 24px) * ' +
+            t.w / t.h +
+            '))'
+          : zoom + '%',
+        aspectRatio: t.w + '/' + t.h,
+      }"
     >
       <button
         v-for="(p, i) in items"
@@ -175,13 +238,35 @@ function link() {
         @pointerdown.prevent="drag($event, i)"
         @click="active = i"
       >
-        {{ p.name }}
+        <img
+          v-if="p.source && pictures.has(p.source)"
+          :src="pictures.get(p.source)"
+          alt=""
+          style="
+            width: 100%;
+            height: 100%;
+            pointer-events: none;
+            display: block;
+          "
+        /><template v-else>{{ p.name }}</template>
       </button>
       <p v-if="!items.length">按人数铺设，或从清单选择配件</p>
     </div>
   </div>
   <p v-for="s in warnings" :key="s">{{ s }}</p>
   <p>按毫米测量外框。允许叠放，保留区与桌边单独检查。放置时复制尺寸。</p>
+  <div class="actions">
+    <Qty v-model="t.w" :min="100" :max="5000">桌宽 mm</Qty
+    ><Qty v-model="t.h" :min="100" :max="5000">桌深 mm</Qty
+    ><label
+      >缩放 {{ zoom }}%<input
+        type="range"
+        min="50"
+        max="500"
+        v-model.number="zoom"
+        @input="fitted = false"
+    /></label>
+  </div>
   <Teleport defer to="#tableInspector"
     ><div v-if="sel">
       <h3>桌面摆放</h3>
@@ -220,13 +305,40 @@ function link() {
   >
 </template>
 <style scoped>
+.toolbar.actions {
+  display: flex;
+  gap: 6px;
+  align-items: center;
+  flex-wrap: wrap;
+  margin: 4px 0;
+  padding: 0;
+}
+.toolbar.actions :is(button, select) {
+  min-height: 32px;
+  height: 32px;
+  margin: 0;
+  padding: 4px 9px;
+  font-size: 13px;
+}
+.toolbar.actions select {
+  flex: 1;
+  min-width: 110px;
+  max-width: 300px;
+}
+@media (min-width: 1200px) {
+  .toolbar.actions {
+    display: inline-flex;
+    margin-right: 8px;
+  }
+}
+
 .scroll {
   overflow: auto;
   max-height: 56vh;
   background: #d9e5df;
   padding: 10px;
   border-radius: 12px;
-  margin: 14px 0;
+  margin: 8px 0;
 }
 .felt {
   margin: auto;

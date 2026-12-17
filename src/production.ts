@@ -12,6 +12,7 @@ export type Run = {
   at: number;
   kind: Category;
   price: number;
+  players?: number;
   config: string;
   rows: {
     id: string;
@@ -60,6 +61,7 @@ export function snapshot(d: Draft, kind: Category, only: boolean): Run {
     at: Date.now(),
     kind,
     price: d.price,
+    players: d.setup?.profiles[d.setup.selected].players,
     config: d.setup ? describe(d.setup) : "",
     rows: lines
       .map(({ missing, ...r }) => ({ ...r, printed: only ? missing : r.n }))
@@ -69,10 +71,35 @@ export function snapshot(d: Draft, kind: Category, only: boolean): Run {
 export function pendingRun(d: Draft, k: Category) {
   return d.runs?.find((r) => r.kind === k && !r.archive && !r.done);
 }
+function newerRows(d: Draft, r: Run) {
+  const order = d.runs ?? [],
+    index = order.indexOf(r),
+    ids = new Set<string>();
+  order.forEach((v, i) => {
+    if (
+      v.kind === r.kind &&
+      v.done &&
+      !v.archive &&
+      (v.at > r.at || (v.at === r.at && i < index))
+    )
+      for (const row of v.rows) ids.add(row.id);
+  });
+  return ids;
+}
+export function outdated(d: Draft, r: Run) {
+  const ids = newerRows(d, r);
+  return r.rows.some((row) => ids.has(row.id));
+}
+export function adopt(d: Draft, r: Run) {
+  const state = (d[r.kind] ??= {});
+  for (const v of r.rows) state[v.id] = { key: v.key, n: v.n };
+}
 export function complete(d: Draft, r: Run) {
   if (r.done || r.archive) return;
+  const newer = newerRows(d, r);
   const state = (d[r.kind] ??= {});
   for (const row of r.rows) {
+    if (newer.has(row.id)) continue;
     const prior = state[row.id];
     const n = prior?.key === row.key ? prior.n : 0;
     state[row.id] = {
@@ -100,7 +127,9 @@ export function confirmLatest(d: Draft, k: Category) {
     confirm(
       "确认实际制作的是此导出批次？\n" +
         label(r) +
-        "\n确认后按导出时的内容计算补打。",
+        (outdated(d, r)
+          ? "\n已有较新批次的配件只登记历史，其余按本批次确认。"
+          : "\n确认后按导出时的内容计算补打。"),
     )
   )
     complete(d, r);
@@ -115,6 +144,10 @@ export function validRuns(rs?: Run[]) {
           r &&
           typeof r.kind === "string" &&
           Object.hasOwn(categories, r.kind) &&
+          (r.players === undefined ||
+            (Number.isInteger(r.players) &&
+              r.players >= 1 &&
+              r.players <= 99)) &&
           typeof r.id === "string" &&
           Number.isFinite(r.at) &&
           Number.isFinite(r.price) &&

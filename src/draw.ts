@@ -25,6 +25,19 @@ function load(url: string) {
   }
   return img;
 }
+export function resolution(l: Layout, media: Media = {}) {
+  let ppi = Infinity;
+  for (const layer of l.layers)
+    if (layer.kind === "image" && !layer.hidden) {
+      const img = load(media[layer.text]);
+      ppi = Math.min(
+        ppi,
+        (img.naturalWidth * 2540) / (l.width * layer.w),
+        (img.naturalHeight * 2540) / (l.height * layer.h),
+      );
+    }
+  return Math.floor(ppi);
+}
 export async function ready(l?: Layout, media: Media = {}) {
   for (const item of l?.layers ?? [])
     if (item.kind === "image" && !item.hidden) {

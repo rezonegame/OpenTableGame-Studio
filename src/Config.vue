@@ -1,7 +1,13 @@
 <script setup lang="ts">
 import { computed } from "vue";
 import type { Draft } from "./model";
-import { bankLeft, cardCount, currentSetup, initial } from "./setup";
+import {
+  selectProfile,
+  bankLeft,
+  cardCount,
+  currentSetup,
+  initial,
+} from "./setup";
 import Qty from "./Qty.vue";
 const props = defineProps<{ doc: Draft }>();
 const emit = defineEmits<{ list: [] }>();
@@ -12,12 +18,16 @@ function duplicate() {
   const copy = JSON.parse(JSON.stringify(c.value));
   copy.name += " · 副本";
   copy.tables = 0;
-  set.value.selected = set.value.profiles.push(copy) - 1;
+  if (props.doc.table)
+    copy.layout = JSON.parse(JSON.stringify(props.doc.table));
+  selectProfile(props.doc, set.value.profiles.push(copy) - 1);
 }
 function remove() {
   if (!confirm("移除当前开局方案？不影响已记录的试玩。")) return;
   const s = set.value;
-  s.profiles.splice(s.selected, 1);
+  const old = s.selected;
+  selectProfile(props.doc, old === 0 ? 1 : 0);
+  s.profiles.splice(old, 1);
   s.selected = 0;
 }
 </script>
@@ -28,7 +38,7 @@ function remove() {
         v-for="(p, i) in set.profiles"
         :key="i"
         :aria-pressed="i === set.selected"
-        @click="set.selected = i"
+        @click="selectProfile(doc, i)"
       >
         {{ p.name || "未命名方案" }}</button
       ><button @click="duplicate">＋ 复制方案</button>

@@ -3,16 +3,55 @@ import { computed, ref } from "vue";
 import { resolved, type Draft } from "./model";
 import { currentSetup, problem } from "./setup";
 import { diagram } from "./diagram";
+import { objects, deck, ruleIssue, tableIssue } from "./design";
 import Qty from "./Qty.vue";
 import { output } from "./io";
 const props = defineProps<{ d: Draft }>();
-const items = computed(() => [
-  ...props.d.items,
-  ...(props.d.atlas?.tiles ?? []),
-]);
+const items = computed(() => objects(props.d));
+const mismatches = computed(() => {
+  const d = props.d,
+    cards = deck(d);
+  const result: { label: string; fix: () => void }[] = [];
+  for (const section of [
+    {
+      get body() {
+        return d.rules;
+      },
+      set body(v: string) {
+        d.rules = v;
+      },
+    },
+    ...(d.chapters ?? []).filter(
+      (c) => !c.players || c.players === currentSetup(d)?.players,
+    ),
+  ]) {
+    for (const m of section.body.matchAll(/\d+\s*张\s*/g)) {
+      const start = m.index!,
+        tail = section.body.slice(start + m[0].length),
+        matches = cards.filter((v) => v.p.title && tail.startsWith(v.p.title));
+      if (matches.length !== 1 || matches[0].total === parseInt(m[0])) continue;
+      const { p, total } = matches[0];
+      result.push({
+        label: m[0] + p.title + " · 当前牌库 " + total + " 张",
+        fix() {
+          section.body =
+            section.body.slice(0, start) +
+            "[[数量:" +
+            p.id +
+            "]] 张[[" +
+            p.id +
+            "]]" +
+            tail.slice(p.title.length);
+        },
+      });
+    }
+  }
+  return result;
+});
 const issues = computed(() => {
   const d = props.d,
     out = new Set<string>();
+  if (ruleIssue(d)) out.add(ruleIssue(d));
   if (d.setup && problem(d.setup)) out.add(problem(d.setup));
   for (const x of [resolved(d), ...d.items.map((v) => resolved(d, v))]) {
     for (const m of x.matchAll(/\[\[.+?\]\]|\{[^}]+\}/g))
@@ -29,6 +68,10 @@ const issues = computed(() => {
 });
 const status = ref("");
 async function print() {
+  if (ruleIssue(props.d)) {
+    status.value = ruleIssue(props.d);
+    return;
+  }
   try {
     const { PDFDocument } = await import("pdf-lib");
     const pdf = await PDFDocument.create();
@@ -90,7 +133,7 @@ async function print() {
           .map((c) => c.body),
       ].some((s) => s.includes("{{桌面}}"))
     ) {
-      const c = diagram(d.table);
+      const c = await diagram(d.table, d);
       const page = pdf.addPage([841.89, 595.28]),
         scale = Math.min(780 / c.width, 535 / c.height),
         w = c.width * scale,
@@ -138,6 +181,31 @@ async function print() {
       </option>
     </select>
   </div>
+  <div class="actions">
+    <button @click="d.rules += '[[牌库]]'">追加单桌牌库</button
+    ><select
+      aria-label="插入数量"
+      @change="
+        (e) => {
+          const s = e.target as HTMLSelectElement;
+          if (s.value) d.rules += '[[数量:' + s.value + ']]';
+          s.value = '';
+        }
+      "
+    >
+      <option value="">追加数量…</option>
+      <option
+        v-for="v in items.filter((v) => v.n !== undefined)"
+        :key="v.id"
+        :value="v.id"
+      >
+        {{ v.title }} × {{ v.n }}
+      </option>
+    </select>
+  </div>
+  <p v-for="(m, i) in mismatches" :key="i">
+    核对数量 · {{ m.label }} <button @click="m.fix()">改用实时引用</button>
+  </p>
   <p role="status">{{ status }}</p>
   <div class="studioBox" v-for="(c, i) in d.chapters" :key="i">
     <div class="actions">
@@ -155,7 +223,12 @@ async function print() {
     </div>
     <textarea v-model="c.body" aria-label="章节正文"></textarea>
     <svg
-      v-if="d.table && c.body.includes('{{桌面}}')"
+      v-if="
+        d.table &&
+        !tableIssue(d) &&
+        (!c.players || c.players === currentSetup(d)?.players) &&
+        c.body.includes('{{桌面}}')
+      "
       :viewBox="'0 0 ' + d.table.w + ' ' + d.table.h"
       style="background: #e1f0e9; width: 100%; max-height: 320px"
     >

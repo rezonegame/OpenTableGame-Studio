@@ -51,6 +51,7 @@ export type Flow = {
 };
 export type Method = { name: string; prompts: string[] };
 export type Piece = {
+  category?: string;
   back?: Layout;
   baseline?: Baseline;
   reference?: Reference;
@@ -333,6 +334,18 @@ export function validateDraft(d: any, local = false): Draft {
     throw Error("配件标识冲突");
   if (!validNetwork(d)) throw Error("无效的笔迹或资源转移");
   if (!validLinks(d)) throw Error("无效模板引用");
+  if (
+    d.items.some(
+      (p: Piece) => p.category !== undefined && typeof p.category !== "string",
+    )
+  )
+    throw Error("对象类型无效");
+  if (
+    d.setup?.profiles.some(
+      (v: import("./setup.ts").Profile) => !validDesign({ table: v.layout }),
+    )
+  )
+    throw Error("开局布局无效");
   if (local) return d;
   delete d.project;
   if (d.runs) for (const r of d.runs) r.archive = true;

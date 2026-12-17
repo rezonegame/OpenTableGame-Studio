@@ -44,6 +44,26 @@ const free = ref(
 const grid = computed(() => gridFor(a.value, shape.value));
 const next = ref({ ...grid.value });
 watch(grid, (g) => (next.value = { ...g }));
+function track() {
+  if (cells.value.length > 200) {
+    error.value = "请将轨道缩小到 200 格以内";
+    return;
+  }
+  if (
+    cells.value.some(Boolean) &&
+    !confirm("替换已放置的格子？原板块仍保留在配件库中。")
+  )
+    return;
+  const row = cells.value.map((_, i) => {
+    const t = tile(shape.value);
+    t.n = 0;
+    t.title = String(i);
+    a.value.tiles.push(t);
+    return t.id;
+  });
+  a.value[shape.value] = row;
+  id.value = row[0];
+}
 function resize() {
   const { cells, lost } = resized(a.value, shape.value, next.value);
   if (lost && !confirm("缩小后将移除 " + lost + " 个格位中的内容，继续？"))
@@ -145,7 +165,8 @@ function remove() {
         <Qty v-model="next.cols" :min="1" :max="24">列数</Qty
         ><Qty v-model="next.rows" :min="1" :max="24">行数</Qty
         ><Qty v-model="next.size" :min="15" :max="80">格宽 mm</Qty
-        ><button @click="resize">应用网格</button>
+        ><button @click="resize">应用网格</button
+        ><button @click="track">生成编号轨道</button>
       </div>
     </details>
     <div class="actions">

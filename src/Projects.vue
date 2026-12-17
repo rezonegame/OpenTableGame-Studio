@@ -7,7 +7,14 @@ import { manifest, tools, create, type Draft } from "./model";
 import { save, saveGroup, output, flushWrites } from "./io";
 import { clone } from "./batch";
 import { useAsset, type Entry } from "./asset";
-import { collect, copyGroup, bundle, unpack, catalog } from "./project";
+import {
+  prepare,
+  collect,
+  copyGroup,
+  bundle,
+  unpack,
+  catalog,
+} from "./project";
 const props = defineProps<{ docs: Draft[] }>();
 const emit = defineEmits<{
   close: [];
@@ -51,14 +58,18 @@ const pending = computed(() =>
     members.value,
   ),
 );
+const resume = ref(false),
+  preview = computed(() => prepare(exportSet.value.docs));
 const inventory = computed(() =>
-  members.value.map((v) => ({
-    v,
-    links: dependencies(v).length,
-    cards: manifest(v).reduce((n, r) => n + r.n, 0),
-    tiles: plan(v).rows.reduce((n, r) => n + r.pending, 0),
-    tokens: tokenPlan(v).reduce((n, r) => n + r.pending, 0),
-  })),
+  preview.value.docs
+    .filter((d) => members.value.some((m) => m.id === d.id))
+    .map((v) => ({
+      v,
+      links: dependencies(v).length,
+      cards: manifest(v).reduce((n, r) => n + r.n, 0),
+      tiles: plan(v).rows.reduce((n, r) => n + r.pending, 0),
+      tokens: tokenPlan(v).reduce((n, r) => n + r.pending, 0),
+    })),
 );
 const assets = computed(() => catalog(members.value));
 const destination = computed(
@@ -105,6 +116,8 @@ function add(blank: boolean) {
         blank ? [create(tool.value)] : pending.value.docs,
         { id, name: title },
         members.value,
+        false,
+        resume.value,
       ),
     );
   });
@@ -121,7 +134,7 @@ function pack() {
 function load() {
   const f = file.value!.files?.[0];
   file.value!.value = "";
-  if (f) run(async () => register(unpack(await f.text())));
+  if (f) run(async () => register(unpack(await f.text(), resume.value)));
 }
 function copy(entry: Entry) {
   run(async () => {
@@ -146,6 +159,16 @@ function copy(entry: Entry) {
       <button :disabled="busy" @click="emit('close')">关闭</button>
     </div>
     <fieldset :disabled="busy">
+      <label
+        ><input
+          type="checkbox"
+          v-model="resume"
+        />复制或导入时沿用制作进度（仅同一套实物）</label
+      >
+      <details v-if="preview.notes.length">
+        <summary>打包同步预览 · {{ preview.notes.length }}</summary>
+        <p v-for="(n, i) in preview.notes" :key="i">{{ n }}</p>
+      </details>
       <div class="actions">
         <select
           aria-label="当前项目"

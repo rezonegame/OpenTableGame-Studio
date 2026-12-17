@@ -42,6 +42,9 @@ const tplIdx = ref(0),
 const notice = ref(""),
   file = ref<HTMLInputElement>(),
   pending = ref<ReturnType<typeof preview>>();
+const same = computed(
+  () => pending.value?.filter((r) => !r.changed).length ?? 0,
+);
 const edits = computed(() => pending.value?.filter((r) => r.old).length ?? 0);
 const dialog = ref<HTMLDialogElement>(),
   type = ref<Kind>("card");
@@ -290,13 +293,13 @@ function restore(t: Target) {
     <template v-if="pending"
       ><h3>导入预览</h3>
       <p>
-        新增 {{ pending.length - edits }} 项 · 更新 {{ edits }} 项 ·
-        未列出的配件不变
+        新增 {{ pending.length - edits }} 项 · 更新 {{ edits - same }} 项 · 跳过
+        {{ same }} 项 · 未列出的配件不变
       </p>
       <div class="preview">
         <p v-for="(r, i) in pending.slice(0, 30)" :key="i">
-          {{ r.old ? "更新" : "新增" }} · {{ names[r.k] }} ·
-          {{ r.values.title }} × {{ r.values.n }}
+          {{ !r.changed ? "未变" : r.old ? "更新" : "新增" }} ·
+          {{ names[r.k] }} · {{ r.values.title }} × {{ r.values.n }}
         </p>
       </div>
       <p v-if="pending.length > 30">仅显示前 30 项</p>

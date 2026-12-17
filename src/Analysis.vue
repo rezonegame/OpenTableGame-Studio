@@ -1,6 +1,8 @@
 <script setup lang="ts">
-import { computed, ref } from "vue";
-import { manifest, type Draft } from "./model";
+import { computed, watch, ref } from "vue";
+import { deck, type Trial } from "./design";
+import { currentSetup } from "./setup";
+import { type Draft } from "./model";
 import { dice, hand, routes } from "./analysis";
 import { startCoins } from "./setup";
 import Qty from "./Qty.vue";
@@ -12,7 +14,7 @@ const sides = ref(6),
   hits = ref(1),
   cost = ref(1),
   gain = ref(2);
-const cards = computed(() => manifest(props.d).filter((r) => r.total > 0));
+const cards = computed(() => deck(props.d));
 const chosen = ref<string[]>([]),
   src = ref(props.d.items[0]?.id ?? ""),
   dst = ref(props.d.items.at(-1)?.id ?? "");
@@ -30,6 +32,48 @@ const draw = computed(() =>
 const path = computed(() => routes(props.d, src.value, dst.value));
 const active = ref(0),
   tabs = ["骰子分布", "实际牌库", "路线与反馈", "行动效率"];
+const fields = {
+  active,
+  sides,
+  count,
+  threshold,
+  n,
+  hits,
+  cost,
+  gain,
+  chosen,
+  src,
+  dst,
+};
+const compare = ref(""),
+  title = ref("");
+function restore(t: Trial, before = "") {
+  for (const key of Object.keys(fields) as (keyof Trial)[])
+    fields[key].value = key === "chosen" ? [...t.chosen] : t[key];
+  compare.value = before;
+}
+if (props.d.analysisState) restore(props.d.analysisState);
+const trial = computed(
+  () =>
+    Object.fromEntries(
+      Object.entries(fields).map(([k, r]) => [k, r.value]),
+    ) as Trial,
+);
+watch(trial, (v) => (props.d.analysisState = JSON.parse(JSON.stringify(v))), {
+  deep: true,
+  flush: "sync",
+});
+const invalid = computed(
+  () =>
+    (active.value === 1 &&
+      (!target.value ||
+        chosen.value.some((id) => !cards.value.some((v) => v.p.id === id)) ||
+        draw.value === undefined)) ||
+    (active.value === 2 &&
+      ![src.value, dst.value].every((id) =>
+        props.d.items.some((p) => p.id === id),
+      )),
+);
 const result = computed(() => {
   switch (active.value) {
     case 0:
@@ -39,7 +83,11 @@ const result = computed(() => {
       ];
     case 1:
       return [
-        "从 " +
+        cards.value
+          .filter((r) => chosen.value.includes(r.p.id))
+          .map((r) => r.p.title + "×" + r.total)
+          .join("、") +
+          " · 从 " +
           total.value +
           " 张抽 " +
           n.value +
@@ -48,7 +96,13 @@ const result = computed(() => {
           " 张，至少 " +
           hits.value +
           " 张",
-        draw.value === undefined ? "请检查牌库与手牌数量" : pct(draw.value),
+        !chosen.value.length
+          ? "请选择目标牌"
+          : chosen.value.some((id) => !cards.value.some((v) => v.p.id === id))
+            ? "目标牌已移除，请重选"
+            : draw.value === undefined
+              ? "请检查牌库与手牌数量"
+              : pct(draw.value),
       ];
     case 2:
       return [
@@ -77,8 +131,9 @@ const result = computed(() => {
 });
 function freeze() {
   (props.d.studies ??= []).unshift({
-    name: tabs[active.value],
-    inputs: result.value[0],
+    name: title.value || tabs[active.value],
+    trial: JSON.parse(JSON.stringify(trial.value)),
+    inputs: (currentSetup(props.d)?.name ?? "默认") + " · " + result.value[0],
     result: result.value[1],
     at: Date.now(),
   });
@@ -113,7 +168,8 @@ function freeze() {
         ></i></div
     ></template>
     <template v-else-if="active === 1"
-      ><p>按当前清单的卡牌总量，不放回抽取。多桌模式下请先切到单桌。</p>
+      ><p>按当前开局方案的单桌牌库，不放回抽取。</p>
+      <button @click="chosen = []" v-if="chosen.length">清空目标牌</button>
       <label v-for="{ p, total } in cards" :key="p.id"
         ><input
           type="checkbox"
@@ -165,11 +221,31 @@ function freeze() {
         }}
       </p></template
     >
+    <p v-if="active === 1 && !invalid">
+      手牌敏感度 ·
+      <small
+        v-for="i in [n - 2, n - 1, n, n + 1, n + 2].filter(
+          (x) => x > 0 && x <= Math.min(total, 200),
+        )"
+        :key="i"
+        >{{ i }} 张 {{ pct(hand(total, target, i, hits) ?? 0) }}　</small
+      >
+    </p>
+    <p v-if="compare">原快照 · {{ compare }}</p>
     <p>{{ result[0] }}</p>
     <strong>{{ result[1] }}</strong
-    >　<button @click="freeze">保存试算快照</button>
+    >　<input
+      aria-label="试算名称"
+      placeholder="命名这次试算"
+      v-model="title"
+    /><button :disabled="invalid" @click="freeze">保存试算快照</button>
     <p v-for="v in d.studies" :key="v.at">
-      {{ v.name }} · {{ v.inputs }} → {{ v.result }}
+      <button
+        v-if="v.trial"
+        @click="restore(v.trial, v.inputs + ' → ' + v.result)"
+      >
+        按现状重算</button
+      >{{ v.name }} · {{ v.inputs }} → {{ v.result }}
     </p>
   </details>
 </template>

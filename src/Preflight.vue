@@ -3,7 +3,7 @@ import { ref, computed } from "vue";
 import { manifest, resolved, type Draft, type Piece } from "./model";
 import { defaults, sheetGrid, backFace } from "./press";
 import { expand } from "./layout";
-import { draw, ready } from "./draw";
+import { resolution, draw, ready } from "./draw";
 import { paint } from "./paint";
 import { face } from "./atlas";
 const props = defineProps<{ d: Draft }>();
@@ -23,7 +23,16 @@ const key = computed(() =>
     props.d.setup,
   ]),
 );
+const notices = ref<string[]>([]);
 async function check() {
+  notices.value = [];
+  function quality(name: string, layout: Parameters<typeof resolution>[0]) {
+    const ppi = resolution(layout, d.media);
+    if (ppi < 200)
+      notices.value.push(
+        name + " · 估算 " + ppi + " ppi，建议核对原图或缩小印刷尺寸",
+      );
+  }
   busy.value = true;
   errors.value = [];
   const stamp = key.value,
@@ -58,6 +67,7 @@ async function check() {
           if (/\{[^}]+\}/.test(text)) throw Error("存在未替换的变量");
           if (l) {
             await ready(l, d.media);
+            quality(p.title, l);
             draw(canvas, l, d.media, undefined, false, false, 480);
           } else {
             canvas.width = 756;
@@ -84,6 +94,7 @@ async function check() {
               hash = JSON.stringify(back);
             if (!seen.has(hash)) {
               await ready(back, d.media);
+              quality(p.title + " 背面", back);
               draw(canvas, back, d.media, undefined, false, false, 480);
               seen.add(hash);
             }
@@ -92,6 +103,7 @@ async function check() {
     for (const t of d.atlas?.tiles ?? [])
       await inspect(t.id, t.title, async () => {
         await ready(t.layout, d.media);
+        if (t.part && t.layout) quality(t.title, t.layout);
         paint(canvas, face(d, t), d.media, 480);
       });
     checked.value = stamp;
@@ -125,6 +137,10 @@ function locate(id: string) {
             : "未发现绘制问题"
       }}
     </p>
+    <details v-if="notices.length">
+      <summary>图片清晰度提醒 · {{ notices.length }}</summary>
+      <p v-for="(v, i) in notices" :key="i">{{ v }}</p>
+    </details>
     <button v-for="v in errors" :key="v.id" class="row" @click="locate(v.id)">
       {{ v.name }} · {{ v.msg }} ↗
     </button>

@@ -166,6 +166,12 @@ export function preview(d: Draft, src: string) {
       fail("价格留空或填 1 至 9999");
     return {
       old,
+      changed:
+        !old ||
+        old.title !== title ||
+        old.text !== text ||
+        old.n !== +n ||
+        (old.price ?? null) !== (price === "" ? null : +price),
       k: k!,
       values: { title, text, n: +n, price: price === "" ? null : +price },
     };
@@ -175,6 +181,8 @@ export function commit(d: Draft, rows: ReturnType<typeof preview>) {
   let index =
     4 * Math.ceil(d.items.reduce((m, p) => Math.max(m, p.y + 180), 0) / 180);
   return rows.map((r) =>
-    Object.assign(r.old ?? createTarget(d, r.k, index++), r.values),
+    !r.changed && r.old
+      ? r.old
+      : Object.assign(r.old ?? createTarget(d, r.k, index++), r.values),
   );
 }

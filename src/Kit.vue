@@ -2,6 +2,7 @@
 import { confirmLatest } from "./production";
 import { computed, onMounted } from "vue";
 import type { Draft } from "./model";
+import { selectProfile } from "./setup";
 import { modes, problem, tokenPlan, supply, requirement } from "./setup";
 import Qty from "./Qty.vue";
 const props = defineProps<{ doc: Draft; busy: boolean }>();
@@ -56,7 +57,7 @@ function remove(i: number) {
           v-for="(p, i) in set.profiles"
           :key="i"
           :aria-pressed="i === set.selected"
-          @click="set.selected = i"
+          @click="selectProfile(doc, i)"
         >
           {{ p.name || "未命名方案" }}
         </button>

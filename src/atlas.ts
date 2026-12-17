@@ -5,6 +5,7 @@ export const shapes = { square: "方形", hex: "六角" };
 export type Shape = keyof typeof shapes;
 export const colors = ["#ffffff", "#d9ead7", "#d1e6f4", "#ffe5b6", "#e6ddf7"];
 export type Tile = {
+  templateId?: string;
   layout?: Layout;
   id: string;
   title: string;

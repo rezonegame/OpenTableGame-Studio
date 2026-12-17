@@ -14,7 +14,7 @@ export type Layer = {
   hidden?: boolean;
 };
 export type Layout = { width: number; height: number; layers: Layer[] };
-export type Template = { name: string; layout: Layout };
+export type Template = { id?: string; name: string; layout: Layout };
 export function layer(kind: Layer["kind"], text = ""): Layer {
   return {
     kind,

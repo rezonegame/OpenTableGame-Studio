@@ -40,6 +40,7 @@ if (desktop)
 import { currentSetup, initial, problem, describe, startCoins } from "./setup";
 import { forest, bridge } from "./flow";
 import { blank, tile, type Shape } from "./atlas";
+const Batch = defineAsyncComponent(() => import("./Batch.vue"));
 const Atlas = defineAsyncComponent(() => import("./Atlas.vue")),
   AtlasKit = defineAsyncComponent(() => import("./AtlasKit.vue"));
 const tileId = ref("");
@@ -96,7 +97,7 @@ const docs = ref<Draft[]>([]),
   status = ref("正在读取"),
   input = ref<HTMLInputElement>(),
   busy = ref(false);
-const icons = ["◇", "▥", "¶", "∑", "☷", "◷", "⚑", "⬡"],
+const icons = ["◇", "▥", "¶", "∑", "☷", "◷", "⚑", "⬡", "▦"],
   desc = [
     "便签、连线与构思",
     "卡面、效果与数量",
@@ -106,6 +107,7 @@ const icons = ["◇", "▥", "¶", "∑", "☷", "◷", "⚑", "⬡"],
     "记录本轮问题与反馈",
     "人数、资源与用牌方案",
     "地形编辑、网格与拼版",
+    "表格、CSV 与个人资料库",
   ];
 const current = computed(() =>
   doc.value?.items.find((p) => p.id === selected.value),
@@ -298,6 +300,7 @@ async function exportDoc(
               .map((l) => l.text) ?? [],
         ),
       );
+      for (const id of d.assets ?? []) used.add(id);
       for (const key of Object.keys(d.media))
         if (!used.has(key)) delete d.media[key];
     }
@@ -545,6 +548,12 @@ function selectCard(p: Piece) {
           <strong>{{ chance }}</strong>
         </article></template
       >
+      <Batch
+        v-if="doc.tool === 8"
+        :d="doc"
+        @kit="go(4)"
+        @edit="(t) => (editing = t)"
+      />
       <Atlas
         @layout="(t) => (editing = t)"
         v-if="doc.tool === 7 && doc.atlas"
@@ -639,6 +648,7 @@ function selectCard(p: Piece) {
       @print="(batch, shape) => exportDoc('pdf', false, false, batch, shape)"
     />
     <aside>
+      <div id="batchLibrary"></div>
       <div id="tileInspector"></div>
       <Layers
         v-if="!doc.tool"

@@ -5,6 +5,7 @@ import {
   type Layout,
   type Template,
 } from "./layout.ts";
+
 import { validAtlas, type Atlas } from "./atlas.ts";
 import { validStage, type Stage } from "./stage.ts";
 import {
@@ -24,6 +25,7 @@ export const tools = [
   "试玩记录",
   "开局配置",
   "板块与版图",
+  "批量设计",
 ] as const;
 export const roles = {
   income: "每轮产出",
@@ -33,6 +35,7 @@ export const roles = {
 };
 export type Flow = { role: keyof typeof roles; amount: number | null };
 export type Piece = {
+  templateId?: string;
   layout?: Layout;
   id: string;
   title: string;
@@ -48,6 +51,7 @@ export type Piece = {
   sourceId?: string;
 };
 export type Draft = {
+  assets?: string[];
   templates?: Template[];
   media?: Record<string, string>;
   id: string;
@@ -109,7 +113,9 @@ export function create(tool = 0, demo = false): Draft {
         ),
         piece("港口", "card", 100, 360, "交付 4 份木材，获得 1 张订单。"),
       ]
-    : [piece(tool === 1 ? "新卡牌" : "新想法", tool === 1 ? "card" : "note")];
+    : tool === 8
+      ? []
+      : [piece(tool === 1 ? "新卡牌" : "新想法", tool === 1 ? "card" : "note")];
   return {
     id: crypto.randomUUID(),
     version: 1,
@@ -162,6 +168,12 @@ export function imported(data: string): Draft {
     !d ||
     !validAtlas(d.atlas) ||
     !libraryValid(d) ||
+    (d.assets !== undefined &&
+      (!Array.isArray(d.assets) ||
+        !d.assets.every(
+          (id: unknown) =>
+            typeof id === "string" && d.media && Object.hasOwn(d.media, id),
+        ))) ||
     !validStage(d) ||
     (d.trial !== undefined &&
       (!d.trial ||
@@ -244,6 +256,9 @@ export function imported(data: string): Draft {
     )
   )
     throw Error("无效连线");
+  if (d.atlas?.tiles.some((t: { id: string }) => ids.has(t.id)))
+    throw Error("配件标识冲突");
+  if (!validLinks(d)) throw Error("无效模板引用");
   if (d.setup) for (const s of d.setup.supplies) delete s.stockId;
   return {
     ...d,
@@ -253,4 +268,16 @@ export function imported(data: string): Draft {
     tokenMade: {},
     tileMade: {},
   };
+}
+
+export function validLinks(d: Draft) {
+  const keys = new Set<string>();
+  for (const t of d.templates ?? []) {
+    if (t.id === undefined) continue;
+    if (typeof t.id !== "string" || !t.id || keys.has(t.id)) return false;
+    keys.add(t.id);
+  }
+  return [...d.items, ...(d.atlas?.tiles ?? [])].every(
+    (t) => t.templateId === undefined || keys.has(t.templateId),
+  );
 }

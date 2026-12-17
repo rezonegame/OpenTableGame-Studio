@@ -1,0 +1,416 @@
+<script setup lang="ts">
+import { computed, ref, watch } from "vue";
+import {
+  names,
+  kind,
+  createTarget,
+  targets,
+  csv,
+  preview,
+  commit,
+  bind,
+  overridden,
+  followers,
+  publish,
+  type Kind,
+} from "./batch";
+import type { Target } from "./layout";
+import type { Draft } from "./model";
+import { output } from "./io";
+import Library from "./Library.vue";
+const props = defineProps<{ d: Draft }>();
+defineEmits<{ edit: [t: Target]; kit: [] }>();
+const all = computed(() => targets(props.d));
+const filter = ref(""),
+  page = ref(0),
+  size = 20;
+const rows = computed(() =>
+  all.value.filter((t) =>
+    [t.title, t.text, names[kind(t)]].some((v) =>
+      v.includes(filter.value.trim()),
+    ),
+  ),
+);
+const pages = computed(() => Math.max(1, Math.ceil(rows.value.length / size)));
+const shown = computed(() =>
+  rows.value.slice(page.value * size, (page.value + 1) * size),
+);
+const chosen = ref(new Set<string>()),
+  selection = computed(() => all.value.filter((t) => chosen.value.has(t.id)));
+const tplIdx = ref(0),
+  tpl = computed(() => props.d.templates?.[tplIdx.value]);
+const notice = ref(""),
+  file = ref<HTMLInputElement>(),
+  pending = ref<ReturnType<typeof preview>>();
+const edits = computed(() => pending.value?.filter((r) => r.old).length ?? 0);
+const dialog = ref<HTMLDialogElement>(),
+  type = ref<Kind>("card");
+watch(filter, () => (page.value = 0));
+watch(pages, (n) => (page.value = Math.min(page.value, n - 1)));
+function add() {
+  const p = createTarget(
+    props.d,
+    type.value,
+    4 *
+      Math.ceil(
+        props.d.items.reduce((m, p) => Math.max(m, p.y + 180), 0) / 180,
+      ),
+  );
+  filter.value = "";
+  page.value = pages.value - 1;
+  chosen.value = new Set([p.id]);
+}
+function numeric(e: Event, t: Target, price = false) {
+  const el = e.target as HTMLInputElement;
+  if (price && !el.value) t.price = null;
+  else {
+    const n = Math.round(+el.value);
+    if (price) t.price = Math.max(1, Math.min(9999, n));
+    else t.n = Math.max(kind(t) === "card" ? 1 : 0, Math.min(99, n));
+  }
+  el.value = String(price ? (t.price ?? "") : t.n);
+}
+async function read() {
+  const f = file.value?.files?.[0];
+  if (!f) return;
+  file.value!.value = "";
+  try {
+    if (f.size > 5000000) throw Error("请分批导入小于 5 MB 的 CSV");
+    pending.value = preview(
+      props.d,
+      new TextDecoder("utf-8", { fatal: true }).decode(await f.arrayBuffer()),
+    );
+    dialog.value!.showModal();
+  } catch (e) {
+    notice.value = String(e);
+  }
+}
+function apply() {
+  if (!pending.value) return;
+  const rows = commit(props.d, pending.value);
+  chosen.value = new Set(rows.map((t) => t.id));
+  filter.value = "";
+  page.value = Math.floor(
+    all.value.indexOf(all.value.find((t) => t.id === rows[0].id)!) / size,
+  );
+  notice.value = "已写入并选中 " + rows.length + " 项";
+  dialog.value!.close();
+}
+async function download() {
+  try {
+    const list = selection.value.length ? selection.value : rows.value;
+    if (await output(props.d.title + "-配件", "csv", csv(list)))
+      notice.value = list.length
+        ? "已导出 " + list.length + " 项"
+        : "已导出 CSV 表头";
+  } catch (e) {
+    notice.value = String(e);
+  }
+}
+function link() {
+  if (!tpl.value) return;
+  if (
+    !confirm(
+      "为选中的 " +
+        selection.value.length +
+        " 项套用并关联模板？已有排版将被替换，尺寸和数据保留。",
+    )
+  )
+    return;
+  for (const t of selection.value) bind(t, tpl.value);
+  notice.value = "已关联 " + selection.value.length + " 项";
+}
+function update() {
+  const source = selection.value[0],
+    model = tpl.value;
+  if (!source?.layout || !model) return;
+  const { auto, custom } = followers(props.d, model);
+  if (
+    !confirm(
+      "用「" +
+        source.title +
+        "」更新模板「" +
+        model.name +
+        "」并关联来源？同步其他 " +
+        auto.filter((t) => t !== source).length +
+        " 项，保留 " +
+        custom.filter((t) => t !== source).length +
+        " 项局部修改。",
+    )
+  )
+    return;
+  publish(props.d, model, source);
+  notice.value = "已更新模板，保留其他单件修改";
+}
+function linked(t: Target) {
+  return props.d.templates?.find((v) => v.id && v.id === t.templateId);
+}
+function restore(t: Target) {
+  const v = linked(t);
+  if (v && confirm("放弃这件配件的排版修改，恢复跟随模板？")) bind(t, v);
+}
+</script>
+<template>
+  <div class="actions">
+    <select aria-label="新增配件类型" v-model="type">
+      <option v-for="(n, k) in names" :key="k" :value="k">{{ n }}</option>
+    </select>
+    <button class="primary" @click="add">＋ 新增行</button>
+    <button @click="file?.click()">导入 CSV</button
+    ><input
+      ref="file"
+      hidden
+      type="file"
+      accept=".csv,text/csv"
+      @change="read"
+    />
+    <button @click="download">
+      {{ selection.length ? "导出选中 CSV" : "导出 CSV" }}
+    </button>
+    <button @click="$emit('kit')">制作清单 ↗</button>
+  </div>
+  <details>
+    <summary>CSV 格式与更新规则</summary>
+    <p>
+      UTF-8
+      表头可用「类型,名称,内容,数量,价格,ID」，仅名称必填。类型可填卡牌、方形板块或六角板块。ID
+      匹配时仅更新文件提供的列，其他行新增。价格留空跟随共享值。数量为每套基础数量，开局方案可另行指定用牌数。
+    </p>
+  </details>
+  <div class="actions">
+    <input
+      class="search"
+      type="search"
+      v-model="filter"
+      placeholder="搜索名称、内容或类型"
+    />
+    <button @click="chosen = new Set(rows.map((t) => t.id))">全选结果</button
+    ><button @click="chosen.clear()">清空选择</button>
+    <small>已选 {{ selection.length }} / {{ all.length }}</small>
+  </div>
+  <section class="actions group">
+    <select
+      v-model="tplIdx"
+      aria-label="批量模板"
+      :disabled="!d.templates?.length"
+    >
+      <option v-if="!d.templates?.length" :value="0">暂无模板</option>
+      <option v-for="(t, i) in d.templates" :key="i" :value="i">
+        {{ t.name }}
+      </option>
+    </select>
+    <button :disabled="!tpl || !selection.length" @click="link">
+      关联模板
+    </button>
+    <button
+      :disabled="!tpl || selection.length !== 1 || !selection[0]?.layout"
+      @click="update"
+    >
+      用选中排版更新模板
+    </button>
+    <button
+      :disabled="!selection.some((t) => t.templateId)"
+      @click="selection.forEach((t) => delete t.templateId)"
+    >
+      解除关联
+    </button>
+  </section>
+  <p role="status" v-if="notice">{{ notice }}</p>
+  <div class="scroll" v-if="shown.length">
+    <table>
+      <thead>
+        <tr>
+          <th>选择</th>
+          <th>名称</th>
+          <th>内容</th>
+          <th>数量</th>
+          <th>价格</th>
+          <th>排版</th>
+        </tr>
+      </thead>
+      <tbody>
+        <tr v-for="(t, i) in shown" :key="t.id">
+          <td>
+            <input
+              type="checkbox"
+              v-model="chosen"
+              :value="t.id"
+              :aria-label="'选择第 ' + (i + 1) + ' 行'"
+            />
+          </td>
+          <td>
+            <input v-model.lazy="t.title" aria-label="配件名称" /><small>{{
+              names[kind(t)]
+            }}</small>
+          </td>
+          <td>
+            <textarea v-model.lazy="t.text" aria-label="配件内容"></textarea>
+          </td>
+          <td>
+            <input
+              type="number"
+              aria-label="基础数量"
+              :value="t.n"
+              @change="numeric($event, t)"
+            />
+          </td>
+          <td>
+            <input
+              type="number"
+              aria-label="局部价格"
+              :value="t.price ?? ''"
+              placeholder="共享"
+              @change="numeric($event, t, true)"
+            />
+          </td>
+          <td>
+            <button @click="$emit('edit', t)">排版</button>
+            <template v-if="linked(t)"
+              ><small>{{ linked(t)!.name }}</small
+              ><button
+                v-if="overridden(t, linked(t)!)"
+                class="warn"
+                @click="restore(t)"
+              >
+                局部 · 恢复
+              </button></template
+            >
+          </td>
+        </tr>
+      </tbody>
+    </table>
+  </div>
+  <p v-else>新增一行，或导入 CSV 开始制作。已有卡牌和板块会自动出现在这里。</p>
+  <div class="actions" v-if="pages > 1">
+    <button :disabled="!page" @click="page--">上一页</button>{{ page + 1 }} /
+    {{ pages
+    }}<button :disabled="page + 1 >= pages" @click="page++">下一页</button>
+  </div>
+  <dialog ref="dialog" @close="pending = undefined">
+    <template v-if="pending"
+      ><h3>导入预览</h3>
+      <p>
+        新增 {{ pending.length - edits }} 项 · 更新 {{ edits }} 项 ·
+        未列出的配件不变
+      </p>
+      <div class="preview">
+        <p v-for="(r, i) in pending.slice(0, 30)" :key="i">
+          {{ r.old ? "更新" : "新增" }} · {{ names[r.k] }} ·
+          {{ r.values.title }} × {{ r.values.n }}
+        </p>
+      </div>
+      <p v-if="pending.length > 30">仅显示前 30 项</p>
+      <div class="actions">
+        <button @click="dialog?.close()">取消</button
+        ><button class="primary" @click="apply">确认导入</button>
+      </div></template
+    >
+  </dialog>
+  <Teleport to="#batchLibrary" defer><Library :d="d" /></Teleport>
+</template>
+<style scoped>
+select,
+.search {
+  border: 1px solid #d6dfd8;
+  border-radius: 8px;
+  padding: 8px;
+  color: inherit;
+  background: white;
+  font: inherit;
+  max-width: 180px;
+}
+summary {
+  cursor: pointer;
+}
+.actions {
+  margin: 10px 0;
+  gap: 7px;
+}
+.actions button {
+  padding: 7px 10px;
+  font-size: 13px;
+}
+.group {
+  background: #e5eee6;
+  border-radius: 10px;
+  padding: 9px;
+}
+.scroll,
+.preview {
+  overflow: auto;
+  max-height: 52vh;
+  border-radius: 10px;
+}
+table {
+  table-layout: fixed;
+  background: white;
+  width: 100%;
+  border-collapse: collapse;
+  min-width: 580px;
+}
+td,
+th {
+  padding: 6px;
+  border-bottom: 1px solid #e4e9e5;
+}
+th {
+  text-align: left;
+  font-size: 12px;
+  background: #edf3ef;
+  position: sticky;
+  top: 0;
+}
+th:first-child {
+  width: 44px;
+  text-align: center;
+}
+th:nth-child(2) {
+  width: 23%;
+}
+th:nth-child(4) {
+  width: 66px;
+}
+th:nth-child(5) {
+  width: 80px;
+}
+th:last-child {
+  width: 96px;
+}
+td input,
+td textarea {
+  width: 100%;
+  min-width: 0;
+  margin: 0;
+  padding: 5px;
+}
+td input[type="checkbox"] {
+  width: 16px;
+  accent-color: #236551;
+}
+td textarea {
+  min-height: 48px;
+  height: 60px;
+}
+td small {
+  display: block;
+  overflow-wrap: anywhere;
+}
+td button {
+  padding: 4px 6px;
+  font-size: 12px;
+}
+tr:has(:checked) {
+  background: #eff7ee;
+}
+dialog {
+  border: none;
+  border-radius: 14px;
+  padding: 24px;
+  color: inherit;
+  max-width: min(560px, 90vw);
+  overflow-wrap: anywhere;
+}
+dialog::backdrop {
+  background: #172c2866;
+}
+</style>

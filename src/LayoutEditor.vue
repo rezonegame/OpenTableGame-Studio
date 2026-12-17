@@ -221,6 +221,21 @@ function reset() {
             @change="upload"
           />
         </div>
+        <div class="tools" v-if="d.media">
+          <button
+            v-for="(src, id, i) in d.media"
+            :key="id"
+            :disabled="layers.length >= 64"
+            @click="add('image', String(id))"
+          >
+            <img
+              style="vertical-align: middle; object-fit: contain"
+              :src="src"
+              alt=""
+            />
+            图片 {{ i + 1 }}
+          </button>
+        </div>
         <small>图片按比例缩至最长 900 像素内，副本随文档保存。</small>
         <p v-if="notice">{{ notice }}</p>
         <div class="stack">

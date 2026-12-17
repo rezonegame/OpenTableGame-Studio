@@ -1,3 +1,4 @@
+import { validNetwork, type Stroke, type Route } from "./network.ts";
 import { validPress, backFace, type Press } from "./press.ts";
 import {
   render,
@@ -65,6 +66,9 @@ export type Piece = {
   sourceId?: string;
 };
 export type Draft = {
+  ink?: Stroke[];
+  routes?: Route[];
+  debugSeed?: number;
   back?: Layout;
   press?: Press;
   variables?: Variable[];
@@ -312,6 +316,7 @@ export function imported(data: string): Draft {
     throw Error("无效连线");
   if (d.atlas?.tiles.some((t: { id: string }) => ids.has(t.id)))
     throw Error("配件标识冲突");
+  if (!validNetwork(d)) throw Error("无效的笔迹或资源转移");
   if (!validLinks(d)) throw Error("无效模板引用");
   if (d.setup) for (const s of d.setup.supplies) delete s.stockId;
   return {

@@ -74,7 +74,8 @@ if (desktop)
     });
   });
 import { currentSetup, initial, problem, describe, startCoins } from "./setup";
-import { forest, bridge } from "./flow";
+import { prune, connected } from "./network";
+import { forest, bridge, workshop } from "./flow";
 import { blank, tile, type Shape } from "./atlas";
 const Batch = defineAsyncComponent(() => import("./Batch.vue"));
 const Atlas = defineAsyncComponent(() => import("./Atlas.vue")),
@@ -115,6 +116,17 @@ function generate(batch: Piece[]) {
 function setRole(e: Event) {
   const p = current.value!,
     role = (e.target as HTMLSelectElement).value as keyof typeof roles;
+  if (p.flow?.role === "pool" && role !== "pool") {
+    const d = doc.value!;
+    if (
+      d.routes?.some((r) => r.from === p.id || r.to === p.id) &&
+      !confirm("更改库存角色会移除关联转移规则，保留连线。继续吗？")
+    ) {
+      (e.target as HTMLSelectElement).value = "pool";
+      return;
+    }
+    prune(d, p.id);
+  }
   if (role) p.flow = { role, amount: role === "pool" ? 0 : null };
   else delete p.flow;
 }
@@ -281,6 +293,7 @@ function remember() {
   sessions.set(d.id, { undo, redo, selection: selected.value });
 }
 function open(d: Draft) {
+  inspect.value = -1;
   if (doc.value?.id === d.id) return;
   remember();
   const session = sessions.get(d.id);
@@ -387,7 +400,9 @@ window.addEventListener("pagehide", () => {
   if (doc.value && !desktop)
     localStorage.setItem("otgs.v1:" + doc.value.id, JSON.stringify(doc.value));
 });
+const inspect = ref(-1);
 function go(i: number) {
+  inspect.value = -1;
   const d = doc.value!;
   if (i === 6 && !d.setup) d.setup = initial(d.coins);
   if (i === 7) d.atlas ??= blank();
@@ -413,6 +428,7 @@ function remove() {
   if (!confirm("从这份草稿移除当前对象和相关连线？")) return;
   const d = doc.value!;
   if (d.playIssue === selected.value) delete d.playIssue;
+  prune(d, selected.value);
   d.items = d.items.filter((p) => p.id !== selected.value);
   d.links = d.links.filter((pair) => !pair.includes(selected.value));
   selected.value = "";
@@ -420,8 +436,17 @@ function remove() {
 function connect(a: string, b: string) {
   const ls = doc.value!.links,
     i = ls.findIndex((pair) => pair.includes(a) && pair.includes(b));
-  if (i >= 0) ls.splice(i, 1);
-  else ls.push([a, b]);
+  if (i >= 0) {
+    const routes = doc.value!.routes,
+      idx =
+        routes?.findIndex((r) => connected(r.from, r.to) === connected(a, b)) ??
+        -1;
+    if (routes && idx >= 0) {
+      if (!confirm("取消连线会一并移除这条转移规则。继续吗？")) return;
+      routes.splice(idx, 1);
+    }
+    ls.splice(i, 1);
+  } else ls.push([a, b]);
 }
 function num(e: Event, max = 9999) {
   const el = e.target as HTMLInputElement;
@@ -686,7 +711,8 @@ function selectCard(p: Piece) {
     </div>
     <div class="line sectionTitle">
       <h2>最近草稿</h2>
-      <button @click="open(bridge())">示例 · 河谷造桥</button
+      <button @click="open(workshop())">示例 · 陶器工坊</button
+      ><button @click="open(bridge())">示例 · 河谷造桥</button
       ><button @click="open(forest(true))">示例 · 林场建房</button>
     </div>
     <p class="hint" v-if="!desktop">
@@ -727,6 +753,12 @@ function selectCard(p: Piece) {
       :selected="current"
       :focus="focusBoard"
       @focused="focusBoard = false"
+      @inspect="
+        (i) => {
+          go(3);
+          inspect = i;
+        }
+      "
       @hover="dropTarget = $event"
       @transfer="transfer"
       @prototype="
@@ -803,7 +835,7 @@ function selectCard(p: Piece) {
         <article>{{ resolved(doc) }}</article></template
       >
       <template v-if="doc.tool === 3"
-        ><FlowLab :d="doc" @edit="locate" />
+        ><FlowLab :inspect="inspect" :d="doc" @edit="locate" />
         <article>
           <h3>最多能交易几次？</h3>
           <label
@@ -1124,6 +1156,9 @@ function selectCard(p: Piece) {
           <p v-if="current.flow?.binding">
             {{ current.flow.binding }} ·
             {{ current.flow.override ? "局部覆盖" : "跟随公式" }}
+          </p>
+          <p v-if="current.flow?.role === 'pool'">
+            连接两个库存后，可在设计实验室设置转移方向、门槛与概率。
           </p>
           <button v-if="current.flow" @click="go(3)">
             分析资源收支 ↗

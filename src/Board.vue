@@ -3,6 +3,8 @@ import { computed, ref, onMounted, onUnmounted, shallowRef, watch } from "vue";
 import type { Draft, Piece } from "./model";
 import { frames, visiblePieces } from "./stage";
 import { amountOf } from "./variables";
+import Ink from "./Ink.vue";
+import { connected } from "./network";
 import { direction } from "./flow";
 import { resolved, roles } from "./model";
 const props = defineProps<{
@@ -12,6 +14,7 @@ const props = defineProps<{
 }>();
 const emit = defineEmits<{
   focused: [];
+  inspect: [index: number];
   hover: [n: number];
   transfer: [ids: string[], n: number];
   prototype: [ids: string[]];
@@ -35,7 +38,11 @@ onMounted(() => {
   width.value = surface.value!.clientWidth;
   height.value = surface.value!.clientHeight;
   observer.observe(surface.value!);
-  if (!props.focus && zones.value.length) fit();
+  if (
+    !props.focus &&
+    (zones.value.length || props.d.ink?.length || props.d.routes?.length)
+  )
+    fit();
   if (props.focus) {
     center();
     emit("focused");
@@ -74,16 +81,23 @@ const visible = computed(() => {
     .map((b) => b.p);
 });
 const byId = computed(() => new Map(shown.value.map((p) => [p.id, p])));
+const transfers = computed(
+  () => new Map(props.d.routes?.map((r) => [connected(r.from, r.to), r])),
+);
 const segments = computed(() =>
   props.d.links.flatMap(([s, t]) => {
     const a = byId.value.get(s),
       b = byId.value.get(t);
     if (!a || !b) return [];
+    const route = transfers.value.size
+      ? transfers.value.get(connected(s, t))
+      : undefined;
     return [
       {
         a,
         b,
-        dir: direction(a, b),
+        route,
+        dir: route ? (route.from === s ? 1 : -1) : direction(a, b),
         l: Math.min(a.x, b.x),
         r: Math.max(a.x, b.x) + 220,
         t: Math.min(a.y, b.y),
@@ -245,7 +259,7 @@ function zoom(e: WheelEvent) {
   z.value = k;
 }
 function fit() {
-  if (!bounds.value.length) return;
+  if (!bounds.value.length && !props.d.ink?.length) return;
   let l = Infinity,
     t = Infinity,
     r = -Infinity,
@@ -256,6 +270,13 @@ function fit() {
     r = Math.max(r, p.x + 244);
     b = Math.max(b, p.y + 172);
   }
+  for (const stroke of props.d.ink ?? [])
+    for (const [u, v] of stroke.points) {
+      l = Math.min(l, u - 20);
+      t = Math.min(t, v - 48);
+      r = Math.max(r, u + 20);
+      b = Math.max(b, v + 20);
+    }
   const w = surface.value!.clientWidth,
     h = surface.value!.clientHeight - 68;
   z.value = Math.max(0.2, Math.min(1, w / (r - l), h / (b - t)));
@@ -325,15 +346,26 @@ function center() {
           >
             <path fill="#186654" d="M0 0L6 3L0 6Z" />
           </marker>
+          <marker
+            id="routeArrow"
+            markerWidth="7"
+            markerHeight="7"
+            refX="3"
+            refY="3"
+            orient="auto"
+          >
+            <path fill="#a64e24" d="M0 0L6 3L0 6Z" />
+          </marker>
         </defs>
-        <g v-for="({ a, b, dir }, i) in edges" :key="i">
+        <g v-for="({ a, b, dir, route }, i) in edges" :key="i">
           <polyline
             v-if="dir"
             :points="arrow(dir === 1 ? a : b, dir === 1 ? b : a)"
             fill="none"
-            stroke="#186654"
+            :stroke="route ? '#a64e24' : '#186654'"
+            :stroke-dasharray="route && route.chance < 100 ? '8 4' : undefined"
             stroke-width="3"
-            marker-mid="url(#flow)"
+            :marker-mid="route ? 'url(#routeArrow)' : 'url(#flow)'"
           />
           <line
             v-else
@@ -344,6 +376,30 @@ function center() {
             stroke="#7b998b"
             stroke-width="3"
           />
+          <text
+            v-if="route"
+            text-anchor="middle"
+            role="button"
+            tabindex="0"
+            :aria-label="
+              '调试转移 ' + (route.name || route.cost + '换' + route.gain)
+            "
+            style="pointer-events: auto; cursor: pointer"
+            @pointerdown.stop
+            @click.stop="emit('inspect', d.routes!.indexOf(route))"
+            @keydown.enter.prevent="emit('inspect', d.routes!.indexOf(route))"
+            :x="(pos(a).x + pos(b).x) / 2 + 110"
+            :y="(pos(a).y + pos(b).y) / 2 + 54"
+            font-size="14"
+            font-weight="bold"
+            fill="#873e1e"
+            stroke="#fff6e6"
+            stroke-width="6"
+            stroke-linejoin="round"
+            paint-order="stroke"
+          >
+            {{ route.name.slice(0, 6) || "转移" }} · {{ route.chance }}%
+          </text>
         </g>
       </svg>
       <button
@@ -368,6 +424,7 @@ function center() {
         ><span>{{ resolved(d, p) }}</span>
       </button>
     </div>
+    <Ink :d="d" :x="x" :y="y" :z="z" :region="region" />
     <div v-if="group.length > 1" class="groupTools" @pointerdown.stop>
       <b>已选 {{ group.length }}</b
       ><button @click="arrange(true)">横排</button
@@ -413,7 +470,7 @@ function center() {
   flex-wrap: wrap;
   position: absolute;
   right: 12px;
-  top: 10px;
+  top: 58px;
   display: flex;
   gap: 4px;
   align-items: center;

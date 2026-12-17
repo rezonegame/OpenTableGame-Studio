@@ -199,3 +199,63 @@ export function bridge() {
     "# 河谷造桥\n\n各资源每轮固定获得 1 份，再分别抛硬币，正面多得 1 份。木材、石料各满 2 份即可造桥。第一轮掷出两个正面的概率为 25%，最迟第二轮造桥。";
   return d;
 }
+
+export function workshop() {
+  const d = create();
+  d.title = "陶器工坊";
+  const clay = piece("陶土", "note", 385, 55, "满 3 份可开窑，消耗 2 份。");
+  const pot = piece(
+    "陶器",
+    "note",
+    385,
+    330,
+    "开窑成功得到 2 件，失败得到 1 件。",
+  );
+  const coins = piece(
+    "钱袋",
+    "note",
+    40,
+    330,
+    "卖出 1 件陶器，获得 3 枚金币。",
+  );
+  const field = piece("采土场", "note", 40, 55, "每轮提供 {采土量} 份陶土。");
+  const goal = piece("扩建", "note", 40, 590, "存够 6 枚金币。");
+  d.variables = [{ name: "采土量", value: 2 }];
+  field.flow = { role: "income", amount: 2, binding: "采土量" };
+  clay.flow = { role: "pool", amount: 0 };
+  pot.flow = { role: "pool", amount: 0 };
+  coins.flow = { role: "pool", amount: 0 };
+  goal.flow = { role: "goal", amount: 6 };
+  d.items = [clay, pot, coins, field, goal];
+  d.links = [
+    [field.id, clay.id],
+    [clay.id, pot.id],
+    [pot.id, coins.id],
+    [coins.id, goal.id],
+  ];
+  d.routes = [
+    {
+      from: clay.id,
+      to: pot.id,
+      cost: 2,
+      gain: 2,
+      threshold: 3,
+      chance: 65,
+      miss: 1,
+      name: "开窑",
+    },
+    {
+      from: pot.id,
+      to: coins.id,
+      cost: 1,
+      gain: 3,
+      threshold: 1,
+      chance: 100,
+      miss: 0,
+      name: "出售",
+    },
+  ];
+  d.rules =
+    "# 陶器工坊\n\n每轮采集 {采土量} 份陶土。按开窑、出售的顺序各尝试一次。陶土不少于 3 份时支付 2 份，掷 1–100，点数不超过 65 得 2 件陶器，否则得 1 件。每轮最多卖 1 件旧陶器换 3 枚金币。新产出下轮才可使用。攒够 6 枚金币即可扩建。";
+  return d;
+}

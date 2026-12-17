@@ -34,14 +34,32 @@ export type Move = {
   draw: string;
   amount: number;
 };
-export type Phase = { name: string; once: boolean; moves: Move[] };
+export type Bid = {
+  pay: string;
+  reward: string;
+  max: number;
+  amount: number;
+  lower: boolean;
+};
+export type Floor = { id: string; min: number; immediate: boolean };
+export type Phase = {
+  name: string;
+  once: boolean;
+  moves: Move[];
+  required?: boolean;
+  bid?: Bid;
+};
 export type Sequence = {
   rounds: number;
   rotate: boolean;
   goal: number;
   resources: Resource[];
   phases: Phase[];
-  run?: { key: string; seed: number; choices: number[] };
+  triggers?: { card: string; id: string; delta: number }[];
+  recycle?: string[];
+  floors?: Floor[];
+  review?: string;
+  run?: { key: string; seed: number; choices: number[]; bonus?: number[] };
 };
 export function resource(name = "新资源", start = 0, weight = 0): Resource {
   return {
@@ -107,6 +125,20 @@ export function validSequence(s?: Sequence) {
     int(s.rounds, 99, 1) &&
     int(s.goal) &&
     flag(s.rotate) &&
+    (s.review === undefined || (str(s.review) && s.review.length <= 500)) &&
+    (s.triggers === undefined ||
+      list(
+        s.triggers,
+        128,
+        (t) => str(t.card) && str(t.id) && int(t.delta, 9999, -9999),
+      )) &&
+    (s.recycle === undefined || list(s.recycle, 128, str)) &&
+    (s.floors === undefined ||
+      list(
+        s.floors,
+        16,
+        (f) => str(f.id) && int(f.min, 9999, 1) && flag(f.immediate),
+      )) &&
     list(
       s.resources,
       32,
@@ -127,6 +159,17 @@ export function validSequence(s?: Sequence) {
       (p) =>
         str(p.name) &&
         flag(p.once) &&
+        (p.required === undefined || flag(p.required)) &&
+        (p.bid === undefined ||
+          (!!p.bid &&
+            str(p.bid.pay) &&
+            str(p.bid.reward) &&
+            int(p.bid.max, 20, 1) &&
+            int(p.bid.amount, 999, 1) &&
+            flag(p.bid.lower) &&
+            !p.once &&
+            Array.isArray(p.moves) &&
+            !p.moves.length)) &&
         list(
           p.moves,
           32,
@@ -148,6 +191,8 @@ export function validSequence(s?: Sequence) {
     (r === undefined ||
       (!!r &&
         str(r.key) &&
+        (r.bonus === undefined ||
+          list(r.bonus, 99, (n) => int(n, 9999, -9999))) &&
         int(r.seed, 999999, 1) &&
         list(r.choices, 4096, (n) => int(n, 31, -1))))
   );
@@ -170,22 +215,33 @@ export function scenario(d: Draft, s: Sequence) {
     rounds: s.rounds,
     goal: s.goal,
     rotate: s.rotate,
+    triggers: s.triggers,
+    recycle: s.recycle,
+    floors: s.floors,
+    review: s.review?.trim() || undefined,
     resources: s.resources.map((v) => ({
       ...v,
       start: v.coins ? startCoins(d) : v.start,
     })),
     phases: s.phases.map((p) => ({
       ...p,
-      moves: p.moves.map((m) => ({
-        ...m,
-        effects: m.effects.map((e) => ({
-          ...e,
-          delta: e.price ? -d.price : e.delta,
-        })),
-      })),
+      moves: p.bid
+        ? bidOptions(p.bid)
+        : p.moves.map((m) => ({
+            ...m,
+            effects: m.effects.map((e) => ({
+              ...e,
+              delta: e.price ? -d.price : e.delta,
+            })),
+          })),
     })),
     piles,
   };
+}
+function bidOptions(b: Bid) {
+  return Array.from({ length: b.max + 1 }, (_, n) =>
+    move("出价 " + n, [{ id: b.pay, min: 0, delta: -n }]),
+  );
 }
 export type Scenario = ReturnType<typeof scenario>;
 export function concerns(c: Scenario) {
@@ -199,7 +255,30 @@ export function concerns(c: Scenario) {
       errors.add("资源名不能为空或重复");
     if (v.limit && v.start > v.limit) errors.add(v.name + " 开局超过上限");
   }
+  for (const t of c.triggers ?? []) {
+    if (!c.piles.some((p) => p.cards.some((v) => v.id === t.card)))
+      errors.add("抽牌触发缺少当前方案可抽取的卡牌");
+    if (!c.resources.some((v) => v.id === t.id)) errors.add("抽牌触发缺少资源");
+  }
+  for (const f of c.floors ?? []) {
+    const r = c.resources.find((v) => v.id === f.id);
+    if (!r?.shared) errors.add("共同失败条件需要全桌共享资源");
+    else if (r.limit && f.min > r.limit)
+      errors.add(r.name + " 的失败底线超过上限");
+  }
   for (const p of c.phases) {
+    if (p.bid) {
+      const b = p.bid;
+      if (
+        b.pay === b.reward ||
+        [b.pay, b.reward].some(
+          (id) => !c.resources.some((v) => v.id === id && !v.shared),
+        )
+      )
+        errors.add(p.name + " 需要两种不同的个人资源");
+    }
+    if (p.required && !p.moves.length)
+      errors.add(p.name + " 必须至少包含一个行动");
     if (!p.name.trim()) errors.add("请填写阶段名");
     for (const m of p.moves) {
       if (!m.name.trim()) errors.add(p.name + " 有未命名行动");
@@ -234,6 +313,47 @@ export function effectText(c: Scenario, m: Move) {
       .join("，") || "无数值变化"
   );
 }
+function label(c: Scenario, id: string) {
+  return c.resources.find((v) => v.id === id)?.name ?? "缺失资源";
+}
+export function bidText(c: Scenario, b: Bid) {
+  return (
+    "每人暗投 0–" +
+    b.max +
+    " " +
+    label(c, b.pay) +
+    "，全部提交后同时揭示并各付所报金额。最高者获得 " +
+    b.amount +
+    " " +
+    label(c, b.reward) +
+    "（不超过上限）。同价" +
+    (b.lower ? "优先奖励资源较少者，再" : "") +
+    "按本轮行动顺序决定，全部出零也结算。"
+  );
+}
+export function floorText(c: Scenario, f: Floor) {
+  return (
+    (f.immediate ? "开局及每次行动后" : "终局计分前") +
+    "，" +
+    label(c, f.id) +
+    " 低于 " +
+    f.min +
+    " 则全员失败"
+  );
+}
+export function settlement(c: Scenario) {
+  return [
+    ...(c.floors ?? []).map((f) => floorText(c, f)),
+    c.goal ? "达到 " + c.goal + " 分提前进入结算。" : "末轮结束后结算。",
+    c.review
+      ? "仅基础分，待人工裁定 · " +
+        c.review +
+        "。确认加减分后按总分排名，同分共享。"
+      : "未触发共同失败时总分最高者获胜，同分共享。",
+  ]
+    .join("。")
+    .replaceAll("。。", "。");
+}
 export function instructions(c: Scenario) {
   return [
     "## 回合流程",
@@ -242,7 +362,7 @@ export function instructions(c: Scenario) {
       c.rounds +
       " 轮 · " +
       (c.rotate ? "每轮顺移起始玩家" : "起始玩家固定") +
-      "。每次选择一项行动或跳过，资源不能为负或超过上限。抽牌不放回。",
+      "。每次选一项行动，允许跳过的阶段可放弃行动。资源不能为负或超过上限。抽出的牌进入弃牌堆，未编排的牌文需人工处理。",
     ...c.resources.map(
       (v) =>
         "- " +
@@ -260,13 +380,32 @@ export function instructions(c: Scenario) {
         "　" +
         p.name +
         "（" +
-        (p.once ? "起始玩家执行一次" : "依次每人一次") +
+        (p.bid
+          ? "暗标"
+          : (p.once ? "起始玩家执行一次" : "依次每人一次") +
+            (p.required ? " · 必须执行" : " · 可跳过")) +
         "）",
-      ...p.moves.map((m) => "- " + m.name + " · " + effectText(c, m)),
+      ...(p.bid
+        ? [bidText(c, p.bid)]
+        : p.moves.map((m) => "- " + m.name + " · " + effectText(c, m))),
     ]),
-    c.goal
-      ? "行动后达到 " + c.goal + " 分提前结束。总分最高者获胜，同分共享。"
-      : "轮次结束后总分最高者获胜，同分共享。",
+    ...c.piles
+      .filter((p) => c.recycle?.includes(p.name))
+      .map((p) => p.name + " 抽空后，下次抽取时将弃牌洗回。"),
+    ...(c.triggers ?? []).map(
+      (t) =>
+        "抽到「" +
+        (c.piles.flatMap((p) => p.cards).find((v) => v.id === t.card)?.name ??
+          "缺失卡牌") +
+        "」时，" +
+        (c.resources.find((r) => r.id === t.id)?.shared ? "全桌" : "行动玩家") +
+        "的" +
+        label(c, t.id) +
+        (t.delta >= 0 ? " +" : " ") +
+        t.delta +
+        "（限制在资源范围内）。",
+    ),
+    settlement(c),
   ].join("\n\n");
 }
 export type Policy = "random" | "priority";
@@ -275,6 +414,7 @@ export function simulate(
   seed: number,
   choices: number[],
   policy?: Policy,
+  bonus?: number[],
 ) {
   let round = 1,
     phaseIndex = 0,
@@ -290,6 +430,11 @@ export function simulate(
     left: p.cards.reduce((sum, v) => sum + v.n, 0),
   }));
   const indexes = new Map(c.resources.map((v, i) => [v.id, i]));
+  const triggers = new Map<string, NonNullable<Scenario["triggers"]>>();
+  for (const t of c.triggers ?? []) {
+    if (!triggers.has(t.card)) triggers.set(t.card, []);
+    triggers.get(t.card)!.push(t);
+  }
   const actor = () => ((c.rotate ? round - 1 : 0) + turn) % c.players;
   const score = (n: number) =>
     c.resources.reduce(
@@ -308,13 +453,48 @@ export function simulate(
         return r.name + " 还差 " + (Math.max(e.min, -e.delta) - v);
       if (r.limit && v + e.delta > r.limit) return r.name + " 将超过上限";
     }
-    if (m.draw && (piles.find((v) => v.name === m.draw)?.left ?? 0) < m.amount)
+    if (
+      m.draw &&
+      !c.recycle?.includes(m.draw) &&
+      (piles.find((v) => v.name === m.draw)?.left ?? 0) < m.amount
+    )
       return m.draw + " 余牌不足";
     return "";
   }
-  let invalid = false;
+  const bids: { player: number; amount: number }[] = [];
+  let invalid = false,
+    failure = "",
+    stalled = "";
+  function checkFloor(end: boolean) {
+    const f = c.floors?.find(
+      (v) => (v.immediate || end) && slots[indexes.get(v.id)!]?.[0] < v.min,
+    );
+    if (f) {
+      failure =
+        "全员失败 · " +
+        label(c, f.id) +
+        " " +
+        slots[indexes.get(f.id)!][0] +
+        " < " +
+        f.min +
+        (f.immediate ? "（即时检查）" : "（终局检查）");
+      done = true;
+    }
+  }
+  function locked() {
+    const p = c.phases[phaseIndex];
+    if (!done && p?.required && !p.bid && p.moves.every((m) => reason(m))) {
+      stalled = p.name + " 必须执行，但无合法行动";
+      done = true;
+      forced[phaseIndex]++;
+      visits[phaseIndex]++;
+    }
+  }
   const path: number[] = [],
-    forced = Array(c.phases.length).fill(0) as number[];
+    forced = Array(c.phases.length).fill(0) as number[],
+    visits = [...forced];
+  checkFloor(false);
+  locked();
   let strategy = Math.imul(seed, 2654435761) >>> 0;
   for (let step = 0; step < (policy ? 4096 : choices.length); step++) {
     if (done && policy) break;
@@ -333,13 +513,60 @@ export function simulate(
     }
     path.push(choice);
     const m = phase?.moves[choice];
-    if (done || !phase || (choice !== -1 && (!m || reason(m)))) {
+    if (
+      done ||
+      !phase ||
+      (choice === -1 ? phase.required || phase.bid : !m || reason(m))
+    ) {
       invalid = true;
       break;
     }
+    visits[phaseIndex]++;
     const player = actor(),
       cards: string[] = [];
-    if (m) {
+    if (phase.bid) {
+      const b = phase.bid;
+      bids.push({ player, amount: choice });
+      if (bids.length < c.players) {
+        turn++;
+        continue;
+      }
+      const pay = slots[indexes.get(b.pay)!],
+        rewardIndex = indexes.get(b.reward)!,
+        reward = slots[rewardIndex];
+      const win = bids.reduce((a, v) =>
+        v.amount > a.amount ||
+        (v.amount === a.amount &&
+          b.lower &&
+          reward[v.player] < reward[a.player])
+          ? v
+          : a,
+      );
+      for (const offer of bids) pay[offer.player] -= offer.amount;
+      const gain = Math.min(
+        b.amount,
+        (c.resources[rewardIndex].limit || Infinity) - reward[win.player],
+      );
+      reward[win.player] += gain;
+      if (!policy)
+        log.push(
+          "第 " +
+            round +
+            " 轮 · " +
+            phase.name +
+            " · 揭示 " +
+            bids
+              .map((v) => "P" + (v.player + 1) + " 投 " + v.amount)
+              .join(" / ") +
+            " · 玩家 " +
+            (win.player + 1) +
+            " 获得 " +
+            gain +
+            " " +
+            label(c, b.reward),
+        );
+      bids.length = 0;
+    } else if (m) {
       for (const e of m.effects) {
         const i = indexes.get(e.id)!;
         slots[i][c.resources[i].shared ? 0 : player] += e.delta;
@@ -347,17 +574,34 @@ export function simulate(
       if (m.draw) {
         const pile = piles.find((v) => v.name === m.draw)!;
         for (let i = 0; i < m.amount; i++) {
+          if (!pile.left && c.recycle?.includes(pile.name)) {
+            pile.counts = pile.cards.map((v) => v.n);
+            pile.left = pile.counts.reduce((a, b) => a + b, 0);
+            if (!policy) cards.push("洗回 " + pile.name);
+          }
           random = (Math.imul(random, 1664525) + 1013904223) >>> 0;
           let k = Math.floor((random / 4294967296) * pile.left),
             j = 0;
           while (k >= pile.counts[j]) k -= pile.counts[j++];
           pile.counts[j]--;
           pile.left--;
-          cards.push(pile.cards[j].name);
+          if (!policy) cards.push(pile.cards[j].name);
+          for (const t of triggers.get(pile.cards[j].id) ?? []) {
+            const ri = indexes.get(t.id)!,
+              resource = c.resources[ri],
+              who = resource.shared ? 0 : player,
+              old = slots[ri][who];
+            slots[ri][who] = Math.max(
+              0,
+              Math.min(resource.limit || Infinity, old + t.delta),
+            );
+            if (!policy)
+              cards.push(resource.name + " " + old + "→" + slots[ri][who]);
+          }
         }
       }
     }
-    if (!policy)
+    if (!policy && !phase.bid)
       log.push(
         "第 " +
           round +
@@ -369,8 +613,11 @@ export function simulate(
           (m ? m.name + "（" + effectText(c, m) + "）" : "跳过") +
           (cards.length ? " · " + cards.join("、") : ""),
       );
+    checkFloor(false);
+    if (done) continue;
     if (c.goal && scores().some((n) => n >= c.goal)) {
       done = true;
+      checkFloor(true);
       continue;
     }
     if (++turn >= (phase.once ? 1 : c.players)) {
@@ -385,17 +632,58 @@ export function simulate(
         }
       }
     }
+    if (done) checkFloor(true);
+    else locked();
   }
-  const points = scores(),
+  const canReview = !!(done && c.review && !failure && !stalled);
+  if (
+    bonus &&
+    (!canReview ||
+      bonus.length !== c.players ||
+      bonus.some((v) => !int(v, 9999, -9999)))
+  )
+    invalid = true;
+  const pending = canReview && !bonus;
+  const points = scores().map(
+      (v, i) => v + (canReview && !invalid && bonus ? bonus[i] : 0),
+    ),
     best = Math.max(...points);
+  const winners =
+    done && !invalid && !pending && !failure && !stalled
+      ? points.flatMap((v, i) => (v === best ? [i + 1] : []))
+      : [];
+  const verdict = invalid
+    ? "步骤无效"
+    : failure ||
+      stalled ||
+      (pending
+        ? "仅基础分，待人工裁定 · " + c.review
+        : done
+          ? "获胜玩家 " + winners.join("、")
+          : "");
+  if (bonus && !invalid)
+    log.push(
+      "人工裁定 · " +
+        c.review +
+        " · " +
+        bonus
+          .map((v, i) => "P" + (i + 1) + " " + (v > 0 ? "+" : "") + v)
+          .join(" / "),
+    );
   return {
+    failure,
+    stalled,
+    pending,
+    verdict,
+    visits,
+    submitted: bids.length,
     invalid,
     path,
     forced,
     done,
     slots,
     scores: points,
-    winners: points.flatMap((v, i) => (v === best ? [i + 1] : [])),
+    winners,
     actor: actor(),
     phaseIndex,
     round,
@@ -414,7 +702,12 @@ export function survey(
 ) {
   const scores = Array<number>(c.players).fill(0),
     wins = [...scores],
-    forced = Array<number>(c.phases.length).fill(0);
+    forced = Array<number>(c.phases.length).fill(0),
+    visits = [...forced];
+  let failed = 0,
+    pending = 0,
+    stalled = 0,
+    lossExample: { seed: number; choices: number[] } | undefined;
   let rounds = 0,
     draws = 0,
     steps = 0,
@@ -427,15 +720,32 @@ export function survey(
     for (const [j, v] of g.scores.entries()) scores[j] += v;
     for (const w of g.winners) wins[w - 1] += 1 / g.winners.length;
     if (g.winners.length > 1) draws++;
+    if (g.failure) {
+      failed++;
+      lossExample ??= { seed: n, choices: g.path };
+    }
+    if (g.pending) pending++;
+    if (g.stalled) stalled++;
+    for (const [j, v] of g.visits.entries()) visits[j] += v;
     steps += g.path.length;
     for (const [i, v] of g.forced.entries()) forced[i] += v;
     if (!example && g.forced.some((v) => v > 0))
       // Stop immediately before the first forced pass to show its cause.
-      example = { seed: n, choices: g.path.slice(0, g.path.indexOf(-1)) };
+      example = {
+        seed: n,
+        choices: g.path.includes(-1)
+          ? g.path.slice(0, g.path.indexOf(-1))
+          : g.path,
+      };
     rounds += g.round;
   }
   function summary() {
     return {
+      visits,
+      failed,
+      pending,
+      stalled,
+      lossExample,
       players: scores.map((score, i) => ({
         score: score / count,
         win: wins[i] / count,

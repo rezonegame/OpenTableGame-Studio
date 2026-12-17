@@ -44,6 +44,7 @@ function jump(id: string) {
   else if (d.atlas?.tiles.some((t) => t.id === id)) editTile(id);
   else go(4);
 }
+import council from "../examples/tidal-council-05.json?raw";
 import { expedition } from "./expedition";
 import { pileName, stacks } from "./engine";
 const SequencePanel = defineAsyncComponent(() => import("./Sequence.vue")),
@@ -1043,7 +1044,8 @@ function selectCard(p: Piece) {
         <div class="actions">
           <button class="primary" @click="input?.click()">导入 JSON</button
           ><button @click="resourcesOpen = true">设计资源库</button
-          ><Inventory /><input
+          ><button @click="open(imported(council))">示例 · 潮汐议会</button>
+          <Inventory /><input
             ref="input"
             type="file"
             accept=".json"

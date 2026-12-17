@@ -1,0 +1,838 @@
+{
+  "id": "d46c0f98-7e0a-4ec5-810a-ad6b3c9753f5",
+  "version": 1,
+  "title": "潮汐议会 · 联合防线",
+  "date": 1797525810873,
+  "tool": 11,
+  "coins": 6,
+  "setup": {
+    "profiles": [
+      {
+        "name": "三方议事",
+        "players": 3,
+        "tables": 2,
+        "coins": 5,
+        "bank": 20,
+        "fixed": false,
+        "cards": {
+          "17146930-fc0a-4d58-b2bc-16dabcdfedac": 6,
+          "72c43a6e-5935-45a5-b13a-3ce9b8fccfb7": 6,
+          "1d6cbf09-e2a3-476f-b024-7228f76e5a2e": 6,
+          "7cc19f36-eccf-4266-91c0-8d505ca94fd9": 3,
+          "ed70303e-3336-4e52-9fcc-7dca85d0e999": 3
+        },
+        "layout": {
+          "w": 1200,
+          "h": 800,
+          "objects": [
+            {
+              "name": "玩家 1",
+              "w": 150,
+              "h": 95,
+              "role": "piece",
+              "round": false,
+              "x": 225,
+              "y": 20,
+              "id": "a11783c8-731a-4fcc-a526-846cb9c2197c"
+            },
+            {
+              "name": "玩家 2",
+              "w": 150,
+              "h": 95,
+              "role": "piece",
+              "round": false,
+              "x": 825,
+              "y": 20,
+              "id": "523762f7-0a85-4fa8-ac3f-403ecd1ef068"
+            },
+            {
+              "name": "玩家 3",
+              "w": 150,
+              "h": 95,
+              "role": "piece",
+              "round": false,
+              "x": 225,
+              "y": 685,
+              "id": "472b1420-606d-4945-b4f7-6d95cb585438"
+            },
+            {
+              "name": "公共市场",
+              "w": 200,
+              "h": 110,
+              "role": "slot",
+              "round": false,
+              "x": 500,
+              "y": 345,
+              "id": "fa6b3052-ac26-45ed-a373-746dfd243302"
+            },
+            {
+              "name": "起始牌堆",
+              "w": 63,
+              "h": 88,
+              "role": "piece",
+              "round": false,
+              "x": 720,
+              "y": 356,
+              "id": "10afb262-9c3a-471f-9e2b-6f083e4a5151"
+            },
+            {
+              "name": "方形版图",
+              "w": 168,
+              "h": 48,
+              "role": "piece",
+              "round": false,
+              "x": 520,
+              "y": 190,
+              "source": "map/square",
+              "id": "11fc7caf-605e-4bf8-b140-3d3e488b1dd5"
+            },
+            {
+              "name": "朔潮",
+              "w": 63,
+              "h": 88,
+              "role": "piece",
+              "round": false,
+              "x": 270,
+              "y": 347,
+              "source": "5a01d7eb-06aa-4e8f-bf6d-51d1d247200c",
+              "id": "a3bb56f4-f52f-40ca-8a3c-ee61cbf593cf"
+            },
+            {
+              "name": "沿岸通行证",
+              "w": 63,
+              "h": 88,
+              "role": "piece",
+              "round": false,
+              "x": 370,
+              "y": 347,
+              "source": "17146930-fc0a-4d58-b2bc-16dabcdfedac",
+              "id": "847667b8-2146-4a5c-ad59-6a822ad65c76"
+            },
+            {
+              "name": "筑堤人",
+              "w": 63,
+              "h": 88,
+              "role": "piece",
+              "round": false,
+              "x": 850,
+              "y": 347,
+              "source": "7e8aa6cb-e45e-49e6-81b0-60c291586fc9",
+              "id": "4d7609e4-8c69-4483-bd6d-5230894cae47"
+            }
+          ],
+          "players": 3
+        }
+      },
+      {
+        "name": "四港议事",
+        "players": 4,
+        "tables": 1,
+        "coins": 5,
+        "bank": 20,
+        "fixed": false,
+        "cards": {
+          "17146930-fc0a-4d58-b2bc-16dabcdfedac": 8,
+          "72c43a6e-5935-45a5-b13a-3ce9b8fccfb7": 8,
+          "1d6cbf09-e2a3-476f-b024-7228f76e5a2e": 8,
+          "7cc19f36-eccf-4266-91c0-8d505ca94fd9": 4,
+          "ed70303e-3336-4e52-9fcc-7dca85d0e999": 4
+        }
+      }
+    ],
+    "selected": 1,
+    "mode": "single",
+    "supplies": [
+      {
+        "id": "gold",
+        "name": "金币",
+        "per": 0,
+        "extra": 0,
+        "own": 0,
+        "borrow": 0,
+        "other": 0,
+        "print": true
+      },
+      {
+        "id": "dd3fbc25-8ad9-4196-88fd-8461fb9016ab",
+        "name": "木料",
+        "per": 5,
+        "extra": 0,
+        "own": 0,
+        "borrow": 0,
+        "other": 0,
+        "print": true
+      },
+      {
+        "id": "0b5d1745-8a55-4e86-aa20-bb8ba079a396",
+        "name": "盐",
+        "per": 5,
+        "extra": 0,
+        "own": 0,
+        "borrow": 0,
+        "other": 0,
+        "print": true
+      }
+    ]
+  },
+  "price": 2,
+  "items": [
+    {
+      "id": "ab01a65c-0b94-4a73-993b-13b536bb2261",
+      "title": "风险共担",
+      "text": "第六轮后堤防低于 6 全体失败。",
+      "n": 1,
+      "x": 100,
+      "y": 100,
+      "kind": "note",
+      "price": null
+    },
+    {
+      "id": "c7125790-6760-430a-aac6-4e867c0622a0",
+      "title": "暗标分权",
+      "text": "同时出价，平局比较声望，再比顺位。",
+      "n": 1,
+      "x": 360.5,
+      "y": 314,
+      "kind": "note",
+      "price": null
+    },
+    {
+      "id": "5a01d7eb-06aa-4e8f-bf6d-51d1d247200c",
+      "title": "朔潮",
+      "text": "水位急升。照常扣除 2 点堤防。",
+      "n": 3,
+      "x": 40,
+      "y": 620,
+      "kind": "card",
+      "price": null,
+      "pile": "潮汐"
+    },
+    {
+      "id": "7d776f2b-00a0-4433-b571-68f8111dbff1",
+      "title": "破堤",
+      "text": "潮汐结算时堤防额外减少 1 点。",
+      "n": 2,
+      "x": 290,
+      "y": 620,
+      "kind": "card",
+      "price": null,
+      "pile": "潮汐"
+    },
+    {
+      "id": "43a215a8-61d7-4ed3-b50e-836384e1d82f",
+      "title": "回流",
+      "text": "潮汐结算时堤防额外恢复 1 点。",
+      "n": 1,
+      "x": 540,
+      "y": 620,
+      "kind": "card",
+      "price": null,
+      "pile": "潮汐"
+    },
+    {
+      "id": "17146930-fc0a-4d58-b2bc-16dabcdfedac",
+      "title": "沿岸通行证",
+      "text": "公开后弃置，作为本次履约的航线记录。",
+      "n": 8,
+      "x": 790,
+      "y": 620,
+      "kind": "card",
+      "price": null,
+      "pile": "航线"
+    },
+    {
+      "id": "72c43a6e-5935-45a5-b13a-3ce9b8fccfb7",
+      "title": "盐场通行证",
+      "text": "公开后弃置，作为本次履约的航线记录。",
+      "n": 8,
+      "x": 40,
+      "y": 800,
+      "kind": "card",
+      "price": null,
+      "pile": "航线"
+    },
+    {
+      "id": "1d6cbf09-e2a3-476f-b024-7228f76e5a2e",
+      "title": "灯船通行证",
+      "text": "公开后弃置，作为本次履约的航线记录。",
+      "n": 8,
+      "x": 290,
+      "y": 800,
+      "kind": "card",
+      "price": null,
+      "pile": "航线"
+    },
+    {
+      "id": "7e8aa6cb-e45e-49e6-81b0-60c291586fc9",
+      "title": "筑堤人",
+      "text": "终局时堤防至少 8 得 3 分。",
+      "n": 2,
+      "x": 540,
+      "y": 800,
+      "kind": "card",
+      "price": null,
+      "pile": "密约"
+    },
+    {
+      "id": "de7038f5-cb6c-490c-b814-a6fcbdc4dd11",
+      "title": "盐商",
+      "text": "终局时持盐至少 2 得 3 分。",
+      "n": 2,
+      "x": 790,
+      "y": 800,
+      "kind": "card",
+      "price": null,
+      "pile": "密约"
+    },
+    {
+      "id": "908ac559-9685-4368-9708-a8ede19a71dc",
+      "title": "议长",
+      "text": "终局时金币至少 6 得 3 分。",
+      "n": 2,
+      "x": 40,
+      "y": 980,
+      "kind": "card",
+      "price": null,
+      "pile": "密约"
+    },
+    {
+      "id": "7cc19f36-eccf-4266-91c0-8d505ca94fd9",
+      "title": "集市",
+      "text": "支付 {价格} 枚金币换 2 份盐。",
+      "n": 4,
+      "x": 290,
+      "y": 980,
+      "kind": "card",
+      "price": null,
+      "pile": "速查"
+    },
+    {
+      "id": "ed70303e-3336-4e52-9fcc-7dca85d0e999",
+      "title": "船坞",
+      "text": "支付 1 木料和 1 盐得 3 声望。",
+      "n": 4,
+      "x": 540,
+      "y": 980,
+      "kind": "card",
+      "price": null,
+      "pile": "速查"
+    }
+  ],
+  "links": [
+    [
+      "c7125790-6760-430a-aac6-4e867c0622a0",
+      "ab01a65c-0b94-4a73-993b-13b536bb2261"
+    ]
+  ],
+  "rules": "# 潮汐议会 · 联合防线\n\n每人领 5 金币、1 木料及两张速查，秘密抽一份密约。堤防从 8 开始。起始玩家随机，推演中记为玩家 1。六轮内尽量提升声望，同时共同维护堤防。\n\n## 议事顺序\n每轮开始强制结算潮汐，将扣减与潮汐牌效果合计后检查堤防。暗标统一揭示后进行生产与履约。航线牌公开后弃置。终局先检查堤防，再揭示密约，每人最多加分一次。\n\n## 牌堆\n潮汐 · [[牌库:潮汐]]\n航线 · [[牌库:航线]]\n密约 · [[牌库:密约]]\n速查 · [[牌库:速查]]\n\n[[流程]]\n\n{{桌面}}",
+  "plays": [],
+  "made": {},
+  "sequence": {
+    "rounds": 6,
+    "goal": 0,
+    "rotate": true,
+    "resources": [
+      {
+        "id": "024ff9a4-e05f-4d15-bc5f-d2e2cbe69fce",
+        "name": "金币",
+        "start": 0,
+        "coins": true,
+        "shared": false,
+        "weight": 0,
+        "limit": 12
+      },
+      {
+        "id": "41a5893c-f34a-4146-a0bc-22ba57497f01",
+        "name": "木料",
+        "start": 1,
+        "coins": false,
+        "shared": false,
+        "weight": 0,
+        "limit": 5
+      },
+      {
+        "id": "60b21894-5aed-442e-bcb6-12b7c9bb76d3",
+        "name": "盐",
+        "start": 0,
+        "coins": false,
+        "shared": false,
+        "weight": 0,
+        "limit": 5
+      },
+      {
+        "id": "55a9d621-79e9-4637-9196-06e71f28ae29",
+        "name": "堤防",
+        "start": 8,
+        "coins": false,
+        "shared": true,
+        "weight": 0,
+        "limit": 12
+      },
+      {
+        "id": "cbd3b4c0-801e-432f-b4f8-7d4e35ab6622",
+        "name": "声望",
+        "start": 0,
+        "coins": false,
+        "shared": false,
+        "weight": 1,
+        "limit": 0
+      }
+    ],
+    "phases": [
+      {
+        "name": "潮汐",
+        "once": true,
+        "moves": [
+          {
+            "name": "潮水来袭",
+            "effects": [
+              {
+                "id": "55a9d621-79e9-4637-9196-06e71f28ae29",
+                "delta": -2,
+                "min": 0
+              }
+            ],
+            "draw": "潮汐",
+            "amount": 1
+          }
+        ],
+        "required": true
+      },
+      {
+        "name": "暗标",
+        "once": false,
+        "moves": [],
+        "bid": {
+          "pay": "024ff9a4-e05f-4d15-bc5f-d2e2cbe69fce",
+          "reward": "cbd3b4c0-801e-432f-b4f8-7d4e35ab6622",
+          "max": 2,
+          "amount": 1,
+          "lower": true
+        }
+      },
+      {
+        "name": "生产",
+        "once": false,
+        "moves": [
+          {
+            "name": "伐木",
+            "effects": [
+              {
+                "id": "41a5893c-f34a-4146-a0bc-22ba57497f01",
+                "delta": 2,
+                "min": 0
+              }
+            ],
+            "draw": "",
+            "amount": 1
+          },
+          {
+            "name": "制盐",
+            "effects": [
+              {
+                "id": "024ff9a4-e05f-4d15-bc5f-d2e2cbe69fce",
+                "delta": 1,
+                "min": 0,
+                "price": true
+              },
+              {
+                "id": "60b21894-5aed-442e-bcb6-12b7c9bb76d3",
+                "delta": 2,
+                "min": 0
+              }
+            ],
+            "draw": "",
+            "amount": 1
+          },
+          {
+            "name": "征税",
+            "effects": [
+              {
+                "id": "024ff9a4-e05f-4d15-bc5f-d2e2cbe69fce",
+                "delta": 3,
+                "min": 0
+              }
+            ],
+            "draw": "",
+            "amount": 1
+          }
+        ]
+      },
+      {
+        "name": "履约",
+        "once": false,
+        "moves": [
+          {
+            "name": "交货",
+            "effects": [
+              {
+                "id": "41a5893c-f34a-4146-a0bc-22ba57497f01",
+                "delta": -1,
+                "min": 0
+              },
+              {
+                "id": "60b21894-5aed-442e-bcb6-12b7c9bb76d3",
+                "delta": -1,
+                "min": 0
+              },
+              {
+                "id": "cbd3b4c0-801e-432f-b4f8-7d4e35ab6622",
+                "delta": 3,
+                "min": 0
+              }
+            ],
+            "draw": "航线",
+            "amount": 1
+          },
+          {
+            "name": "修筑",
+            "effects": [
+              {
+                "id": "41a5893c-f34a-4146-a0bc-22ba57497f01",
+                "delta": -1,
+                "min": 0
+              },
+              {
+                "id": "55a9d621-79e9-4637-9196-06e71f28ae29",
+                "delta": 2,
+                "min": 0
+              },
+              {
+                "id": "cbd3b4c0-801e-432f-b4f8-7d4e35ab6622",
+                "delta": 1,
+                "min": 0
+              }
+            ],
+            "draw": "",
+            "amount": 1
+          },
+          {
+            "name": "护航",
+            "effects": [
+              {
+                "id": "60b21894-5aed-442e-bcb6-12b7c9bb76d3",
+                "delta": -1,
+                "min": 0
+              },
+              {
+                "id": "024ff9a4-e05f-4d15-bc5f-d2e2cbe69fce",
+                "delta": 2,
+                "min": 0
+              },
+              {
+                "id": "cbd3b4c0-801e-432f-b4f8-7d4e35ab6622",
+                "delta": 1,
+                "min": 0
+              }
+            ],
+            "draw": "航线",
+            "amount": 1
+          }
+        ]
+      }
+    ],
+    "floors": [
+      {
+        "id": "55a9d621-79e9-4637-9196-06e71f28ae29",
+        "min": 2,
+        "immediate": true
+      },
+      {
+        "id": "55a9d621-79e9-4637-9196-06e71f28ae29",
+        "min": 6,
+        "immediate": false
+      }
+    ],
+    "review": "每人揭示密约，达成者加 3 分，未达成者加 0 分",
+    "triggers": [
+      {
+        "card": "7d776f2b-00a0-4433-b571-68f8111dbff1",
+        "id": "55a9d621-79e9-4637-9196-06e71f28ae29",
+        "delta": -1
+      },
+      {
+        "card": "43a215a8-61d7-4ed3-b50e-836384e1d82f",
+        "id": "55a9d621-79e9-4637-9196-06e71f28ae29",
+        "delta": 1
+      }
+    ]
+  },
+  "tokenMade": {},
+  "tileMade": {},
+  "atlas": {
+    "tiles": [
+      {
+        "id": "f6746b58-cee6-4fe0-a7fe-bc71a79574b0",
+        "shape": "square",
+        "title": "0",
+        "text": "",
+        "color": "#ffffff",
+        "n": 0
+      },
+      {
+        "id": "23588159-bccb-4072-9b7d-17377a04adab",
+        "shape": "square",
+        "title": "1",
+        "text": "",
+        "color": "#ffffff",
+        "n": 0
+      },
+      {
+        "id": "9cf83597-fb74-449e-b113-6c41c159b717",
+        "shape": "square",
+        "title": "2",
+        "text": "",
+        "color": "#ffffff",
+        "n": 0
+      },
+      {
+        "id": "8d8bd52f-d8be-402c-88a2-12c71e83fd80",
+        "shape": "square",
+        "title": "3",
+        "text": "",
+        "color": "#ffffff",
+        "n": 0
+      },
+      {
+        "id": "638dc6f4-5018-4b34-93d7-ab56cc077ee6",
+        "shape": "square",
+        "title": "4",
+        "text": "",
+        "color": "#ffffff",
+        "n": 0
+      },
+      {
+        "id": "7e7fe400-7c33-40d3-b15c-6c7459d88d1d",
+        "shape": "square",
+        "title": "5",
+        "text": "",
+        "color": "#ffffff",
+        "n": 0
+      },
+      {
+        "id": "93f6c4c1-07a8-43e0-a431-11975231a8fd",
+        "shape": "square",
+        "title": "6",
+        "text": "",
+        "color": "#ffffff",
+        "n": 0
+      },
+      {
+        "id": "1c499603-5cdc-4081-95c1-0ef84dd1e8dc",
+        "shape": "square",
+        "title": "7",
+        "text": "",
+        "color": "#ffffff",
+        "n": 0
+      },
+      {
+        "id": "5edd6718-50ae-4ebd-9dda-aaa3b6dff681",
+        "shape": "square",
+        "title": "8",
+        "text": "",
+        "color": "#ffffff",
+        "n": 0
+      },
+      {
+        "id": "e24215ee-bfef-46f4-9358-5f0c07d7afda",
+        "shape": "square",
+        "title": "9",
+        "text": "",
+        "color": "#ffffff",
+        "n": 0
+      },
+      {
+        "id": "b51e22a6-934a-442f-83ff-2da81da4f42a",
+        "shape": "square",
+        "title": "10",
+        "text": "",
+        "color": "#ffffff",
+        "n": 0
+      },
+      {
+        "id": "cbfd2fe0-0cd8-4044-8ad1-7fff09429c95",
+        "shape": "square",
+        "title": "11",
+        "text": "",
+        "color": "#ffffff",
+        "n": 0
+      },
+      {
+        "id": "7b99ed31-c1e0-4dee-8ab0-4e8b921917f9",
+        "shape": "square",
+        "title": "12",
+        "text": "",
+        "color": "#ffffff",
+        "n": 0
+      },
+      {
+        "id": "2a701552-9cf7-406f-b457-2e7d49ef610c",
+        "shape": "square",
+        "title": "13",
+        "text": "",
+        "color": "#ffffff",
+        "n": 0
+      }
+    ],
+    "square": [
+      "f6746b58-cee6-4fe0-a7fe-bc71a79574b0",
+      "23588159-bccb-4072-9b7d-17377a04adab",
+      "9cf83597-fb74-449e-b113-6c41c159b717",
+      "8d8bd52f-d8be-402c-88a2-12c71e83fd80",
+      "638dc6f4-5018-4b34-93d7-ab56cc077ee6",
+      "7e7fe400-7c33-40d3-b15c-6c7459d88d1d",
+      "93f6c4c1-07a8-43e0-a431-11975231a8fd",
+      "1c499603-5cdc-4081-95c1-0ef84dd1e8dc",
+      "5edd6718-50ae-4ebd-9dda-aaa3b6dff681",
+      "e24215ee-bfef-46f4-9358-5f0c07d7afda",
+      "b51e22a6-934a-442f-83ff-2da81da4f42a",
+      "cbfd2fe0-0cd8-4044-8ad1-7fff09429c95",
+      "7b99ed31-c1e0-4dee-8ab0-4e8b921917f9",
+      "2a701552-9cf7-406f-b457-2e7d49ef610c"
+    ],
+    "hex": [
+      "",
+      "",
+      "",
+      "",
+      "",
+      "",
+      "",
+      "",
+      "",
+      "",
+      "",
+      "",
+      "",
+      "",
+      "",
+      "",
+      "",
+      "",
+      "",
+      "",
+      "",
+      "",
+      "",
+      ""
+    ],
+    "grids": {
+      "square": {
+        "cols": 7,
+        "rows": 2,
+        "size": 24
+      }
+    }
+  },
+  "table": {
+    "w": 1200,
+    "h": 800,
+    "objects": [
+      {
+        "name": "玩家 1",
+        "w": 150,
+        "h": 95,
+        "role": "piece",
+        "round": false,
+        "x": 225,
+        "y": 20,
+        "id": "7576aa81-2bd5-4774-984d-6e75e97e6247"
+      },
+      {
+        "name": "玩家 2",
+        "w": 150,
+        "h": 95,
+        "role": "piece",
+        "round": false,
+        "x": 825,
+        "y": 20,
+        "id": "ef5f28e1-3881-467c-8c1b-b164760763d7"
+      },
+      {
+        "name": "玩家 3",
+        "w": 150,
+        "h": 95,
+        "role": "piece",
+        "round": false,
+        "x": 225,
+        "y": 685,
+        "id": "71c90845-855a-4f37-93b9-3a116319c9db"
+      },
+      {
+        "name": "玩家 4",
+        "w": 150,
+        "h": 95,
+        "role": "piece",
+        "round": false,
+        "x": 825,
+        "y": 685,
+        "id": "265cbc2e-8ebe-42fc-badb-ec6c7460f4f1"
+      },
+      {
+        "name": "公共市场",
+        "w": 200,
+        "h": 110,
+        "role": "slot",
+        "round": false,
+        "x": 500,
+        "y": 345,
+        "id": "b657ae19-37cf-4da6-ba4a-27f04bf3886a"
+      },
+      {
+        "name": "起始牌堆",
+        "w": 63,
+        "h": 88,
+        "role": "piece",
+        "round": false,
+        "x": 720,
+        "y": 356,
+        "id": "42977fc5-dd02-42eb-bcbb-6bfa96e41f33"
+      },
+      {
+        "name": "方形版图",
+        "w": 168,
+        "h": 48,
+        "role": "piece",
+        "round": false,
+        "x": 520,
+        "y": 190,
+        "source": "map/square",
+        "id": "ce779c55-63eb-4305-8b60-6c34b4bf1bc2"
+      },
+      {
+        "name": "朔潮",
+        "w": 63,
+        "h": 88,
+        "role": "piece",
+        "round": false,
+        "x": 270,
+        "y": 347,
+        "source": "5a01d7eb-06aa-4e8f-bf6d-51d1d247200c",
+        "id": "b3461898-0406-4983-b0d8-ffcb3fe6702c"
+      },
+      {
+        "name": "沿岸通行证",
+        "w": 63,
+        "h": 88,
+        "role": "piece",
+        "round": false,
+        "x": 370,
+        "y": 347,
+        "source": "17146930-fc0a-4d58-b2bc-16dabcdfedac",
+        "id": "820e82a8-5b9b-47a7-a4b6-601e17c5a83c"
+      },
+      {
+        "name": "筑堤人",
+        "w": 63,
+        "h": 88,
+        "role": "piece",
+        "round": false,
+        "x": 850,
+        "y": 347,
+        "source": "7e8aa6cb-e45e-49e6-81b0-60c291586fc9",
+        "id": "1caafbe2-89c5-42e6-9264-22ce4ba52be6"
+      }
+    ],
+    "players": 4
+  }
+}

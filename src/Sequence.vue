@@ -3,6 +3,9 @@ import { ref, computed } from "vue";
 import type { Draft } from "./model";
 import {
   concerns,
+  bidText,
+  floorText,
+  settlement,
   phase,
   resource,
   move,
@@ -36,10 +39,72 @@ const changed = computed(
 );
 const game = computed(() =>
   c.value && run.value && !errors.value.length && !changed.value
-    ? simulate(c.value, run.value.seed, run.value.choices)
+    ? simulate(
+        c.value,
+        run.value.seed,
+        run.value.choices,
+        undefined,
+        run.value.bonus,
+      )
     : undefined,
 );
 const status = ref("");
+const personal = computed(
+  () => s.value?.resources.filter((v) => !v.shared) ?? [],
+);
+const shared = computed(() => s.value?.resources.filter((v) => v.shared) ?? []);
+const available = computed(
+  () =>
+    c.value?.piles.flatMap((p) =>
+      p.cards.map((card) => ({
+        id: card.id,
+        title: p.name + " · " + card.name,
+      })),
+    ) ?? [],
+);
+function recyclePile(name: string) {
+  const seq = s.value!;
+  if (seq.recycle?.includes(name))
+    seq.recycle = seq.recycle.filter((n) => n !== name);
+  else if ((seq.recycle?.length ?? 0) < 128) (seq.recycle ??= []).push(name);
+}
+const bidPhase = computed(() =>
+  game.value && !game.value.done
+    ? c.value?.phases[game.value.phaseIndex]?.bid
+    : undefined,
+);
+const handoff = ref(false);
+const bonus = ref<number[]>([]);
+function addBid() {
+  const p = phase("暗标");
+  p.bid = {
+    pay: personal.value[0].id,
+    reward: personal.value.at(-1)!.id,
+    amount: 1,
+    max: 2,
+    lower: true,
+  };
+  step.value = stages.value.push(p) - 1;
+}
+function duplicate(m: Move) {
+  const copy: Move = JSON.parse(JSON.stringify(m));
+  copy.name += " · 副本";
+  active.value.moves.push(copy);
+}
+function undo() {
+  const r = run.value!;
+  if (r.bonus) delete r.bonus;
+  else r.choices.pop();
+  status.value = "";
+  handoff.value = false;
+  bonus.value = [];
+}
+function confirmScore() {
+  if (!game.value?.pending) return;
+  run.value!.bonus = game.value.scores.map((_, i) => bonus.value[i] ?? 0);
+  bonus.value = [];
+}
+
 function init(demo: boolean) {
   const n = sequence();
   if (!demo) {
@@ -52,13 +117,15 @@ function init(demo: boolean) {
 function replay(r: { seed: number; choices: number[] }) {
   if (
     run.value?.choices.length &&
-    !confirm("使用有阻塞的样本覆盖当前推演步骤？")
+    !confirm("使用选中的试算样本覆盖当前推演步骤？")
   )
     return;
   s.value!.run = { ...r, key: JSON.stringify(c.value) };
   seed.value = r.seed;
   tab.value = 2;
-  status.value = "已定位到首次没有合法行动的时刻，可撤回并尝试其他选择。";
+  status.value = "已载入试算样本，可撤回并尝试其他选择。";
+  handoff.value = false;
+  bonus.value = [];
 }
 function start() {
   if (errors.value.length) return;
@@ -67,6 +134,8 @@ function start() {
     !confirm("重新初始化推演？将清空当前推演步骤，已归档记录不受影响。")
   )
     return;
+  handoff.value = false;
+  bonus.value = [];
   s.value!.run = {
     key: JSON.stringify(c.value),
     seed: seed.value,
@@ -100,7 +169,13 @@ function choose(i: number) {
     run.value!.choices.length >= 4096
   )
     return;
+  if (i < 0 && (bidPhase.value || stages.value[game.value.phaseIndex].required))
+    return;
+  const bidding = !!bidPhase.value;
   run.value!.choices.push(i);
+  handoff.value = bidding && !!game.value?.submitted;
+  if (bidding && document.activeElement instanceof HTMLElement)
+    document.activeElement.blur();
   status.value = "";
 }
 function link() {
@@ -112,11 +187,9 @@ const summary = computed(() => {
   return g
     ? [
         "## 机制推演 · " + c.value!.profile + " · 种子 " + run.value!.seed,
-        "玩家得分　" +
+        (g.pending ? "基础分　" : "玩家得分　") +
           g.scores.map((v, i) => "P" + (i + 1) + " " + v).join(" / "),
-        g.done
-          ? "获胜玩家 " + g.winners.join("、")
-          : "第 " + g.round + " 轮中途记录",
+        g.done ? g.verdict : "第 " + g.round + " 轮中途记录",
         ...g.log,
       ].join("\n\n")
     : "";
@@ -189,10 +262,14 @@ async function report() {
           >
             <small
               >{{ String(i + 1).padStart(2, "0") }}　{{
-                v.once ? "一次" : "每人"
+                v.bid ? "暗标" : v.once ? "一次" : "每人"
               }}</small
             ><b>{{ v.name || "未命名阶段" }}</b
-            ><small>{{ v.moves.length }} 项行动</small>
+            ><small>{{
+              v.bid
+                ? "同时揭示"
+                : v.moves.length + " 项行动" + (v.required ? " · 必选" : "")
+            }}</small>
           </button>
           <button
             :disabled="stages.length >= 32"
@@ -200,11 +277,28 @@ async function report() {
           >
             ＋ 阶段
           </button>
+          <button
+            :disabled="stages.length >= 32 || personal.length < 2"
+            title="需要两种个人资源"
+            aria-label="＋ 暗标"
+            @click="addBid"
+          >
+            ＋ 暗标<small>{{
+              personal.length < 2 ? "需两种个人资源" : "同时揭示"
+            }}</small>
+          </button>
         </div>
         <template v-if="active">
           <div class="bar">
             <input aria-label="阶段名称" v-model="active.name" /><label
+              v-if="!active.bid"
               ><input type="checkbox" v-model="active.once" />仅起始玩家</label
+            >
+            <label v-if="!active.bid"
+              ><input
+                type="checkbox"
+                v-model="active.required"
+              />必须执行</label
             >
             <button :disabled="!index" @click="shift(-1)">前移</button
             ><button :disabled="index === stages.length - 1" @click="shift(1)">
@@ -212,11 +306,46 @@ async function report() {
             </button>
             <button @click="discard(index)">删除阶段</button>
           </div>
+          <section v-if="active.bid" class="studioBox">
+            <h3>暗标结算</h3>
+            <div class="bar">
+              <label
+                >支付资源<select v-model="active.bid.pay">
+                  <option v-for="r in personal" :key="r.id" :value="r.id">
+                    {{ r.name }}
+                  </option>
+                </select></label
+              >
+              <Qty v-model="active.bid.max" :min="1" :max="20">最高出价</Qty>
+              <label
+                >奖励资源<select v-model="active.bid.reward">
+                  <option v-for="r in personal" :key="r.id" :value="r.id">
+                    {{ r.name }}
+                  </option>
+                </select></label
+              >
+              <Qty v-model="active.bid.amount" :min="1" :max="999"
+                >奖励数量</Qty
+              >
+              <label
+                ><input
+                  type="checkbox"
+                  v-model="active.bid.lower"
+                />同价时奖励资源较少者优先</label
+              >
+            </div>
+            <p>{{ bidText(c, active.bid) }}</p>
+          </section>
           <section class="studioBox" v-for="(m, i) in active.moves" :key="i">
             <div class="bar">
               <input aria-label="行动名称" v-model="m.name" /><span>{{
                 effectText(c, c.phases[index].moves[i])
               }}</span
+              ><button
+                :disabled="active.moves.length >= 32"
+                @click="duplicate(m)"
+              >
+                复制行动</button
               ><button @click="active.moves.splice(i, 1)">移除行动</button>
             </div>
             <div v-for="(e, j) in m.effects" class="bar effect" :key="j">
@@ -260,6 +389,7 @@ async function report() {
             </div>
           </section>
           <button
+            v-if="!active.bid"
             @click="active.moves.push(move())"
             :disabled="active.moves.length >= 32"
           >
@@ -276,9 +406,45 @@ async function report() {
               ><input type="checkbox" v-model="s.rotate" />轮换起始玩家</label
             >
           </div>
-          <p>
-            每轮按阶段顺序进行。每个行动机会可选一项行动或跳过。达到目标分或完成末轮后结算，最高分获胜，同分共享。
-          </p>
+          <h3>结算顺序</h3>
+          <div v-for="(f, i) in s.floors" :key="i" class="bar effect">
+            <label
+              >共同失败资源<select v-model="f.id">
+                <option v-for="r in shared" :key="r.id" :value="r.id">
+                  {{ r.name }}
+                </option>
+              </select></label
+            >
+            <Qty v-model="f.min" :min="1">低于</Qty>
+            <label
+              ><input
+                type="checkbox"
+                v-model="f.immediate"
+              />开局及行动后立即检查</label
+            >
+            <span>{{ floorText(c, f) }}</span
+            ><button @click="s.floors!.splice(i, 1)">移除条件</button>
+          </div>
+          <button
+            :disabled="!shared.length || (s.floors?.length ?? 0) >= 16"
+            @click="
+              (s.floors ??= []).push({
+                id: shared[0].id,
+                min: 1,
+                immediate: false,
+              })
+            "
+          >
+            ＋ 共同失败条件
+          </button>
+          <small v-if="!shared.length"> 先创建全桌共享资源</small>
+          <label class="review"
+            >终局人工裁定<input
+              v-model="s.review"
+              maxlength="500"
+              placeholder="留空自动计分，例如每份达成的密约加 3 分"
+          /></label>
+          <p class="ruling">{{ settlement(c) }}</p>
         </div>
         <section class="studioBox" v-for="(r, i) in s.resources" :key="r.id">
           <div class="bar">
@@ -289,11 +455,16 @@ async function report() {
             >
             <button
               :disabled="
+                s.triggers?.some((t) => t.id === r.id) ||
+                s.floors?.some((f) => f.id === r.id) ||
+                stages.some(
+                  (p) => p.bid?.pay === r.id || p.bid?.reward === r.id,
+                ) ||
                 stages.some((p) =>
                   p.moves.some((m) => m.effects.some((e) => e.id === r.id)),
                 )
               "
-              title="已被行动引用的资源需先移除对应效果"
+              title="请先移除关联的行动、暗标或失败条件"
               @click="s.resources.splice(i, 1)"
             >
               删除资源
@@ -312,6 +483,64 @@ async function report() {
         >
           ＋ 资源
         </button>
+        <section
+          class="studioBox"
+          v-if="c.piles.length || s.triggers?.length || s.recycle?.length"
+        >
+          <h3>抽牌与弃牌</h3>
+          <p>
+            行动抽出的牌进入弃牌堆。按下列顺序执行触发效果，个人资源作用于当前玩家，超出上下限时取边界值。
+          </p>
+          <div class="bar">
+            <label
+              v-for="name in new Set([
+                ...c.piles.map((p) => p.name),
+                ...(s.recycle ?? []),
+              ])"
+              :key="name"
+            >
+              <input
+                type="checkbox"
+                :checked="s.recycle?.includes(name)"
+                @change="recyclePile(name)"
+              />{{ name }} 抽空后洗回</label
+            >
+          </div>
+          <div class="bar effect" v-for="(t, i) in s.triggers" :key="i">
+            <label
+              >抽到<select v-model="t.card">
+                <option v-for="v in available" :key="v.id" :value="v.id">
+                  {{ v.title }}
+                </option>
+              </select></label
+            >
+            <label
+              >触发资源<select v-model="t.id">
+                <option v-for="v in s.resources" :key="v.id" :value="v.id">
+                  {{ v.name }}
+                </option>
+              </select></label
+            >
+            <Qty v-model="t.delta" :min="-9999">触发增减</Qty>
+            <button @click="s.triggers!.splice(i, 1)">移除触发</button>
+          </div>
+          <button
+            :disabled="
+              !available.length ||
+              !s.resources.length ||
+              (s.triggers?.length ?? 0) >= 128
+            "
+            @click="
+              (s.triggers ??= []).push({
+                card: available[0].id,
+                id: s.resources[0].id,
+                delta: 1,
+              })
+            "
+          >
+            ＋ 抽牌触发
+          </button>
+        </section>
       </template>
       <Survey
         v-else-if="tab === 3"
@@ -342,11 +571,26 @@ async function report() {
             <h2>
               {{
                 game.done
-                  ? "推演结束 · 获胜玩家 " + game.winners.join("、")
+                  ? game.pending
+                    ? "仅基础分，待人工裁定"
+                    : game.stalled
+                      ? "推演暂停 · 强制行动阻塞"
+                      : "推演结束 · " + game.verdict
                   : stages[game.phaseIndex].name + "　玩家 " + (game.actor + 1)
               }}
             </h2>
-            <div v-if="!game.done" class="bar">
+            <p v-if="game.pending">{{ c.review }}</p>
+            <p v-if="game.stalled">
+              {{ game.stalled }} · {{ game.blocked.join(" / ") }}
+            </p>
+            <p v-if="bidPhase">
+              已提交 {{ game.submitted }} / {{ c.players }} ·
+              传递设备，最后一人提交时揭示。草稿会保存出价。
+            </p>
+            <button v-if="bidPhase && handoff" @click="handoff = false">
+              玩家 {{ game.actor + 1 }} 开始出价
+            </button>
+            <div v-else-if="!game.done" class="bar">
               <button
                 v-for="(m, i) in c.phases[game.phaseIndex].moves"
                 :key="i"
@@ -358,6 +602,7 @@ async function report() {
                   game.blocked[i] || effectText(c, m)
                 }}</small></button
               ><button
+                v-if="!bidPhase && !stages[game.phaseIndex].required"
                 @click="choose(-1)"
                 :disabled="run.choices.length >= 4096"
               >
@@ -365,6 +610,18 @@ async function report() {
               </button>
             </div>
           </div>
+          <div class="bar studioBox" v-if="game.pending">
+            <Qty
+              v-for="(_, i) in game.scores"
+              :key="i"
+              :model-value="bonus[i] ?? 0"
+              :min="-9999"
+              @update:model-value="bonus[i] = $event"
+              >玩家 {{ i + 1 }} 加减分</Qty
+            >
+            <button class="primary" @click="confirmScore">确认裁定</button>
+          </div>
+          <div class="ruling" v-if="game.log.length">{{ game.log.at(-1) }}</div>
           <p v-if="run.choices.length >= 4096" class="warn">
             已达 4096 步，请先归档。
           </p>
@@ -376,7 +633,7 @@ async function report() {
                   <th v-for="v in s.resources" :key="v.id">
                     {{ v.name }}{{ v.shared ? " · 共享" : "" }}
                   </th>
-                  <th>得分</th>
+                  <th>{{ game.pending ? "基础分" : "得分" }}</th>
                 </tr>
               </thead>
               <tbody>
@@ -398,26 +655,26 @@ async function report() {
           </div>
           <div class="bar">
             <span v-for="p in game.piles" :key="p.name"
-              >{{ p.name }} · 剩 {{ p.left }} 张</span
-            ><button
-              :disabled="!run.choices.length"
-              @click="
-                run.choices.pop();
-                status = '';
-              "
-            >
-              撤回一步</button
+              >{{ p.name }} · 剩 {{ p.left }} 张 · 弃
+              {{ p.cards.reduce((n, v) => n + v.n, 0) - p.left }} 张</span
+            ><button :disabled="!run.choices.length" @click="undo">
+              {{ run.bonus ? "撤回裁定" : "撤回一步" }}</button
             ><button @click="archive">归档到试玩</button
             ><button @click="report">导出推演记录</button>
           </div>
           <p role="status">{{ status }}</p>
-          <p
-            v-for="(v, i) in game.log.slice(-30).reverse()"
-            :key="i"
-            class="log"
-          >
-            {{ v }}
-          </p>
+          <details v-if="game.log.length > 1">
+            <summary>
+              近期记录 · {{ game.log.length }} 条，导出可查看全部
+            </summary>
+            <p
+              v-for="(v, i) in game.log.slice(-30).reverse()"
+              :key="i"
+              class="log"
+            >
+              {{ v }}
+            </p>
+          </details>
         </template>
       </template>
       <div class="end" v-if="tab < 2">
@@ -427,6 +684,39 @@ async function report() {
   </div>
 </template>
 <style scoped>
+.seq .seg {
+  position: sticky;
+  top: 0;
+  z-index: 2;
+  box-shadow: 0 0 0 3px #f4f7f6;
+}
+@media (any-pointer: coarse) {
+  .seq .seg button {
+    min-height: 36px !important;
+  }
+}
+.review {
+  display: grid;
+  gap: 5px;
+  margin: 14px 0;
+}
+.ruling {
+  padding: 10px 13px;
+  color: #125447;
+  background: #e7f5ef;
+  border-left: 3px solid #248572;
+  border-radius: 5px;
+  margin: 10px 0;
+  overflow-wrap: anywhere;
+}
+.seq h3 {
+  margin: 10px 0;
+}
+.seq summary {
+  cursor: pointer;
+  color: #44665e;
+  padding: 8px 0;
+}
 .seq {
   font-size: 14px;
   line-height: 1.55;

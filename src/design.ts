@@ -64,6 +64,7 @@ function validTrial(v?: Trial) {
   );
 }
 export type Study = {
+  stages?: { name: string; visits: number; forced: number }[];
   trial?: Trial;
   name: string;
   inputs: string;
@@ -106,6 +107,18 @@ export function validDesign(d: Design) {
       d.studies,
       (v) =>
         validTrial(v.trial) &&
+        (v.stages === undefined ||
+          (Array.isArray(v.stages) &&
+            v.stages.length <= 32 &&
+            v.stages.every(
+              (p: any) =>
+                p &&
+                str(p.name) &&
+                Number.isSafeInteger(p.visits) &&
+                Number.isSafeInteger(p.forced) &&
+                p.forced >= 0 &&
+                p.visits >= p.forced,
+            ))) &&
         str(v.name) &&
         str(v.inputs) &&
         str(v.result) &&

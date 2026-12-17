@@ -75,6 +75,46 @@ const inputs = computed(() =>
     "价格 " + props.d.price,
   ].join(" · "),
 );
+const baseline = ref<number>();
+const saved = computed(
+  () => props.d.studies?.filter((s) => s.name === "机制试算" && s.stages) ?? [],
+);
+const base = computed(() => saved.value.find((s) => s.at === baseline.value));
+const ratios = computed(() =>
+  result.value?.forced.map((forced, i) => ({
+    forced,
+    visits: result.value!.visits[i],
+    name: props.c.phases[i].name,
+  })),
+);
+function ratio(i: number) {
+  const r = ratios.value![i],
+    previous = base.value?.stages?.[i];
+  let text =
+    r.name + " · 无可用行动 " + r.forced + " 次 / " + r.visits + " 次机会";
+  if (!r.visits) return text + " · 未进入";
+  const v = (r.forced / r.visits) * 100;
+  text += " · " + v.toFixed(2) + "%";
+  if (!base.value) return text;
+  if (!previous?.visits || previous.name !== r.name)
+    return text + " · 无同序同名基线";
+  const delta = v - (previous.forced / previous.visits) * 100;
+  return text + " · " + (delta > 0 ? "+" : "") + delta.toFixed(2) + " 个百分点";
+}
+const outcomes = computed(() => {
+  const r = result.value;
+  return r
+    ? "全员失败 " +
+        r.failed +
+        " 局 · 强制行动阻塞 " +
+        r.stalled +
+        " 局 · 待人工裁定 " +
+        r.pending +
+        " 局 · 已排名 " +
+        (count.value - r.failed - r.pending - r.stalled) +
+        " 局"
+    : "";
+});
 const report = computed(() => {
   const v = result.value;
   if (!v) return "";
@@ -86,23 +126,25 @@ const report = computed(() => {
       " 局 · " +
       v.steps +
       " 步",
+    outcomes.value,
+    ...(props.c.review ? ["仅基础分，待人工裁定 · " + props.c.review] : []),
     ...v.players.map(
       (p, i) =>
         "玩家 " +
         (i + 1) +
         " · 均分 " +
         p.score.toFixed(2) +
-        " · 获胜份额 " +
-        pct(p.win),
+        (props.c.review ? "" : " · 获胜份额 " + pct(p.win)),
     ),
-    ...v.forced.map(
-      (n, i) => props.c.phases[i].name + " · 无可用行动 " + n + " 次",
-    ),
+    ...(base.value ? ["对照 · " + base.value.inputs] : []),
+    ...v.forced.map((_, i) => ratio(i)),
   ].join("\n");
 });
 function save() {
-  (props.d.studies ??= []).unshift({
+  props.d.studies ??= [];
+  props.d.studies.unshift({
     name: "机制试算",
+    stages: ratios.value,
     inputs: inputs.value,
     result: report.value,
     at: Date.now(),
@@ -129,7 +171,7 @@ async function download() {
   <div class="studioBox survey">
     <h3>检查先手优势与行动阻塞</h3>
     <p>
-      按当前开局连续试算。所有座位使用同一策略，只有无合法行动时才跳过。并列胜利平均分摊，结果仅反映所选策略。抽到的卡牌文本不会自动执行。
+      各座位采用同一策略。无行动时自动跳过，强制阶段阻塞时停止。获胜份额按全部试算局数计算，并列均分。牌面文字不自动执行。
     </p>
     <div class="actions">
       <select v-model="policy" aria-label="试算策略">
@@ -147,20 +189,43 @@ async function download() {
       <h3>
         平均 {{ result.rounds.toFixed(2) }} 轮 · 并列 {{ result.draws }} 局
       </h3>
-      <div class="score" v-for="(p, i) in result.players" :key="i">
-        <b>玩家 {{ i + 1 }}</b
-        ><meter
-          min="0"
-          max="1"
-          :value="p.win"
-          :aria-label="'玩家 ' + (i + 1) + ' 获胜份额'"
-        /><span>{{ pct(p.win) }}</span
-        ><span>均分 {{ p.score.toFixed(2) }}</span>
+      <p class="outcomes">{{ outcomes }}</p>
+      <p v-if="c.review">仅基础分，待人工裁定 · {{ c.review }}</p>
+      <div :class="{ averages: c.review }">
+        <div class="score" v-for="(p, i) in result.players" :key="i">
+          <b>玩家 {{ i + 1 }}</b
+          ><meter
+            v-if="!c.review"
+            min="0"
+            max="1"
+            :value="p.win"
+            :aria-label="'玩家 ' + (i + 1) + ' 获胜份额'"
+          /><span v-if="!c.review">{{ pct(p.win) }}</span
+          ><span>均分 {{ p.score.toFixed(2) }}</span>
+        </div>
       </div>
-      <p v-for="(n, i) in result.forced" :key="i">
-        {{ c.phases[i].name }} · 无可用行动 {{ n }} 次
-      </p>
+      <h3>行动阻塞率</h3>
+      <label v-if="saved.length"
+        >比较已保存的试算<select v-model="baseline" style="max-width: 100%">
+          <option :value="undefined">不比较</option>
+          <option v-for="s in saved" :key="s.at" :value="s.at">
+            {{ new Date(s.at).toLocaleTimeString() }} · {{ s.inputs }}
+          </option>
+        </select></label
+      >
+      <div class="rates" v-for="(n, i) in result.forced" :key="i">
+        <div>{{ ratio(i) }}</div>
+        <div class="linebar">
+          <div :style="{ width: pct(n / (result.visits[i] || 1)) }"></div>
+        </div>
+      </div>
       <div class="actions">
+        <button
+          v-if="result.lossExample"
+          @click="emit('replay', result.lossExample)"
+        >
+          回看共同失败
+        </button>
         <button v-if="result.example" @click="emit('replay', result.example)">
           回看首个阻塞样本</button
         ><button @click="save">保存机制试算</button
@@ -181,6 +246,42 @@ async function download() {
   </details>
 </template>
 <style scoped>
+.averages {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(115px, 1fr));
+  gap: 8px;
+}
+.averages .score {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  background: #f3f7f6;
+  border-radius: 8px;
+  padding: 10px;
+  font-variant-numeric: tabular-nums;
+}
+.rates {
+  font-variant-numeric: tabular-nums;
+  margin: 13px 0;
+}
+.linebar {
+  height: 5px;
+  background: #e9efec;
+  margin-top: 4px;
+  border-radius: 5px;
+  overflow: hidden;
+}
+.linebar div {
+  background: #bd713a;
+  height: 100%;
+}
+.outcomes {
+  padding: 12px;
+  border-radius: 9px;
+  background: #e4f3ec;
+  color: #14564b;
+  font-weight: 600;
+}
 .survey :deep(input) {
   width: 88px;
   display: block;

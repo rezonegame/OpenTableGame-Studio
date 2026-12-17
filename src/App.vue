@@ -12,6 +12,11 @@ import {
   type Piece,
 } from "./model";
 import { desktop, drafts, save, output } from "./io";
+import type { Target } from "./layout";
+import { clearImages } from "./draw";
+const LayoutEditor = defineAsyncComponent(() => import("./LayoutEditor.vue"));
+const FacePreview = defineAsyncComponent(() => import("./FacePreview.vue"));
+const editing = ref<Target>();
 import Layers from "./Layers.vue";
 import Inventory from "./Inventory.vue";
 import Updates from "./Updates.vue";
@@ -162,7 +167,11 @@ function journal() {
   const s = JSON.stringify(d);
   if (s !== before) {
     undo.push(before);
-    if (undo.length > 60) undo.shift();
+    while (
+      undo.length > 1 &&
+      (undo.length > 60 || undo.reduce((s, x) => s + x.length, 0) > 12000000)
+    )
+      undo.shift();
     redo.length = 0;
     before = s;
   }
@@ -209,6 +218,7 @@ function home() {
   persist(doc.value);
   docs.value = [doc.value, ...docs.value.filter((x) => x.id !== doc.value!.id)];
   doc.value = undefined;
+  clearImages();
   notice.value = "";
 }
 window.addEventListener("pagehide", () => {
@@ -279,6 +289,18 @@ async function exportDoc(
   notice.value = "";
   try {
     const d = JSON.parse(JSON.stringify(doc.value)) as Draft;
+    if (ext === "json" && d.media) {
+      const used = new Set(
+        [...d.items, ...(d.atlas?.tiles ?? []), ...(d.templates ?? [])].flatMap(
+          (t) =>
+            t.layout?.layers
+              .filter((l) => l.kind === "image")
+              .map((l) => l.text) ?? [],
+        ),
+      );
+      for (const key of Object.keys(d.media))
+        if (!used.has(key)) delete d.media[key];
+    }
     if (batch) {
       d.items = batch;
       d.title += "-快速原型";
@@ -437,14 +459,41 @@ function selectCard(p: Piece) {
         <div class="deck">
           <button
             class="playing"
+            :style="
+              p.layout
+                ? {
+                    aspectRatio: p.layout.width + '/' + p.layout.height,
+                    padding: '0',
+                    overflow: 'hidden',
+                    alignSelf: 'start',
+                    display: 'block',
+                    position: 'relative',
+                  }
+                : {}
+            "
+            :aria-label="p.layout ? p.title + ' × ' + p.n : undefined"
             v-for="{ p } in cards"
             :key="p.id"
             :class="{ active: current === p }"
             @click="selected = p.id"
           >
-            <i></i><b>{{ p.title }}</b
-            ><span>{{ resolved(doc, p) }}</span
-            ><small>× {{ p.n }}</small>
+            <FacePreview v-if="p.layout" :d="doc" :p="p" /><template v-else
+              ><i></i><b>{{ p.title }}</b
+              ><span>{{ resolved(doc, p) }}</span></template
+            ><small
+              :style="
+                p.layout
+                  ? {
+                      position: 'absolute',
+                      bottom: '2px',
+                      right: '2px',
+                      background: '#fff9',
+                      padding: '0 4px',
+                    }
+                  : {}
+              "
+              >× {{ p.n }}</small
+            >
           </button>
         </div></template
       >
@@ -497,6 +546,7 @@ function selectCard(p: Piece) {
         </article></template
       >
       <Atlas
+        @layout="(t) => (editing = t)"
         v-if="doc.tool === 7 && doc.atlas"
         :d="doc"
         :initial="tileId"
@@ -519,14 +569,18 @@ function selectCard(p: Piece) {
           @print="(only) => exportDoc('pdf', only, false, undefined, 'atlas')"
         />
         <h3>卡牌</h3>
-        <p>63 × 88 mm　·　A4 单面九宫格　·　打印比例 100%</p>
+        <p>默认 63 × 88 mm　·　按尺寸分批拼版　·　打印比例 100%</p>
         <button
           class="row"
           v-for="{ p, n, total } in cards"
           :key="p.id"
           @click="selectCard(p)"
         >
-          <b>{{ p.title }}</b
+          <b
+            >{{ p.title
+            }}<small v-if="p.layout">
+              · {{ p.layout.width }} × {{ p.layout.height }} mm</small
+            ></b
           ><span>共 {{ total }} 张</span
           ><small>{{
             !total ? "本次不用" : n ? "待制作 " + n + " 张" : "已备齐"
@@ -569,6 +623,12 @@ function selectCard(p: Piece) {
         </article></template
       >
     </main>
+    <LayoutEditor
+      v-if="editing"
+      :d="doc"
+      :target="editing"
+      @close="editing = undefined"
+    />
     <Prototype
       v-if="prototyping"
       :d="doc"
@@ -588,6 +648,13 @@ function selectCard(p: Piece) {
       />
       <template v-if="current && doc.tool < 2"
         ><h3>{{ current.kind === "note" ? "便签" : "卡牌" }}属性</h3>
+        <button
+          v-if="current.kind === 'card'"
+          class="primary"
+          @click="editing = current"
+        >
+          视觉排版
+        </button>
         <button v-if="source" @click="locate(source)">
           定位来源 · {{ source.title || "未命名" }}</button
         ><small v-else-if="current.sourceId">来源已移除，保留当前卡面</small>

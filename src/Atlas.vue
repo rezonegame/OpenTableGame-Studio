@@ -1,11 +1,16 @@
 <script setup lang="ts">
 import { computed, ref, watchEffect } from "vue";
 import { colors, geometry, shapes, tile, face, type Shape } from "./atlas";
+import type { Tile } from "./atlas";
 import { paint } from "./paint";
 import type { Draft } from "./model";
 import Qty from "./Qty.vue";
 const props = defineProps<{ d: Draft; initial: string }>();
-const emit = defineEmits<{ kit: []; source: [id: string] }>();
+const emit = defineEmits<{
+  layout: [t: Tile];
+  kit: [];
+  source: [id: string];
+}>();
 const a = computed(() => props.d.atlas!);
 const shape = ref<Shape>(
   a.value.tiles.find((t) => t.id === props.initial)?.shape ??
@@ -28,7 +33,7 @@ watchEffect(() => {
   error.value = "";
   if (!selected.value || !preview.value) return;
   try {
-    paint(preview.value, face(props.d, selected.value));
+    paint(preview.value, face(props.d, selected.value), props.d.media);
   } catch (e) {
     error.value = (e as Error).message;
   }
@@ -46,7 +51,7 @@ const placed = computed(() => {
           key = JSON.stringify(f);
         let entry = cache.get(t.id);
         if (entry?.key !== key) {
-          paint(c, f);
+          paint(c, f, props.d.media);
           entry = { key, url: c.toDataURL() };
           cache.set(t.id, entry);
         }
@@ -145,6 +150,9 @@ function remove() {
       <Teleport to="#tileInspector" defer
         ><div v-if="selected">
           <h3>板块属性</h3>
+          <button class="primary" @click="emit('layout', selected)">
+            视觉排版
+          </button>
           <canvas ref="preview" aria-label="印刷预览"></canvas>
           <p class="warn" v-if="error">{{ error }}</p>
           <label>板块名称<input v-model="selected.title" /></label>

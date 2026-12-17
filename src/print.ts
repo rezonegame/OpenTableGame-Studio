@@ -1,3 +1,5 @@
+import { expand, grid } from "./layout";
+import { draw, ready } from "./draw";
 import { tokenPlan, problem } from "./setup";
 import { PDFDocument } from "pdf-lib";
 import { manifest, resolved, type Draft } from "./model";
@@ -10,51 +12,67 @@ export async function sheet(d: Draft, only: boolean) {
   if (!total) throw Error("没有要打印的卡牌");
   if (total > 900) throw Error("单次最多输出 900 张，请分批制作");
   let page: ReturnType<typeof pdf.addPage>,
-    index = 0;
+    index = 0,
+    last = "";
   for (const { p, n, total: count } of rows) {
     const copies = only ? n : count;
     if (!copies) continue;
     const c = document.createElement("canvas");
-    c.width = 756;
-    c.height = 1056;
-    const g = c.getContext("2d")!;
-    g.fillStyle = "white";
-    g.fillRect(0, 0, 756, 1056);
-    g.strokeStyle = "#87948a";
-    g.lineWidth = 2;
-    g.strokeRect(1, 1, 754, 1054);
-    g.fillStyle = "#183e36";
-    g.fillRect(48, 70, 64, 9);
-    function wrap(s: string, y: number, size: number, limit: number) {
-      g.font = (size > 40 ? "bold " : "") + size + "px sans-serif";
-      let line = "";
-      const flush = () => {
-        if (y > limit)
-          throw Error("「" + p.title + "」文字溢出，请缩短内容后重试");
-        g.fillText(line, 48, y);
-        line = "";
-        y += size * 1.5;
-      };
-      for (const char of s) {
-        if (char === "\n") {
-          flush();
-          continue;
+    const layout = expand(d, p);
+    const { width: w, height: h } = layout ?? { width: 63, height: 88 };
+    if (layout) {
+      await ready(layout, d.media);
+      draw(c, layout, d.media);
+    } else {
+      c.width = 756;
+      c.height = 1056;
+      const g = c.getContext("2d")!;
+      g.fillStyle = "white";
+      g.fillRect(0, 0, 756, 1056);
+      g.strokeStyle = "#87948a";
+      g.lineWidth = 2;
+      g.strokeRect(1, 1, 754, 1054);
+      g.fillStyle = "#183e36";
+      g.fillRect(48, 70, 64, 9);
+      function wrap(s: string, y: number, size: number, limit: number) {
+        g.font = (size > 40 ? "bold " : "") + size + "px sans-serif";
+        let line = "";
+        const flush = () => {
+          if (y > limit)
+            throw Error("「" + p.title + "」文字溢出，请缩短内容后重试");
+          g.fillText(line, 48, y);
+          line = "";
+          y += size * 1.5;
+        };
+        for (const char of s) {
+          if (char === "\n") {
+            flush();
+            continue;
+          }
+          if (g.measureText(line + char).width > 660) flush();
+          line += char;
         }
-        if (g.measureText(line + char).width > 660) flush();
-        line += char;
+        flush();
       }
-      flush();
+      wrap(p.title, 172, 52, 260);
+      wrap(resolved(d, p), 355, 36, 985);
     }
-    wrap(p.title, 172, 52, 260);
-    wrap(resolved(d, p), 355, 36, 985);
+    const spec = w + "x" + h;
+    if (last !== spec) {
+      index = 0;
+      last = spec;
+    }
+    const box = grid(w, h);
     const image = await pdf.embedPng(c.toDataURL());
     for (let i = 0; i < copies; i++) {
-      if (index % 9 === 0) page = pdf.addPage([210 * mm, 297 * mm]);
+      if (index % box.per === 0) page = pdf.addPage([210 * mm, 297 * mm]);
       page!.drawImage(image, {
-        x: (10.5 + (index % 3) * 63) * mm,
-        y: (192.5 - Math.floor((index % 9) / 3) * 88) * mm,
-        width: 63 * mm,
-        height: 88 * mm,
+        x: (box.x + (index % box.cols) * w) * mm,
+        y:
+          (297 - box.y - (1 + Math.floor((index % box.per) / box.cols)) * h) *
+          mm,
+        width: w * mm,
+        height: h * mm,
       });
       index++;
     }
@@ -141,7 +159,8 @@ async function compose(
     let img = cache.get(t.id);
     if (!img) {
       const canvas = document.createElement("canvas");
-      paint(canvas, face(d, t));
+      await ready(t.layout, d.media);
+      paint(canvas, face(d, t), d.media);
       img = await pdf.embedPng(canvas.toDataURL());
       cache.set(t.id, img);
     }

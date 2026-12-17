@@ -1,3 +1,10 @@
+import {
+  libraryValid,
+  layoutValid,
+  expand,
+  type Layout,
+  type Template,
+} from "./layout.ts";
 import { validAtlas, type Atlas } from "./atlas.ts";
 import { validStage, type Stage } from "./stage.ts";
 import {
@@ -26,6 +33,7 @@ export const roles = {
 };
 export type Flow = { role: keyof typeof roles; amount: number | null };
 export type Piece = {
+  layout?: Layout;
   id: string;
   title: string;
   text: string;
@@ -40,6 +48,8 @@ export type Piece = {
   sourceId?: string;
 };
 export type Draft = {
+  templates?: Template[];
+  media?: Record<string, string>;
   id: string;
   version: 1;
   title: string;
@@ -134,7 +144,7 @@ export function manifest(d: Draft) {
   return d.items
     .filter((p) => p.kind === "card")
     .map((p) => {
-      const key = JSON.stringify([p.title, resolved(d, p)]),
+      const key = JSON.stringify(expand(d, p) ?? [p.title, resolved(d, p)]),
         old = d.made[p.id];
       const total = runCount(d, p);
       return {
@@ -151,6 +161,7 @@ export function imported(data: string): Draft {
   if (
     !d ||
     !validAtlas(d.atlas) ||
+    !libraryValid(d) ||
     !validStage(d) ||
     (d.trial !== undefined &&
       (!d.trial ||
@@ -196,6 +207,7 @@ export function imported(data: string): Draft {
       !p ||
       (p.area !== undefined && typeof p.area !== "string") ||
       (p.layer !== undefined && typeof p.layer !== "string") ||
+      !layoutValid(p.layout, d) ||
       typeof p.id !== "string" ||
       ids.has(p.id) ||
       !["card", "note"].includes(p.kind) ||

@@ -1,9 +1,11 @@
+import { expand, type Layout } from "./layout.ts";
 import type { Draft, Piece } from "./model.ts";
 import { quantity } from "./setup.ts";
 export const shapes = { square: "方形", hex: "六角" };
 export type Shape = keyof typeof shapes;
 export const colors = ["#ffffff", "#d9ead7", "#d1e6f4", "#ffe5b6", "#e6ddf7"];
 export type Tile = {
+  layout?: Layout;
   id: string;
   title: string;
   text: string;
@@ -65,6 +67,7 @@ export function validAtlas(a: Atlas | undefined) {
 export function face(d: Draft, t: Tile) {
   return {
     shape: t.shape,
+    layout: expand(d, t),
     title: t.title,
     text: t.text.replaceAll("{价格}", String(t.price ?? d.price)),
     color: t.color,

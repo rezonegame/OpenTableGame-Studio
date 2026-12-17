@@ -1,5 +1,12 @@
+import { draw } from "./draw";
 import { geometry, type Face } from "./atlas.ts";
-export function paint(canvas: HTMLCanvasElement, p: Face) {
+export function paint(
+  canvas: HTMLCanvasElement,
+  p: Face,
+  media?: Record<string, string>,
+) {
+  if (p.layout)
+    return draw(canvas, p.layout, media, p.color, p.shape === "hex", true);
   const hex = p.shape === "hex",
     { h } = geometry(p.shape, 0);
 

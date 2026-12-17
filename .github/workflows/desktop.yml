@@ -42,6 +42,11 @@ jobs:
       - run: npm test
       - run: npm run build
       - run: cargo test --release --manifest-path src-tauri/Cargo.toml
+      - if: runner.os == 'macOS'
+        uses: actions/upload-artifact@v4
+        with:
+          name: Rust-lock
+          path: src-tauri/Cargo.lock
       - run: npm run tauri -- build
         env:
           NO_STRIP: 'true'
@@ -54,7 +59,14 @@ jobs:
           case "$RUNNER_OS" in
             Windows) cp opentablegame-studio.exe ../../../payload/windows-x86_64 ;;
             Linux) cp bundle/appimage/*.AppImage ../../../payload/linux-x86_64 ;;
-            macOS) test "$(uname -m)" = arm64; cp bundle/macos/*.app/Contents/MacOS/opentablegame-studio ../../../payload/macos-aarch64 ;;
+            macOS)
+              test "$(uname -m)" = arm64
+              test -s opentablegame-studio
+              cp opentablegame-studio ../../../payload/macos-aarch64
+              codesign --force --sign - ../../../payload/macos-aarch64
+              codesign --verify ../../../payload/macos-aarch64
+              cp bundle/dmg/*.dmg ../../../payload/Studio-macOS-arm64.dmg
+              ;;
           esac
       - uses: actions/upload-artifact@v4
         with:
@@ -94,6 +106,14 @@ jobs:
           pattern: payload-*
           merge-multiple: true
           path: payload
+      - name: Verify all payloads before signing
+        run: |
+          for f in windows-x86_64 macos-aarch64 linux-x86_64 Studio-macOS-arm64.dmg; do
+            test -s "payload/$f" || exit 1
+          done
+          file payload/windows-x86_64 | grep -F 'PE32+'
+          file payload/macos-aarch64 | grep -F 'Mach-O'
+          file payload/linux-x86_64 | grep -F 'ELF'
       - run: node scripts/sign.mjs
         env:
           STUDIO_RELEASE_KEY: ${{ secrets.STUDIO_RELEASE_KEY }}
@@ -108,6 +128,9 @@ jobs:
             gh release create "$tag" --target "$GITHUB_SHA" --title "$title" --draft --notes-file RELEASE.md
           fi
           gh release upload "$tag" publish/*.otgs --clobber
+          cp payload/windows-x86_64 Studio-Windows-x64.exe
+          cp payload/linux-x86_64 Studio-Linux-x64.AppImage
+          gh release upload "$tag" Studio-Windows-x64.exe Studio-Linux-x64.AppImage payload/Studio-macOS-arm64.dmg --clobber
           gh release upload "$tag" publish/*.signed --clobber
           if [ "$STUDIO_CHANNEL" = stable ]; then
             gh release edit "$tag" --title "$title" --draft=false --prerelease=false --latest --notes-file RELEASE.md

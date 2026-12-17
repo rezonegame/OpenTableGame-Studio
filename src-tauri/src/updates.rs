@@ -1,242 +1,471 @@
 //! Studio update protocol. Only verified releases can be staged. No user-provided URLs.
-use ring::{digest,signature};
-use serde::{Serialize,Deserialize};
-use std::{env,fs,path::{Path,PathBuf},process::Command,time::{Duration,SystemTime,UNIX_EPOCH},sync::{Mutex,atomic::{AtomicBool,Ordering}}};
+use ring::{digest, signature};
+use serde::{Deserialize, Serialize};
+use std::{
+    env, fs,
+    path::{Path, PathBuf},
+    process::Command,
+    sync::{
+        atomic::{AtomicBool, Ordering},
+        Mutex,
+    },
+    time::{Duration, SystemTime, UNIX_EPOCH},
+};
 use tauri_plugin_dialog::DialogExt;
-type Result<T> = std::result::Result<T,String>;
-fn err(e:impl std::fmt::Display)->String {e.to_string()}
-const VERSION:&str=env!("CARGO_PKG_VERSION");
-const LIMIT:usize=400*1024*1024;
-const PUBLIC:&str=include_str!("../update.pub");
-fn build()->u64 {option_env!("STUDIO_BUILD").unwrap_or("0").parse().unwrap_or(0)}
-fn target()->String{ format!("{}-{}",env::consts::OS,env::consts::ARCH) }
-fn now()->u128 {SystemTime::now().duration_since(UNIX_EPOCH).unwrap().as_millis()}
-fn root()->PathBuf {dirs::data_local_dir().expect("no local data directory").join("com.rezonegame.opentablegame").join("versions")}
-fn atomic(path:&Path,data:&[u8])->Result<()> {
-    fs::create_dir_all(path.parent().unwrap()).map_err(err)?;
-    let tmp=path.with_extension(format!("{}.tmp",now()));
-    fs::write(&tmp,data).map_err(err)?;
-    fs::rename(tmp,path).map_err(err)
+type Result<T> = std::result::Result<T, String>;
+fn err(e: impl std::fmt::Display) -> String {
+    e.to_string()
 }
-fn hash(data:&[u8])->String {hex::encode(digest::digest(&digest::SHA256,data))}
-fn channel_ok(s:&str)->bool {matches!(s,"nightly"|"beta"|"stable")}
-#[derive(Clone,Debug,Serialize,Deserialize,PartialEq)]
-pub struct Meta {version:String,build:u64,channel:String,target:String,size:usize,sha256:String,notes:String,schema:u32}
-fn verify(header:&[u8],key:&str)->Result<Meta>{
-    if header.len()<=128 || header.len()>16384 {return Err("无效更新头".into())}
-    let (sig,json)=header.split_at(128);
-    signature::UnparsedPublicKey::new(&signature::ED25519,hex::decode(key.trim()).map_err(err)?)
-        .verify(json,&hex::decode(sig).map_err(err)?).map_err(|_|"更新签名不可信")?;
-    let m:Meta=serde_json::from_slice(json).map_err(err)?;
-    if m.target!=target() || m.schema!=1 || !channel_ok(&m.channel) || m.size==0 || m.size>LIMIT || m.build==0 {
-        return Err("平台、格式或版本不兼容".into())
+const VERSION: &str = env!("CARGO_PKG_VERSION");
+const LIMIT: usize = 400 * 1024 * 1024;
+const PUBLIC: &str = include_str!("../update.pub");
+fn build() -> u64 {
+    option_env!("STUDIO_BUILD")
+        .unwrap_or("0")
+        .parse()
+        .unwrap_or(0)
+}
+fn target() -> String {
+    format!("{}-{}", env::consts::OS, env::consts::ARCH)
+}
+fn now() -> u128 {
+    SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .unwrap()
+        .as_millis()
+}
+fn root() -> PathBuf {
+    dirs::data_local_dir()
+        .expect("no local data directory")
+        .join("com.rezonegame.opentablegame")
+        .join("versions")
+}
+fn atomic(path: &Path, data: &[u8]) -> Result<()> {
+    fs::create_dir_all(path.parent().unwrap()).map_err(err)?;
+    let tmp = path.with_extension(format!("{}.tmp", now()));
+    fs::write(&tmp, data).map_err(err)?;
+    fs::rename(tmp, path).map_err(err)
+}
+fn hash(data: &[u8]) -> String {
+    hex::encode(digest::digest(&digest::SHA256, data))
+}
+fn channel_ok(s: &str) -> bool {
+    matches!(s, "nightly" | "beta" | "stable")
+}
+#[derive(Clone, Debug, Serialize, Deserialize, PartialEq)]
+pub struct Meta {
+    version: String,
+    build: u64,
+    channel: String,
+    target: String,
+    size: usize,
+    sha256: String,
+    notes: String,
+    schema: u32,
+}
+fn verify(header: &[u8], key: &str) -> Result<Meta> {
+    if header.len() <= 128 || header.len() > 16384 {
+        return Err("无效更新头".into());
+    }
+    let (sig, json) = header.split_at(128);
+    signature::UnparsedPublicKey::new(&signature::ED25519, hex::decode(key.trim()).map_err(err)?)
+        .verify(json, &hex::decode(sig).map_err(err)?)
+        .map_err(|_| "更新签名不可信")?;
+    let m: Meta = serde_json::from_slice(json).map_err(err)?;
+    if m.target != target()
+        || m.schema != 1
+        || !channel_ok(&m.channel)
+        || m.size == 0
+        || m.size > LIMIT
+        || m.build == 0
+    {
+        return Err("平台、格式或版本不兼容".into());
     }
     semver::Version::parse(&m.version).map_err(err)?;
     Ok(m)
 }
-fn newer(m:&Meta)->bool {
-    (semver::Version::parse(&m.version).unwrap(),m.build)>(semver::Version::parse(VERSION).unwrap(),build())
+fn newer(m: &Meta) -> bool {
+    (semver::Version::parse(&m.version).unwrap(), m.build)
+        > (semver::Version::parse(VERSION).unwrap(), build())
 }
-fn split(data:&[u8])->Result<(&[u8],&[u8])>{
-    let i=data.iter().take(16385).position(|b|*b==10).ok_or("无效更新包")?;
-    Ok((&data[..i],&data[i+1..]))
+fn split(data: &[u8]) -> Result<(&[u8], &[u8])> {
+    let i = data
+        .iter()
+        .take(16385)
+        .position(|b| *b == 10)
+        .ok_or("无效更新包")?;
+    Ok((&data[..i], &data[i + 1..]))
 }
-fn check_bytes(m:&Meta,data:&[u8])->Result<()>{
-    if data.len()!=m.size || hash(data)!=m.sha256 {return Err("更新包不完整或内容被更改".into())}
+fn check_bytes(m: &Meta, data: &[u8]) -> Result<()> {
+    if data.len() != m.size || hash(data) != m.sha256 {
+        return Err("更新包不完整或内容被更改".into());
+    }
     Ok(())
 }
-fn local(path:&Path)->Result<Vec<u8>>{
-    let f=fs::File::open(path).map_err(err)?;
-    if !f.metadata().map_err(err)?.is_file(){return Err("无效文件".into())}
+fn local(path: &Path) -> Result<Vec<u8>> {
+    let f = fs::File::open(path).map_err(err)?;
+    if !f.metadata().map_err(err)?.is_file() {
+        return Err("无效文件".into());
+    }
     use std::io::Read;
-    let mut data=Vec::new();
-    f.take((LIMIT+16386) as u64).read_to_end(&mut data).map_err(err)?;
+    let mut data = Vec::new();
+    f.take((LIMIT + 16386) as u64)
+        .read_to_end(&mut data)
+        .map_err(err)?;
     Ok(data)
 }
-#[derive(Serialize,Deserialize,Default)]
-struct State {current:u64,previous:Option<u64>}
-fn state()->State{
-    fs::read(root().join("state.json")).ok().and_then(|bytes|serde_json::from_slice(&bytes).ok()).unwrap_or_default()
+#[derive(Serialize, Deserialize, Default)]
+struct State {
+    current: u64,
+    previous: Option<u64>,
 }
-fn point(current:u64,previous:Option<u64>)->Result<()>{
-    atomic(&root().join("state.json"),&serde_json::to_vec(&State{current,previous}).map_err(err)?)
+fn state() -> State {
+    fs::read(root().join("state.json"))
+        .ok()
+        .and_then(|bytes| serde_json::from_slice(&bytes).ok())
+        .unwrap_or_default()
 }
-fn dir(n:u64)->PathBuf{root().join(n.to_string())}
-fn executable(n:u64)->PathBuf{dir(n).join(if cfg!(windows){"Studio.exe"}else{"Studio"})}
-fn verified(n:u64)->Result<Meta>{
-    let m=verify(&fs::read(dir(n).join("signed")).map_err(err)?,PUBLIC)?;
-    if m.build!=n{return Err("版本号不匹配".into())}
-    check_bytes(&m,&local(&executable(n))?)?;
+fn point(current: u64, previous: Option<u64>) -> Result<()> {
+    atomic(
+        &root().join("state.json"),
+        &serde_json::to_vec(&State { current, previous }).map_err(err)?,
+    )
+}
+fn dir(n: u64) -> PathBuf {
+    root().join(n.to_string())
+}
+fn executable(n: u64) -> PathBuf {
+    dir(n).join(if cfg!(windows) {
+        "Studio.exe"
+    } else {
+        "Studio"
+    })
+}
+fn verified(n: u64) -> Result<Meta> {
+    let m = verify(&fs::read(dir(n).join("signed")).map_err(err)?, PUBLIC)?;
+    if m.build != n {
+        return Err("版本号不匹配".into());
+    }
+    check_bytes(&m, &local(&executable(n))?)?;
     Ok(m)
 }
-fn stage(header:&[u8],data:&[u8],expected:&Meta)->Result<()>{
-    let m=verify(header,PUBLIC)?;
-    if &m!=expected || !newer(&m){return Err("发布内容已改变，请重新检查".into())}
-    check_bytes(&m,data)?;
-    let path=executable(m.build);
-    atomic(&path,data)?;
-    #[cfg(unix)] {
-        use std::os::unix::fs::PermissionsExt;
-        fs::set_permissions(path,fs::Permissions::from_mode(0o755)).map_err(err)?;
+fn stage(header: &[u8], data: &[u8], expected: &Meta) -> Result<()> {
+    let m = verify(header, PUBLIC)?;
+    if &m != expected || !newer(&m) {
+        return Err("发布内容已改变，请重新检查".into());
     }
-    atomic(&dir(m.build).join("signed"),header)
+    check_bytes(&m, data)?;
+    let path = executable(m.build);
+    atomic(&path, data)?;
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        fs::set_permissions(path, fs::Permissions::from_mode(0o755)).map_err(err)?;
+    }
+    atomic(&dir(m.build).join("signed"), header)
 }
-fn launcher()->Result<PathBuf>{
-    if let Some(p)=env::var_os("OTGS_ORIGIN"){return Ok(p.into())}
-    #[cfg(target_os="linux")]
-    if let Some(p)=env::var_os("APPIMAGE"){return Ok(p.into())}
+fn launcher() -> Result<PathBuf> {
+    if let Some(p) = env::var_os("OTGS_ORIGIN") {
+        return Ok(p.into());
+    }
+    #[cfg(target_os = "linux")]
+    if let Some(p) = env::var_os("APPIMAGE") {
+        return Ok(p.into());
+    }
     env::current_exe().map_err(err)
 }
-fn running()->u64{if env::var_os("OTGS_CHILD").is_some(){build()}else{0}}
-// The original installation remains the fallback. Only commit after the new UI reads its drafts.
-fn start(n:u64)->Result<()>{
-    let origin=launcher()?;
-    let path=if n==0 {origin.clone()} else {verified(n)?;executable(n)};
-    let token=now().to_string();
-    let ack=root().join(format!("ready-{token}"));
-    let mut cmd=Command::new(path);
-    cmd.env("OTGS_ORIGIN",origin).env("OTGS_READY",&token);
-    if n==0 {cmd.env_remove("OTGS_CHILD");}else{cmd.env("OTGS_CHILD","1");}
-    #[cfg(target_os="linux")]
-    {cmd.env_remove("APPIMAGE").env_remove("APPDIR").env_remove("LD_LIBRARY_PATH");}
-    let mut child=cmd.spawn().map_err(err)?;
+fn running() -> u64 {
+    if env::var_os("OTGS_CHILD").is_some() {
+        build()
+    } else {
+        0
+    }
+}
+// Keep the original executable. On failure restore the previous pointer without touching drafts.
+fn start(n: u64) -> Result<()> {
+    let origin = launcher()?;
+    let path = if n == 0 {
+        origin.clone()
+    } else {
+        verified(n)?;
+        executable(n)
+    };
+    let token = now().to_string();
+    let ack = root().join(format!("ready-{token}"));
+    let mut cmd = Command::new(path);
+    cmd.env("OTGS_ORIGIN", origin).env("OTGS_READY", &token);
+    if n == 0 {
+        cmd.env_remove("OTGS_CHILD");
+    } else {
+        cmd.env("OTGS_CHILD", "1");
+    }
+    #[cfg(target_os = "linux")]
+    {
+        cmd.env_remove("APPIMAGE")
+            .env_remove("APPDIR")
+            .env_remove("LD_LIBRARY_PATH");
+    }
+    let mut child = cmd.spawn().map_err(err)?;
     for _ in 0..300 {
-        if child.try_wait().map_err(err)?.is_some(){return Err("新版启动失败，已保留原版本".into())}
-        if ack.exists(){let _=fs::remove_file(ack);return Ok(())}
+        if child.try_wait().map_err(err)?.is_some() {
+            return Err("新版启动失败，已保留原版本".into());
+        }
+        if ack.exists() {
+            let _ = fs::remove_file(ack);
+            return Ok(());
+        }
         std::thread::sleep(Duration::from_millis(100));
     }
-    let _=child.kill();let _=child.wait();
+    let _ = child.kill();
+    let _ = child.wait();
     Err("新版未通过启动检查，仍使用原版本".into())
 }
-pub fn redirect()->bool{
-    if cfg!(debug_assertions)||env::var_os("OTGS_READY").is_some(){return false}
-    let s=state();
-    if s.current==0{return false}
-    if let Ok(m)=verified(s.current){if !newer(&m){return false}}
-    if start(s.current).is_ok(){return true}
-    if let Some(prev)=s.previous.filter(|v|*v!=0&&*v!=s.current){
-        if start(prev).is_ok(){let _=point(prev,None);return true}
+pub fn redirect() -> bool {
+    if cfg!(debug_assertions) || env::var_os("OTGS_READY").is_some() {
+        return false;
     }
-    let _=point(0,None);
+    let s = state();
+    if s.current == 0 {
+        return false;
+    }
+    if let Ok(m) = verified(s.current) {
+        if !newer(&m) {
+            return false;
+        }
+    }
+    if start(s.current).is_ok() {
+        return true;
+    }
+    if let Some(prev) = s.previous.filter(|v| *v != 0 && *v != s.current) {
+        if start(prev).is_ok() {
+            let _ = point(prev, None);
+            return true;
+        }
+    }
+    let _ = point(0, None);
     false
 }
 #[tauri::command]
-pub fn update_ready()->Result<()> {
-    if let Ok(token)=env::var("OTGS_READY"){
-        let id=token.parse::<u128>().map_err(err)?;
-        atomic(&root().join(format!("ready-{id}")),b"ok")?
+pub fn update_ready() -> Result<()> {
+    if let Ok(token) = env::var("OTGS_READY") {
+        let id = token.parse::<u128>().map_err(err)?;
+        atomic(&root().join(format!("ready-{id}")), b"ok")?
     }
     Ok(())
 }
 #[tauri::command]
-pub fn update_info()->serde_json::Value{
-    let s=state();
+pub fn update_info() -> serde_json::Value {
+    let s = state();
     serde_json::json!({"version":VERSION,"build":build(),"rollback":s.current==running()&&s.previous.is_some(),"channel":option_env!("STUDIO_CHANNEL").unwrap_or("nightly")})
 }
-enum Source {File(PathBuf),Online}
-static FOUND:Mutex<Option<(Meta,Source)>>=Mutex::new(None);
-static UPDATING:AtomicBool=AtomicBool::new(false);
-async fn fetch(channel:&str,ext:&str,limit:usize)->Result<Option<Vec<u8>>> {
-    if !channel_ok(channel){return Err("未知更新通道".into())}
+enum Source {
+    File(PathBuf),
+    Online,
+}
+static FOUND: Mutex<Option<(Meta, Source)>> = Mutex::new(None);
+static UPDATING: AtomicBool = AtomicBool::new(false);
+async fn fetch(channel: &str, ext: &str, limit: usize) -> Result<Option<Vec<u8>>> {
+    if !channel_ok(channel) {
+        return Err("未知更新通道".into());
+    }
     let url=format!("https://github.com/rezonegame/OpenTableGame-Studio/releases/download/studio-{channel}/{}.{ext}",target());
-    let client=reqwest::Client::builder().https_only(true).timeout(Duration::from_secs(if ext=="otgs"{900}else{20})).build().map_err(err)?;
-    let mut response=client.get(url).send().await.map_err(err)?;
-    if response.status().as_u16()==404{return Ok(None)}
+    let client = reqwest::Client::builder()
+        .user_agent("OpenTableGame-Studio")
+        .https_only(true)
+        .timeout(Duration::from_secs(if ext == "otgs" { 900 } else { 20 }))
+        .build()
+        .map_err(err)?;
+    let mut response = client.get(url).send().await.map_err(err)?;
+    if response.status().as_u16() == 404 {
+        return Ok(None);
+    }
     response.error_for_status_ref().map_err(err)?;
-    let mut data=Vec::new();
-    while let Some(chunk)=response.chunk().await.map_err(err)?{
-        if data.len()+chunk.len()>limit{return Err("下载大小异常".into())}
+    let mut data = Vec::new();
+    while let Some(chunk) = response.chunk().await.map_err(err)? {
+        if data.len() + chunk.len() > limit {
+            return Err("下载大小异常".into());
+        }
         data.extend_from_slice(&chunk)
     }
     Ok(Some(data))
 }
 #[tauri::command]
-pub async fn update_check(app:tauri::AppHandle,channel:String,offline:bool)->Result<Option<Meta>>{
-    *FOUND.lock().unwrap()=None;
-    let (m,source)=if offline {
-        let Some(f)=app.dialog().file().add_filter("Studio",&["otgs"]).blocking_pick_file() else{return Err("已取消选择".into())};
-        let path=f.into_path().map_err(err)?;
-        let data=local(&path)?;
-        let (header,bytes)=split(&data)?;
-        let m=verify(header,PUBLIC)?;
-        check_bytes(&m,bytes)?;
-        (m,Source::File(path))
-    }else{
-        let header=fetch(&channel,"signed",16384).await?.ok_or("此通道尚未发布适用版本")?;
-        let m=verify(&header,PUBLIC)?;
-        if m.channel!=channel{return Err("发布通道不匹配".into())}
-        (m,Source::Online)
+pub async fn update_check(
+    app: tauri::AppHandle,
+    channel: String,
+    offline: bool,
+) -> Result<Option<Meta>> {
+    *FOUND.lock().unwrap() = None;
+    let (m, source) = if offline {
+        let Some(f) = app
+            .dialog()
+            .file()
+            .add_filter("Studio", &["otgs"])
+            .blocking_pick_file()
+        else {
+            return Err("已取消选择".into());
+        };
+        let path = f.into_path().map_err(err)?;
+        let data = local(&path)?;
+        let (header, bytes) = split(&data)?;
+        let m = verify(header, PUBLIC)?;
+        check_bytes(&m, bytes)?;
+        (m, Source::File(path))
+    } else {
+        let header = fetch(&channel, "signed", 16384)
+            .await?
+            .ok_or("此通道尚未发布适用版本")?;
+        let m = verify(&header, PUBLIC)?;
+        if m.channel != channel {
+            return Err("发布通道不匹配".into());
+        }
+        (m, Source::Online)
     };
-    if !newer(&m){return Ok(None)}
-    *FOUND.lock().unwrap()=Some((m.clone(),source));
+    if !newer(&m) {
+        return Ok(None);
+    }
+    *FOUND.lock().unwrap() = Some((m.clone(), source));
     Ok(Some(m))
 }
-fn backup(app:&tauri::AppHandle)->Result<()>{
-    let dest=root().join("backups").join(format!("{}-{}",build(),now()));
+fn backup(app: &tauri::AppHandle) -> Result<()> {
+    let dest = root()
+        .join("backups")
+        .join(format!("{}-{}", build(), now()));
     fs::create_dir_all(&dest).map_err(err)?;
     for entry in fs::read_dir(crate::folder(app)?).map_err(err)? {
-        let path=entry.map_err(err)?.path();
-        if path.extension().and_then(|e|e.to_str())==Some("json"){
-            let data=fs::read(&path).map_err(err)?;
-            let value:serde_json::Value=serde_json::from_slice(&data).map_err(err)?;
-            if value["version"]!=1{return Err("存在不兼容的草稿，升级已暂停".into())}
-            let p=dest.join(path.file_name().unwrap());
-            fs::write(&p,&data).map_err(err)?;
-            if fs::read(p).map_err(err)?!=data{return Err("草稿备份校验失败".into())}
+        let path = entry.map_err(err)?.path();
+        if path.extension().and_then(|e| e.to_str()) == Some("json") {
+            let data = fs::read(&path).map_err(err)?;
+            let value: serde_json::Value = serde_json::from_slice(&data).map_err(err)?;
+            if value["version"] != 1 {
+                return Err("存在不兼容的草稿，升级已暂停".into());
+            }
+            let p = dest.join(path.file_name().unwrap());
+            fs::write(&p, &data).map_err(err)?;
+            if fs::read(p).map_err(err)? != data {
+                return Err("草稿备份校验失败".into());
+            }
         }
     }
     Ok(())
 }
-async fn install(app:&tauri::AppHandle,expected:Option<Meta>)->Result<()>{
-    let n=if let Some(want)=expected {
-        let (m,source)=FOUND.lock().unwrap().take().ok_or("请重新检查更新")?;
-        if m!=want{return Err("版本已改变，请重新确认".into())}
-        let data=match source{
-            Source::File(p)=>local(&p)?,
-            Source::Online=>fetch(&m.channel,"otgs",m.size+16385).await?.ok_or("未找到对应的更新包")?
+async fn install(app: &tauri::AppHandle, expected: Option<Meta>) -> Result<()> {
+    let n = if let Some(want) = expected {
+        let (m, source) = FOUND.lock().unwrap().take().ok_or("请重新检查更新")?;
+        if m != want {
+            return Err("版本已改变，请重新确认".into());
+        }
+        let data = match source {
+            Source::File(p) => local(&p)?,
+            Source::Online => fetch(&m.channel, "otgs", m.size + 16385)
+                .await?
+                .ok_or("未找到对应的更新包")?,
         };
-        let (h,b)=split(&data)?;
-        stage(h,b,&m)?;
+        let (h, b) = split(&data)?;
+        stage(h, b, &m)?;
         m.build
-    }else{
-        let s=state();
-        if s.current!=running(){return Err("请重新启动后再回退".into())}
+    } else {
+        let s = state();
+        if s.current != running() {
+            return Err("请重新启动后再回退".into());
+        }
         s.previous.ok_or("没有可回退的版本")?
     };
     backup(app)?;
-    let old=running();
-    let prior=state();
-    point(n,Some(old))?;
-    if let Err(e)=start(n){point(prior.current,prior.previous)?;return Err(e)}
+    switch(n, running(), state(), point, start)
+}
+fn switch(
+    n: u64,
+    old: u64,
+    prior: State,
+    mut save: impl FnMut(u64, Option<u64>) -> Result<()>,
+    boot: impl FnOnce(u64) -> Result<()>,
+) -> Result<()> {
+    save(n, Some(old))?;
+    if let Err(e) = boot(n) {
+        save(prior.current, prior.previous)?;
+        return Err(e);
+    }
     Ok(())
 }
 #[tauri::command]
-pub async fn update_apply(app:tauri::AppHandle,expected:Option<Meta>)->Result<()>{
-    if UPDATING.swap(true,Ordering::SeqCst){return Err("更新进行中".into())}
-    let result=install(&app,expected).await;
-    UPDATING.store(false,Ordering::SeqCst);
-    if result.is_ok(){app.exit(0)}
+pub async fn update_apply(app: tauri::AppHandle, expected: Option<Meta>) -> Result<()> {
+    if UPDATING.swap(true, Ordering::SeqCst) {
+        return Err("更新进行中".into());
+    }
+    let result = install(&app, expected).await;
+    UPDATING.store(false, Ordering::SeqCst);
+    if result.is_ok() {
+        app.exit(0)
+    }
     result
 }
 
 #[cfg(test)]
-mod tests{
- use super::*;
- use ring::signature::{Ed25519KeyPair,KeyPair};
- #[test]
- fn signature_and_payload(){
-    let keys=Ed25519KeyPair::from_seed_unchecked(&[1u8;32]).unwrap();
-    let key=hex::encode(keys.public_key().as_ref());
-    let mut m=Meta{version:"999.0.0".into(),build:123,channel:"beta".into(),target:target(),size:4,sha256:hash(b"test"),notes:String::new(),schema:1};
-    let sign=|m:&Meta|{let body=serde_json::to_string(m).unwrap();format!("{}{}",hex::encode(keys.sign(body.as_bytes()).as_ref()),body)};
-    let h=sign(&m);
-    assert_eq!(verify(h.as_bytes(),&key).unwrap(),m);
-    assert!(newer(&m));
-    assert!(verify(h.replace("beta","nightly").as_bytes(),&key).is_err());
-    assert!(verify(h.as_bytes(),PUBLIC).is_err());
-    assert!(check_bytes(&m,b"test").is_ok());
-    assert!(check_bytes(&m,b"edit").is_err());
-    m.target="wrong".into();
-    assert!(verify(sign(&m).as_bytes(),&key).is_err());
- }
+mod tests {
+    use super::*;
+    use ring::signature::{Ed25519KeyPair, KeyPair};
+    #[test]
+    fn failed_launch_reverts_pointer_and_preserves_history() {
+        let mut writes = Vec::new();
+        let old = State {
+            current: 4,
+            previous: Some(2),
+        };
+        let r = switch(
+            5,
+            4,
+            old,
+            |n, p| {
+                writes.push((n, p));
+                Ok(())
+            },
+            |_| Err("test startup failure".into()),
+        );
+        assert!(r.is_err());
+        assert_eq!(writes, vec![(5, Some(4)), (4, Some(2))]);
+    }
+    #[test]
+    fn interrupted_pointer_write_never_launches() {
+        assert!(switch(
+            1,
+            0,
+            State::default(),
+            |_, _| Err("disk full".into()),
+            |_| panic!("must not launch")
+        )
+        .is_err());
+    }
+    #[test]
+    fn signature_and_payload() {
+        let keys = Ed25519KeyPair::from_seed_unchecked(&[1u8; 32]).unwrap();
+        let key = hex::encode(keys.public_key().as_ref());
+        let mut m = Meta {
+            version: "999.0.0".into(),
+            build: 123,
+            channel: "beta".into(),
+            target: target(),
+            size: 4,
+            sha256: hash(b"test"),
+            notes: String::new(),
+            schema: 1,
+        };
+        let sign = |m: &Meta| {
+            let body = serde_json::to_string(m).unwrap();
+            format!(
+                "{}{}",
+                hex::encode(keys.sign(body.as_bytes()).as_ref()),
+                body
+            )
+        };
+        let h = sign(&m);
+        assert_eq!(verify(h.as_bytes(), &key).unwrap(), m);
+        assert!(newer(&m));
+        assert!(verify(h.replace("beta", "nightly").as_bytes(), &key).is_err());
+        assert!(verify(h.as_bytes(), PUBLIC).is_err());
+        assert!(check_bytes(&m, b"test").is_ok());
+        assert!(check_bytes(&m, b"edit").is_err());
+        m.target = "wrong".into();
+        assert!(verify(sign(&m).as_bytes(), &key).is_err());
+    }
 }

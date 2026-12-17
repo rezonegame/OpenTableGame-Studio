@@ -4,48 +4,82 @@ use std::{fs, io::Write, path::PathBuf};
 use tauri::Manager;
 use tauri_plugin_dialog::DialogExt;
 
-fn folder(app: &tauri::AppHandle) -> Result<PathBuf,String> {
-    let p = app.path().app_data_dir().map_err(|e|e.to_string())?.join("drafts");
-    fs::create_dir_all(&p).map_err(|e|e.to_string())?;
+fn folder(app: &tauri::AppHandle) -> Result<PathBuf, String> {
+    let p = app
+        .path()
+        .app_data_dir()
+        .map_err(|e| e.to_string())?
+        .join("drafts");
+    fs::create_dir_all(&p).map_err(|e| e.to_string())?;
     Ok(p)
 }
 #[tauri::command]
-async fn read_drafts(app: tauri::AppHandle) -> Result<Vec<String>,String> {
-    let mut list=Vec::new();
-    for entry in fs::read_dir(folder(&app)?).map_err(|e|e.to_string())? {
-        let p=entry.map_err(|e|e.to_string())?.path();
-        if p.extension().and_then(|s|s.to_str())==Some("json") {
-            list.push(fs::read_to_string(p).map_err(|e|e.to_string())?);
+async fn read_drafts(app: tauri::AppHandle) -> Result<Vec<String>, String> {
+    let mut list = Vec::new();
+    for entry in fs::read_dir(folder(&app)?).map_err(|e| e.to_string())? {
+        let p = entry.map_err(|e| e.to_string())?.path();
+        if p.extension().and_then(|s| s.to_str()) == Some("json") {
+            list.push(fs::read_to_string(p).map_err(|e| e.to_string())?);
         }
     }
     Ok(list)
 }
 #[tauri::command]
-async fn write_draft(app: tauri::AppHandle, data: String) -> Result<(),String> {
-    let v:serde_json::Value=serde_json::from_str(&data).map_err(|e|e.to_string())?;
-    let id=v["id"].as_str().ok_or("missing id")?;
-    if id.len()!=36 || !id.bytes().all(|b|b.is_ascii_hexdigit()||b==b'-'){return Err("invalid id".into())}
-    let path=folder(&app)?.join(format!("{id}.json"));
-    let tmp=path.with_extension("tmp");
-    let mut file=fs::File::create(&tmp).map_err(|e|e.to_string())?;
-    file.write_all(data.as_bytes()).and_then(|_|file.sync_all()).map_err(|e|e.to_string())?;
+async fn write_draft(app: tauri::AppHandle, data: String) -> Result<(), String> {
+    let v: serde_json::Value = serde_json::from_str(&data).map_err(|e| e.to_string())?;
+    let id = v["id"].as_str().ok_or("missing id")?;
+    if id.len() != 36 || !id.bytes().all(|b| b.is_ascii_hexdigit() || b == b'-') {
+        return Err("invalid id".into());
+    }
+    let path = folder(&app)?.join(format!("{id}.json"));
+    let tmp = path.with_extension("tmp");
+    let mut file = fs::File::create(&tmp).map_err(|e| e.to_string())?;
+    file.write_all(data.as_bytes())
+        .and_then(|_| file.sync_all())
+        .map_err(|e| e.to_string())?;
     drop(file);
-    fs::rename(tmp,path).map_err(|e|e.to_string())
+    fs::rename(tmp, path).map_err(|e| e.to_string())
 }
 #[tauri::command]
-async fn export_file(app: tauri::AppHandle, extension:String, bytes:Vec<u8>)->Result<bool,String>{
-    let ext=match extension.as_str(){"json"=>"json","pdf"=>"pdf","md"=>"md",_=>return Err("unsupported format".into())};
-    let chosen=app.dialog().file().add_filter("Studio",&[ext]).set_file_name(format!("studio.{ext}")).blocking_save_file();
-    if let Some(file)=chosen {
-        let path=file.into_path().map_err(|e|e.to_string())?;
-        fs::write(path,bytes).map_err(|e|e.to_string())?;
-        return Ok(true)
+async fn export_file(
+    app: tauri::AppHandle,
+    extension: String,
+    bytes: Vec<u8>,
+) -> Result<bool, String> {
+    let ext = match extension.as_str() {
+        "json" => "json",
+        "pdf" => "pdf",
+        "md" => "md",
+        _ => return Err("unsupported format".into()),
+    };
+    let chosen = app
+        .dialog()
+        .file()
+        .add_filter("Studio", &[ext])
+        .set_file_name(format!("studio.{ext}"))
+        .blocking_save_file();
+    if let Some(file) = chosen {
+        let path = file.into_path().map_err(|e| e.to_string())?;
+        fs::write(path, bytes).map_err(|e| e.to_string())?;
+        return Ok(true);
     }
     Ok(false)
 }
 fn main() {
-    if updates::redirect(){return}
-    tauri::Builder::default().plugin(tauri_plugin_dialog::init())
-        .invoke_handler(tauri::generate_handler![read_drafts,write_draft,export_file,updates::update_info,updates::update_check,updates::update_apply,updates::update_ready])
-        .run(tauri::generate_context!()).expect("Unable to start Studio");
+    if updates::redirect() {
+        return;
+    }
+    tauri::Builder::default()
+        .plugin(tauri_plugin_dialog::init())
+        .invoke_handler(tauri::generate_handler![
+            read_drafts,
+            write_draft,
+            export_file,
+            updates::update_info,
+            updates::update_check,
+            updates::update_apply,
+            updates::update_ready
+        ])
+        .run(tauri::generate_context!())
+        .expect("Unable to start Studio");
 }

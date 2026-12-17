@@ -1,11 +1,29 @@
 import { render, validBase, type Baseline } from "./variables.ts";
-import { expand, type Layout } from "./layout.ts";
+import { layer, expand, type Layout } from "./layout.ts";
 import type { Draft, Piece } from "./model.ts";
 import { quantity } from "./setup.ts";
 export const shapes = { square: "方形", hex: "六角" };
 export type Shape = keyof typeof shapes;
 export const colors = ["#ffffff", "#d9ead7", "#d1e6f4", "#ffe5b6", "#e6ddf7"];
+export const parts = {
+  terrain: "自由地形",
+  token: "异形配件",
+  panel: "玩家面板",
+};
+export type Part = keyof typeof parts;
+export type Grid = { cols: number; rows: number; size: number };
+export type Placement = {
+  id: string;
+  x: number;
+  y: number;
+  w: number;
+  h: number;
+};
+export type Free = { width: number; height: number; objects: Placement[] };
 export type Tile = {
+  part?: Part;
+  perPlayer?: boolean;
+  cut?: boolean;
   baseline?: Baseline;
   templateId?: string;
   layout?: Layout;
@@ -18,7 +36,13 @@ export type Tile = {
   sourceId?: string;
   price?: number | null;
 };
-export type Atlas = { tiles: Tile[]; square: string[]; hex: string[] };
+export type Atlas = {
+  free?: Free;
+  grids?: Partial<Record<Shape, Grid>>;
+  tiles: Tile[];
+  square: string[];
+  hex: string[];
+};
 export function blank(): Atlas {
   return { tiles: [], square: Array(24).fill(""), hex: Array(24).fill("") };
 }
@@ -35,6 +59,125 @@ export function tile(shape: Shape, p?: Piece): Tile {
     price: p?.price,
   };
 }
+export function part(kind: Part): Tile {
+  const t = tile("square");
+  t.part = kind;
+  t.title = parts[kind];
+  t.perPlayer = kind === "panel";
+  t.cut = kind !== "panel";
+  t.n = kind === "terrain" ? 0 : 1;
+  const poly = layer("poly");
+  Object.assign(poly, {
+    x: 0,
+    y: 0,
+    w: 100,
+    h: 100,
+    color: kind === "token" ? "#ffcf80" : "#a1d6b2",
+    points:
+      kind === "token"
+        ? [
+            [50, 0],
+            [96, 19],
+            [88, 74],
+            [50, 100],
+            [12, 74],
+            [4, 19],
+          ]
+        : [
+            [0, 55],
+            [18, 15],
+            [45, 0],
+            [59, 23],
+            [90, 18],
+            [100, 60],
+            [68, 100],
+            [40, 83],
+            [14, 96],
+          ],
+  });
+  const panel = kind === "panel";
+  t.layout = {
+    width: panel ? 150 : kind === "token" ? 35 : 65,
+    height: panel ? 95 : kind === "token" ? 40 : 55,
+    layers: panel
+      ? [
+          { ...layer("box"), x: 0, y: 0, w: 100, h: 100, color: "#e4f1e9" },
+          { ...layer("text", "{名称}"), x: 5, y: 3, w: 90, h: 15, size: 8 },
+          ...["行动", "资源", "得分"].flatMap((v, i) => [
+            {
+              ...layer("box"),
+              x: 5 + i * 31,
+              y: 22,
+              w: 28,
+              h: 50,
+              color: "#ffffff",
+            },
+            {
+              ...layer("text", v),
+              x: 5 + i * 31,
+              y: 24,
+              w: 28,
+              h: 12,
+              size: 5,
+            },
+          ]),
+          { ...layer("text", "{内容}"), x: 5, y: 75, w: 90, h: 22, size: 4 },
+        ]
+      : [
+          poly,
+          { ...layer("text", "{名称}"), x: 19, y: 32, w: 62, h: 21, size: 8 },
+          { ...layer("text", "{内容}"), x: 20, y: 54, w: 60, h: 19, size: 5 },
+        ],
+  };
+  return t;
+}
+export function gridFor(a: Atlas | undefined, k: Shape): Grid {
+  return a?.grids?.[k] ?? { cols: 4, rows: 6, size: 40 };
+}
+const integer = (v: number, lo: number, hi: number) =>
+  Number.isInteger(v) && v >= lo && v <= hi;
+export function validGrid(g: Grid) {
+  return (
+    !!g &&
+    integer(g.cols, 1, 24) &&
+    integer(g.rows, 1, 24) &&
+    integer(g.size, 15, 80)
+  );
+}
+export function resized(a: Atlas, k: Shape, g: Grid) {
+  if (!validGrid(g)) throw Error("网格尺寸无效");
+  const old = gridFor(a, k);
+  const cells = Array<string>(g.cols * g.rows).fill("");
+  let lost = 0;
+  a[k].forEach((id, i) => {
+    const x = i % old.cols,
+      y = Math.floor(i / old.cols);
+    if (x < g.cols && y < g.rows) cells[x + y * g.cols] = id;
+    else if (id) lost++;
+  });
+  return { cells, lost };
+}
+export function pages(width: number, height: number) {
+  const nx = width <= 190 ? 1 : Math.ceil((width - 6) / 184),
+    ny = height <= 277 ? 1 : Math.ceil((height - 6) / 271);
+  const w = (width + 6 * (nx - 1)) / nx,
+    h = (height + 6 * (ny - 1)) / ny;
+  return Array.from({ length: nx * ny }, (_, i) => ({
+    x: (i % nx) * (w - 6),
+    y: Math.floor(i / nx) * (h - 6),
+    w,
+    h,
+    col: i % nx,
+    row: Math.floor(i / nx),
+    nx,
+    ny,
+  }));
+}
+export function sizeOf(a: Atlas | undefined, t: Tile) {
+  if (t.part && t.layout) return { w: t.layout.width, h: t.layout.height };
+  const { w, h } = geometry(t.shape, 0, gridFor(a, t.shape));
+  return { w, h };
+}
 export function validAtlas(a: Atlas | undefined) {
   if (a === undefined) return true;
   if (!a || !Array.isArray(a.tiles)) return false;
@@ -43,6 +186,13 @@ export function validAtlas(a: Atlas | undefined) {
     if (
       !t ||
       !validBase(t.baseline) ||
+      (t.part !== undefined &&
+        (typeof t.part !== "string" ||
+          !Object.hasOwn(parts, t.part) ||
+          !t.layout ||
+          t.shape !== "square")) ||
+      (t.perPlayer !== undefined && typeof t.perPlayer !== "boolean") ||
+      (t.cut !== undefined && typeof t.cut !== "boolean") ||
       typeof t.id !== "string" ||
       !t.id ||
       ids.has(t.id) ||
@@ -62,16 +212,50 @@ export function validAtlas(a: Atlas | undefined) {
       return false;
     ids.set(t.id, t.shape);
   }
+  const f = a.free;
+  if (
+    f !== undefined &&
+    (!f ||
+      !integer(f.width, 50, 1200) ||
+      !integer(f.height, 50, 1200) ||
+      !Array.isArray(f.objects) ||
+      f.objects.length > 600 ||
+      !f.objects.every(
+        (o) =>
+          o &&
+          ids.has(o.id) &&
+          [o.x, o.y, o.w, o.h].every(Number.isFinite) &&
+          o.w >= 1 &&
+          o.h >= 1 &&
+          o.x >= 0 &&
+          o.y >= 0 &&
+          o.x + o.w <= f.width + 1e-6 &&
+          o.y + o.h <= f.height + 1e-6,
+      ))
+  )
+    return false;
+  if (
+    a.grids !== undefined &&
+    (!a.grids ||
+      typeof a.grids !== "object" ||
+      Array.isArray(a.grids) ||
+      Object.entries(a.grids).some(
+        ([k, g]) => !Object.hasOwn(shapes, k) || !validGrid(g),
+      ))
+  )
+    return false;
+  const excluded = new Set(a.tiles.filter((t) => t.part).map((t) => t.id));
   return (["square", "hex"] as const).every(
     (k) =>
       Array.isArray(a[k]) &&
-      a[k].length === 24 &&
-      a[k].every((id) => id === "" || ids.get(id) === k),
+      a[k].length === gridFor(a, k).cols * gridFor(a, k).rows &&
+      a[k].every((id) => id === "" || (!excluded.has(id) && ids.get(id) === k)),
   );
 }
 export function face(d: Draft, t: Tile) {
   return {
     shape: t.shape,
+    ...(t.part ? { part: t.part, cut: t.cut } : {}),
     layout: expand(d, t),
     title: t.title,
     text: render(d, t.text, t.price),
@@ -79,27 +263,33 @@ export function face(d: Draft, t: Tile) {
   };
 }
 export type Face = ReturnType<typeof face>;
-export function geometry(shape: Shape, i: number) {
+export function geometry(
+  shape: Shape,
+  i: number,
+  g: Grid = gridFor(undefined, shape),
+) {
   const hex = shape === "hex",
-    col = i % 4,
-    row = Math.floor(i / 4),
-    h = hex ? 20 * Math.sqrt(3) : 40;
+    col = i % g.cols,
+    row = Math.floor(i / g.cols),
+    h = hex ? (g.size / 2) * Math.sqrt(3) : g.size;
   return {
-    x: col * (hex ? 30 : 40),
+    x: col * g.size * (hex ? 0.75 : 1),
     y: (row + (hex && col % 2 ? 0.5 : 0)) * h,
-    w: 40,
+    w: g.size,
     h,
-    width: hex ? 130 : 160,
-    height: h * (hex ? 6.5 : 6),
+    width: g.size * (1 + (g.cols - 1) * (hex ? 0.75 : 1)),
+    height: h * (g.rows + (hex && g.cols > 1 ? 0.5 : 0)),
   };
 }
 export function plan(d: Draft) {
   const a = d.atlas ?? blank();
   const byId = new Map(a.tiles.map((t) => [t.id, t]));
-  function row(id: string, n: number, content: unknown) {
+  function row(id: string, n: number, content: unknown, perPlayer = false) {
     const key = JSON.stringify(content),
       old = d.tileMade?.[id],
-      total = d.setup ? quantity(d.setup, () => n) : n;
+      total = d.setup
+        ? quantity(d.setup, (p) => n * (perPlayer ? p.players : 1))
+        : n;
     return {
       id,
       key,
@@ -109,22 +299,69 @@ export function plan(d: Draft) {
   }
   const loose = a.tiles.map((t) => ({
     t,
-    ...row("tile/" + t.id, t.n, face(d, t)),
+    ...row(
+      "tile/" + t.id,
+      t.n,
+      t.part || gridFor(a, t.shape).size === 40
+        ? face(d, t)
+        : [gridFor(a, t.shape).size, face(d, t)],
+      t.perPlayer,
+    ),
   }));
+  function board(
+    shape: Shape | "free",
+    width: number,
+    height: number,
+    objects: Placement[],
+    key: unknown,
+  ) {
+    return {
+      shape,
+      width,
+      height,
+      objects,
+      pages: pages(width, height),
+      cells: objects.map((o) => byId.get(o.id)!),
+      ...row("map/" + shape, 1, key),
+    };
+  }
+  function content(objects: Placement[]) {
+    return [
+      objects,
+      [...new Set(objects.map((o) => o.id))].map((id) =>
+        face(d, byId.get(id)!),
+      ),
+    ];
+  }
   const boards = (["square", "hex"] as const)
-    .filter((s) => a[s].some(Boolean))
-    .map((shape) => {
-      const cells = a[shape].map((id) => byId.get(id));
-      return {
-        shape,
-        cells,
-        ...row(
-          "map/" + shape,
-          1,
-          cells.map((t) => t && face(d, t)),
-        ),
-      };
+    .filter((k) => a[k].some(Boolean))
+    .map((k) => {
+      const g = gridFor(a, k),
+        { width, height } = geometry(k, 0, g);
+      const objects = a[k].flatMap((id, i) => {
+        if (!id) return [];
+        const { x, y, w, h } = geometry(k, i, g);
+        return [{ id, x, y, w, h }];
+      });
+      return board(
+        k,
+        width,
+        height,
+        objects,
+        g.cols === 4 && g.rows === 6 && g.size === 40
+          ? a[k].map((id) => (id ? face(d, byId.get(id)!) : undefined))
+          : [g, content(objects)],
+      );
     });
+  const f = a.free;
+  if (f?.objects.length)
+    boards.push(
+      board("free", f.width, f.height, f.objects, [
+        f.width,
+        f.height,
+        content(f.objects),
+      ]),
+    );
   return { loose, boards, rows: [...loose, ...boards] };
 }
 export function confirmPlan(d: Draft) {

@@ -1,6 +1,17 @@
 <script setup lang="ts">
-import { computed, ref, watchEffect } from "vue";
-import { colors, geometry, shapes, tile, face, type Shape } from "./atlas";
+import { computed, ref, watch, watchEffect } from "vue";
+import FreeBoard from "./FreeBoard.vue";
+import {
+  resized,
+  gridFor,
+  pages,
+  colors,
+  geometry,
+  shapes,
+  tile,
+  face,
+  type Shape,
+} from "./atlas";
 import type { Tile } from "./atlas";
 import { paint } from "./paint";
 import type { Draft } from "./model";
@@ -18,7 +29,7 @@ const shape = ref<Shape>(
     "square",
 );
 const list = computed(() =>
-  a.value.tiles.filter((t) => t.shape === shape.value),
+  a.value.tiles.filter((t) => !t.part && t.shape === shape.value),
 );
 const id = ref(props.initial),
   erase = ref(false);
@@ -26,7 +37,21 @@ const selected = computed(
   () => list.value.find((t) => t.id === id.value) ?? list.value[0],
 );
 const cells = computed(() => a.value[shape.value]);
-const dim = computed(() => geometry(shape.value, 0));
+const free = ref(
+  props.initial === "@free" ||
+    !!a.value.tiles.find((t) => t.id === props.initial)?.part,
+);
+const grid = computed(() => gridFor(a.value, shape.value));
+const next = ref({ ...grid.value });
+watch(grid, (g) => (next.value = { ...g }));
+function resize() {
+  const { cells, lost } = resized(a.value, shape.value, next.value);
+  if (lost && !confirm("缩小后将移除 " + lost + " 个格位中的内容，继续？"))
+    return;
+  (a.value.grids ??= {})[shape.value] = { ...next.value };
+  a.value[shape.value] = cells;
+}
+const dim = computed(() => geometry(shape.value, 0, grid.value));
 const preview = ref<HTMLCanvasElement>(),
   error = ref("");
 watchEffect(() => {
@@ -63,7 +88,7 @@ const placed = computed(() => {
   return result;
 });
 function style(i: number) {
-  const { x, y, width, height, w, h } = geometry(shape.value, i);
+  const { x, y, width, height, w, h } = geometry(shape.value, i, grid.value);
   return {
     left: (x / width) * 100 + "%",
     top: (y / height) * 100 + "%",
@@ -82,6 +107,8 @@ function remove() {
   const t = selected.value;
   if (!t || !confirm("移除此板块并清空它在版图中的所有位置？")) return;
   a.value[shape.value] = cells.value.map((x) => (x === t.id ? "" : x));
+  if (a.value.free)
+    a.value.free.objects = a.value.free.objects.filter((o) => o.id !== t.id);
   a.value.tiles = a.value.tiles.filter((x) => x.id !== t.id);
 }
 </script>
@@ -90,17 +117,37 @@ function remove() {
     <button
       v-for="(name, k) in shapes"
       :key="k"
-      :class="{ primary: shape === k }"
+      :class="{ primary: !free && shape === k }"
       @click="
+        free = false;
         shape = k;
         erase = false;
       "
     >
       {{ name }}版图</button
-    ><button @click="add()">＋ 新建板块</button
+    ><button :class="{ primary: free }" @click="free = true">
+      自由版图与配件</button
+    ><button v-if="!free" @click="add()">＋ 新建板块</button
     ><button @click="emit('kit')">查看制作清单 ↗</button>
   </div>
-  <article>
+  <FreeBoard
+    v-if="free"
+    :d="d"
+    :initial="initial"
+    @layout="(t) => emit('layout', t)"
+  />
+  <article v-else>
+    <details>
+      <summary>
+        网格设置 · {{ grid.cols }} × {{ grid.rows }} · 格宽 {{ grid.size }} mm
+      </summary>
+      <div class="actions">
+        <Qty v-model="next.cols" :min="1" :max="24">列数</Qty
+        ><Qty v-model="next.rows" :min="1" :max="24">行数</Qty
+        ><Qty v-model="next.size" :min="15" :max="80">格宽 mm</Qty
+        ><button @click="resize">应用网格</button>
+      </div>
+    </details>
     <div class="actions">
       <button
         v-for="t in list"
@@ -120,7 +167,10 @@ function remove() {
         <div
           class="map"
           :class="{ hex: shape === 'hex' }"
-          :style="{ aspectRatio: dim.width + '/' + dim.height }"
+          :style="{
+            maxWidth: Math.max(110, (560 * dim.width) / dim.height) + 'px',
+            aspectRatio: dim.width + '/' + dim.height,
+          }"
         >
           <button
             v-for="(v, i) in cells"
@@ -128,6 +178,10 @@ function remove() {
             :style="style(i)"
             :aria-label="'格位 ' + (i + 1)"
             @click="cells[i] = erase ? '' : selected?.id || ''"
+            @mouseenter="
+              if ($event.buttons === 1)
+                cells[i] = erase ? '' : selected?.id || '';
+            "
             @contextmenu.prevent="cells[i] = ''"
           >
             <img v-if="v && placed.get(v)" :src="placed.get(v)" alt="" /><span
@@ -137,14 +191,21 @@ function remove() {
           </button>
         </div>
         <p>
-          {{ cells.filter(Boolean).length }} / 24 格 · {{ dim.width }} ×
+          {{ cells.filter(Boolean).length }} / {{ cells.length }} 格 · A4
+          {{ pages(dim.width, dim.height).length }} 页 · {{ dim.width }} ×
           {{ dim.height.toFixed(1) }} mm
         </p>
         <button :class="{ primary: erase }" @click="erase = !erase">
           {{ erase ? "返回放置" : "擦除模式" }}
         </button>
         <p>
-          选择板块后点击格位放置，右键清除。每种网格各保留一张版图，空白格不打印。
+          <button
+            v-if="selected"
+            @click="a[shape] = cells.map((v) => v || selected!.id)"
+          >
+            填充空格
+          </button>
+          点击或拖动放置，右键清除。每种网格各保留一张版图，空白格不打印。
         </p>
       </div>
       <Teleport to="#tileInspector" defer

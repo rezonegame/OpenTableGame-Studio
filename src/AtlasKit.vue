@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed } from "vue";
-import { plan, confirmPlan, shapes } from "./atlas";
+import { parts, plan, confirmPlan, shapes } from "./atlas";
 import type { Draft } from "./model";
 import { problem } from "./setup";
 const props = defineProps<{ d: Draft; busy: boolean }>();
@@ -16,7 +16,9 @@ function done() {
 <template>
   <article>
     <h3>板块与版图</h3>
-    <p>散件按形状拼版，每张版图单独占一页。按实际大小打印。</p>
+    <p>
+      按实际大小打印。跨页版图按行从左到右排列，沿相邻页的 6 mm 重叠区拼接。
+    </p>
     <button
       class="row"
       v-for="r in result.loose"
@@ -24,16 +26,19 @@ function done() {
       @click="$emit('edit', r.t.id)"
     >
       <b>{{ r.t.title || "未命名" }}</b
-      ><span>{{ shapes[r.t.shape] }} · {{ r.total }} 块</span
+      ><span
+        >{{ r.t.part ? parts[r.t.part] : shapes[r.t.shape] }} ·
+        {{ r.total }} 块</span
       ><small>待制作 {{ r.pending }} 块</small>
     </button>
     <button
       class="row"
       v-for="r in result.boards"
       :key="r.id"
-      @click="$emit('edit', r.cells.find(Boolean)!.id)"
+      @click="$emit('edit', r.shape === 'free' ? '@free' : r.cells[0].id)"
     >
-      <b>{{ shapes[r.shape] }}版图</b><span>{{ r.total }} 张</span
+      <b>{{ r.shape === "free" ? "自由" : shapes[r.shape] }}版图</b
+      ><span>{{ r.total }} 张 · 每张 {{ r.pages.length }} 页</span
       ><small>待制作 {{ r.pending }} 张</small>
     </button>
     <div

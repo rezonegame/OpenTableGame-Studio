@@ -10,6 +10,7 @@ import {
   initialLayout,
   layer,
 } from "./layout";
+import { gridFor } from "./atlas";
 import { baseBack, dimensions } from "./press";
 import type { Draft, Piece } from "./model";
 import { draw } from "./draw";
@@ -52,8 +53,8 @@ function span(k: Axis) {
   const horizontal = k === "x" || k === "w";
   return tile
     ? horizontal || !hex
-      ? 40
-      : 20 * Math.sqrt(3)
+      ? gridFor(props.d.atlas, hex ? "hex" : "square").size
+      : (gridFor(props.d.atlas, "hex").size / 2) * Math.sqrt(3)
     : horizontal
       ? layout.value.width
       : layout.value.height;
@@ -131,7 +132,9 @@ function duplicate() {
   idx.value++;
 }
 
-const tile = "shape" in props.target,
+const part = "part" in props.target && props.target.part,
+  cut = ref("cut" in props.target && !!props.target.cut);
+const tile = "shape" in props.target && !part,
   hex = tile && "shape" in props.target && props.target.shape === "hex";
 const modal = ref<HTMLDialogElement>(),
   canvas = ref<HTMLCanvasElement>(),
@@ -163,6 +166,9 @@ watchEffect(() => {
       "color" in props.target ? props.target.color : "#ffffff",
       hex,
       tile,
+      Infinity,
+      true,
+      cut.value,
     );
     error.value = "";
   } catch (e) {
@@ -276,6 +282,7 @@ function save() {
       props.d.media ??= {};
       props.d.media[l.text] = local[l.text];
     }
+  if (part && "shape" in props.target) props.target.cut = cut.value;
   if (shared) props.d.back = copy(layout.value);
   else if (back) card.back = copy(layout.value);
   else props.target.layout = copy(layout.value);
@@ -464,6 +471,14 @@ function reset() {
       </div>
       <section>
         <h3>成品尺寸</h3>
+        <template v-if="part"
+          ><label
+            ><input style="width: auto" type="checkbox" v-model="cut" />
+            异形裁切</label
+          ><small v-if="cut"
+            >最底层可见多边形为裁切线。拖动顶点改变轮廓。</small
+          ></template
+        >
         <template v-if="!tile && !back">
           <select
             aria-label="成品预设"
@@ -508,7 +523,11 @@ function reset() {
           {{ layout.width }} × {{ layout.height }} mm · 随正面
         </p>
         <p v-else>
-          {{ hex ? "六角 · 边长 20 mm，超出轮廓会裁切" : "方形 · 40 × 40 mm" }}
+          {{
+            hex
+              ? "六角 · 边长 " + span("x") / 2 + " mm，超出轮廓会裁切"
+              : "方形 · 边长 " + span("x") + " mm"
+          }}
         </p>
         <template v-if="item">
           <h3>{{ kinds[item.kind] }}属性</h3>
@@ -580,7 +599,7 @@ function reset() {
             ><button @click="item.y = 100 - item.h">靠下</button>
           </div>
         </template>
-        <button v-if="existing" @click="reset">
+        <button v-if="existing && !part" @click="reset">
           {{ shared ? "恢复默认牌背" : back ? "恢复共用牌背" : "恢复默认排版" }}
         </button>
       </section>

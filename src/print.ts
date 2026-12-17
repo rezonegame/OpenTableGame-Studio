@@ -215,7 +215,14 @@ export async function tokens(d: Draft, only: boolean) {
   return pdf.save();
 }
 
-import { geometry, face, plan, tile, type Tile } from "./atlas";
+import {
+  pushGraphicsState,
+  popGraphicsState,
+  rectangle,
+  clip,
+  endPath,
+} from "pdf-lib";
+import { sizeOf, face, plan, tile, type Tile } from "./atlas";
 import { paint } from "./paint";
 export async function tiles(d: Draft, shape: string) {
   const list = d.items.map((p) => tile(shape === "hex" ? "hex" : "square", p));
@@ -226,6 +233,8 @@ export async function atlasPdf(d: Draft, only: boolean) {
   const { loose, boards, rows } = plan(d);
   const count = (r: { pending: number; total: number }) =>
     only ? r.pending : r.total;
+  if (boards.reduce((n, b) => n + b.pages.length * count(b), 0) > 900)
+    throw Error("请分批输出，版图每批最多 900 页");
   if (rows.reduce((s, r) => s + count(r), 0) > 900)
     throw Error("每批最多输出 900 件");
   return compose(
@@ -255,31 +264,93 @@ async function compose(
     return img;
   }
   const page = () => pdf.addPage([210 * mm, 297 * mm]);
-  for (const shape of ["square", "hex"] as const) {
-    const { h, w } = geometry(shape, 0),
-      per = Math.floor(277 / (h + 2)) * 4;
-    let sheet: ReturnType<typeof page>;
-    for (const [i, t] of list.filter((t) => t.shape === shape).entries()) {
-      if (i % per === 0) sheet = page();
-      sheet!.drawImage(await image(t), {
-        x: (22 + (i % 4) * 42) * mm,
-        y: (285 - h - Math.floor((i % per) / 4) * (h + 2)) * mm,
-        width: w * mm,
-        height: h * mm,
-      });
+  let sheet: PDFPage | undefined,
+    last = "",
+    i = 0;
+  for (const t of [...list].sort((a, b) => a.shape.localeCompare(b.shape))) {
+    const { w, h } = sizeOf(d.atlas, t),
+      key = t.shape + "-" + w + "-" + h;
+    const cols = Math.floor(192 / (w + 2)),
+      per = cols * Math.floor(279 / (h + 2));
+    if (!per) throw Error("散件尺寸超出 A4");
+    if (key !== last) {
+      last = key;
+      i = 0;
     }
+    if (i % per === 0) sheet = page();
+    sheet!.drawImage(await image(t), {
+      x: ((210 - cols * (w + 2) + 2) / 2 + (i % cols) * (w + 2)) * mm,
+      y: (287 - h - Math.floor((i % per) / cols) * (h + 2)) * mm,
+      width: w * mm,
+      height: h * mm,
+    });
+    i++;
   }
+  if (boards.reduce((n, b) => n + b.pages.length, 0) > 900)
+    throw Error("版图拼接超过 900 页，请分批输出");
   for (const b of boards) {
-    const sheet = page();
-    for (const [i, t] of b.cells.entries()) {
-      if (!t) continue;
-      const { x, y, w, h, width, height } = geometry(b.shape, i);
-      sheet.drawImage(await image(t), {
-        x: ((210 - width) / 2 + x) * mm,
-        y: ((297 + height) / 2 - y - h) * mm,
-        width: w * mm,
-        height: h * mm,
-      });
+    for (const s of b.pages) {
+      const p = page(),
+        left = (210 - s.w) / 2,
+        bottom = (297 - s.h) / 2;
+      if (b.pages.length > 1) {
+        p.drawText(
+          s.row +
+            1 +
+            " / " +
+            s.ny +
+            "    " +
+            (s.col + 1) +
+            " / " +
+            s.nx +
+            "    6 mm",
+          { x: left * mm, y: 5 * mm, size: 8 },
+        );
+        p.drawRectangle({
+          x: left * mm,
+          y: bottom * mm,
+          width: s.w * mm,
+          height: s.h * mm,
+          borderWidth: 0.35,
+        });
+        for (const x of [0, s.w])
+          for (const y of [0, s.h]) {
+            const X = (left + x) * mm,
+              Y = (bottom + y) * mm;
+            p.drawLine({
+              start: { x: X, y: Y },
+              end: { x: X + (x ? 1 : -1) * 3 * mm, y: Y },
+              thickness: 0.4,
+            });
+            p.drawLine({
+              start: { x: X, y: Y },
+              end: { x: X, y: Y + (y ? 1 : -1) * 3 * mm },
+              thickness: 0.4,
+            });
+          }
+      }
+      p.pushOperators(
+        pushGraphicsState(),
+        rectangle(left * mm, bottom * mm, s.w * mm, s.h * mm),
+        clip(),
+        endPath(),
+      );
+      for (const [i, o] of b.objects.entries()) {
+        if (
+          o.x + o.w <= s.x ||
+          o.y + o.h <= s.y ||
+          o.x >= s.x + s.w ||
+          o.y >= s.y + s.h
+        )
+          continue;
+        p.drawImage(await image(b.cells[i]), {
+          x: (left + o.x - s.x) * mm,
+          y: (bottom + s.h - o.y + s.y - o.h) * mm,
+          width: o.w * mm,
+          height: o.h * mm,
+        });
+      }
+      p.pushOperators(popGraphicsState());
     }
   }
   return pdf.save();

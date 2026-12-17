@@ -41,6 +41,7 @@ export function draw(
   tile = false,
   maxSide = Infinity,
   border = true,
+  cut = false,
 ) {
   const W = tile ? 480 : l.width * 12,
     H = tile ? (hex ? 416 : 480) : l.height * 12;
@@ -50,7 +51,18 @@ export function draw(
   const g = c.getContext("2d")!;
   g.scale(c.width / W, c.height / H);
   g.beginPath();
-  if (hex) {
+  const contour = cut
+    ? l.layers.find((p) => p.kind === "poly" && !p.hidden)
+    : undefined;
+  if (cut && !contour) throw Error("异形裁切需要一个可见的多边形图层");
+  if (contour) {
+    for (const [a, b] of contour.points!)
+      g.lineTo(
+        ((contour.x + (contour.w * a) / 100) * (W - 2)) / 100 + 1,
+        ((contour.y + (contour.h * b) / 100) * (H - 2)) / 100 + 1,
+      );
+    g.closePath();
+  } else if (hex) {
     for (const [x, y] of [
       [0.25, 0],
       [0.75, 0],

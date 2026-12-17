@@ -4,7 +4,20 @@ export function paint(
   canvas: HTMLCanvasElement,
   p: Face,
   media?: Record<string, string>,
+  maxSide = Infinity,
 ) {
+  if (p.part && p.layout)
+    return draw(
+      canvas,
+      p.layout,
+      media,
+      p.color,
+      false,
+      false,
+      maxSide,
+      true,
+      p.cut,
+    );
   if (p.layout)
     return draw(canvas, p.layout, media, p.color, p.shape === "hex", true);
   const hex = p.shape === "hex",

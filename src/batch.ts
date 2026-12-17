@@ -8,7 +8,7 @@ export const kind = (t: Target): Kind => ("shape" in t ? t.shape : "card");
 export function targets(d: Draft): Target[] {
   return [
     ...d.items.filter((p) => p.kind === "card"),
-    ...(d.atlas?.tiles ?? []),
+    ...(d.atlas?.tiles ?? []).filter((t) => !t.part),
   ];
 }
 export function createTarget(d: Draft, k: Kind, index: number) {

@@ -1,9 +1,16 @@
 <script setup lang="ts">
 import { computed, ref, onMounted, onUnmounted, shallowRef, watch } from "vue";
 import type { Draft, Piece } from "./model";
-import { resolved } from "./model";
-const props = defineProps<{ d: Draft; selected: Piece | undefined }>();
+import { direction } from "./flow";
+import { resolved, roles } from "./model";
+const props = defineProps<{
+  d: Draft;
+  focus: boolean;
+  selected: Piece | undefined;
+}>();
 const emit = defineEmits<{
+  focused: [];
+  prototype: [];
   select: [p: Piece];
   add: [x: number, y: number];
   connect: [a: string, b: string];
@@ -22,7 +29,20 @@ onMounted(() => {
     height.value = e.contentRect.height;
   });
   observer.observe(surface.value!);
+  if (props.focus) {
+    center();
+    emit("focused");
+  }
 });
+watch(
+  () => props.focus,
+  (active) => {
+    if (active) {
+      center();
+      emit("focused");
+    }
+  },
+);
 onUnmounted(() => observer.disconnect());
 // Cache plain geometry so panning does not traverse reactive documents.
 const bounds = computed(() =>
@@ -56,6 +76,7 @@ const segments = computed(() =>
       {
         a,
         b,
+        dir: direction(a, b),
         l: Math.min(a.x, b.x),
         r: Math.max(a.x, b.x) + 220,
         t: Math.min(a.y, b.y),
@@ -76,6 +97,18 @@ watch(byId, (map) => {
 const preview = shallowRef<{ p: Piece; x: number; y: number }>();
 function pos(p: Piece) {
   return preview.value?.p === p ? preview.value : p;
+}
+function arrow(a: Piece, b: Piece) {
+  const s = pos(a),
+    t = pos(b);
+  return [
+    s.x + 110,
+    s.y + 74,
+    (s.x + t.x) / 2 + 110,
+    (s.y + t.y) / 2 + 74,
+    t.x + 110,
+    t.y + 74,
+  ].join(" ");
 }
 function finish() {
   const v = preview.value;
@@ -157,16 +190,37 @@ function center() {
       }"
     >
       <svg width="1" height="1" style="overflow: visible; pointer-events: none">
-        <line
-          v-for="({ a, b }, i) in edges"
-          :key="i"
-          :x1="pos(a).x + 110"
-          :y1="pos(a).y + 70"
-          :x2="pos(b).x + 110"
-          :y2="pos(b).y + 70"
-          stroke="#7b998b"
-          stroke-width="3"
-        />
+        <defs>
+          <marker
+            id="flow"
+            markerWidth="6"
+            markerHeight="6"
+            refX="3"
+            refY="3"
+            orient="auto"
+          >
+            <path fill="#186654" d="M0 0L6 3L0 6Z" />
+          </marker>
+        </defs>
+        <g v-for="({ a, b, dir }, i) in edges" :key="i">
+          <polyline
+            v-if="dir"
+            :points="arrow(dir === 1 ? a : b, dir === 1 ? b : a)"
+            fill="none"
+            stroke="#186654"
+            stroke-width="3"
+            marker-mid="url(#flow)"
+          />
+          <line
+            v-else
+            :x1="pos(a).x + 110"
+            :y1="pos(a).y + 70"
+            :x2="pos(b).x + 110"
+            :y2="pos(b).y + 70"
+            stroke="#7b998b"
+            stroke-width="3"
+          />
+        </g>
       </svg>
       <button
         v-for="p in visible"
@@ -177,7 +231,9 @@ function center() {
         @pointerdown.stop="start($event, p)"
         @click.prevent="emit('select', p)"
       >
-        <small>{{ p.kind === "card" ? "▤　卡牌" : "✦　便签" }}</small
+        <small v-if="p.flow" class="role"
+          >{{ roles[p.flow.role] }} · {{ p.flow.amount ?? "待填写" }}</small
+        ><small v-else>{{ p.kind === "card" ? "▤　卡牌" : "✦　便签" }}</small
         ><b>{{ p.title || "未命名" }}</b
         ><span>{{ resolved(d, p) }}</span>
       </button>
@@ -196,6 +252,13 @@ function center() {
         ＋ 便签</button
       ><button :disabled="!selected" @click="link = link ? '' : selected!.id">
         {{ link ? "点选目标 · 再按取消" : "连线 / 取消连线" }}
+      </button>
+      <button
+        class="primary"
+        :disabled="!d.items.some((p) => p.kind === 'note')"
+        @click="emit('prototype')"
+      >
+        快速原型
       </button>
     </div>
   </div>

@@ -527,3 +527,29 @@ nav {
     margin: 0;
   }
 }
+
+aside select {
+  display: block;
+  width: 100%;
+  font: inherit;
+  color: inherit;
+  border: 1px solid #dce3dd;
+  padding: 8px;
+  border-radius: 8px;
+  background: white;
+}
+.memo .role {
+  font-weight: bold;
+  color: #14654e;
+}
+.memo:has(.role) {
+  background: #dcf1e5;
+}
+.memo:has(.role):hover {
+  background: #cef0da;
+}
+@media (max-width: 910px) {
+  .floating button {
+    padding: 6px 4px;
+  }
+}

@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { ref, watch, computed, defineAsyncComponent, onMounted } from "vue";
 import {
+  roles,
   tools,
   create,
   manifest,
@@ -31,6 +32,34 @@ if (desktop)
     });
   });
 import { currentSetup, initial, problem, describe, startCoins } from "./setup";
+import { forest } from "./flow";
+const FlowLab = defineAsyncComponent(() => import("./FlowLab.vue"));
+const Prototype = defineAsyncComponent(() => import("./Prototype.vue"));
+const prototyping = ref(false),
+  focusBoard = ref(false);
+function locate(p?: Piece) {
+  if (p) selected.value = p.id;
+  focusBoard.value = !!p;
+  go(0);
+}
+function generate(batch: Piece[]) {
+  doc.value!.items.push(...batch);
+  selected.value = batch[0].id;
+  go(1);
+}
+function setRole(e: Event) {
+  const p = current.value!,
+    role = (e.target as HTMLSelectElement).value as keyof typeof roles;
+  if (role) p.flow = { role, amount: role === "pool" ? 0 : null };
+  else delete p.flow;
+}
+function setAmount(e: Event) {
+  const el = e.target as HTMLInputElement,
+    n = el.valueAsNumber;
+  current.value!.flow!.amount =
+    Number.isInteger(n) && n >= 0 && n <= 9999 ? n : null;
+  el.value = String(current.value!.flow!.amount ?? "");
+}
 const Config = defineAsyncComponent(() => import("./Config.vue"));
 const Kit = defineAsyncComponent(() => import("./Kit.vue"));
 const Board = defineAsyncComponent(() => import("./Board.vue"));
@@ -53,6 +82,11 @@ const icons = ["◇", "▥", "¶", "∑", "☷", "◷", "⚑"],
   ];
 const current = computed(() =>
   doc.value?.items.find((p) => p.id === selected.value),
+);
+const source = computed(() =>
+  current.value?.sourceId
+    ? doc.value?.items.find((p) => p.id === current.value!.sourceId)
+    : undefined,
 );
 const cards = computed(() => (doc.value ? manifest(doc.value) : []));
 const pending = computed(() => cards.value.reduce((s, x) => s + x.n, 0));
@@ -208,11 +242,22 @@ async function load(e: Event) {
     el.value = "";
   }
 }
-async function exportDoc(ext: string, only = false, tokens = false) {
+async function exportDoc(
+  ext: string,
+  only = false,
+  tokens = false,
+  batch?: Piece[],
+) {
   busy.value = true;
   notice.value = "";
   try {
     const d = JSON.parse(JSON.stringify(doc.value)) as Draft;
+    if (batch) {
+      d.items = batch;
+      d.title += "-快速原型";
+      delete d.setup;
+      d.made = {};
+    }
     const bytes =
       ext === "pdf"
         ? tokens
@@ -304,7 +349,8 @@ function selectCard(p: Piece) {
     </div>
     <div class="line">
       <h2 style="margin-right: auto">最近草稿</h2>
-      <Inventory /> <button @click="input?.click()">导入 JSON</button
+      <button @click="open(forest())">示例 · 林场建房</button><Inventory />
+      <button @click="input?.click()">导入 JSON</button
       ><input ref="input" type="file" accept=".json" hidden @change="load" />
     </div>
     <p class="hint" v-if="!desktop">
@@ -335,6 +381,9 @@ function selectCard(p: Piece) {
       v-if="doc.tool === 0"
       :d="doc"
       :selected="current"
+      :focus="focusBoard"
+      @focused="focusBoard = false"
+      @prototype="prototyping = true"
       @select="(p) => (selected = p.id)"
       @connect="connect"
       @add="add"
@@ -375,7 +424,8 @@ function selectCard(p: Piece) {
         <article>{{ resolved(doc) }}</article></template
       >
       <template v-if="doc.tool === 3"
-        ><article>
+        ><FlowLab :d="doc" @edit="locate" />
+        <article>
           <h3>最多能交易几次？</h3>
           <label
             >起始金币<input
@@ -469,9 +519,20 @@ function selectCard(p: Piece) {
         </article></template
       >
     </main>
+    <Prototype
+      v-if="prototyping"
+      :d="doc"
+      :selected="selected"
+      @close="prototyping = false"
+      @generate="generate"
+      @print="(batch) => exportDoc('pdf', false, false, batch)"
+    />
     <aside>
       <template v-if="current && doc.tool < 2"
         ><h3>{{ current.kind === "note" ? "便签" : "卡牌" }}属性</h3>
+        <button v-if="source" @click="locate(source)">
+          定位来源 · {{ source.title || "未命名" }}</button
+        ><small v-else-if="current.sourceId">来源已移除，保留当前卡面</small>
         <label>名称<input v-model="current.title" /></label
         ><label
           >内容<textarea
@@ -506,6 +567,31 @@ function selectCard(p: Piece) {
           /></label>
           <button v-if="current.price !== null" @click="current.price = null">
             恢复共享价格
+          </button></template
+        >
+        <template v-if="!doc.tool">
+          <label
+            >机制角色<select
+              :value="current.flow?.role ?? ''"
+              @change="setRole"
+            >
+              <option value="">自由构思</option>
+              <option v-for="(t, k) in roles" :key="k" :value="k">
+                {{ t }}
+              </option>
+            </select></label
+          >
+          <label v-if="current.flow"
+            >{{ roles[current.flow.role] }}数量<input
+              type="number"
+              min="0"
+              max="9999"
+              placeholder="0 到 9999 的整数"
+              :value="current.flow.amount"
+              @change="setAmount"
+          /></label>
+          <button v-if="current.flow" @click="go(3)">
+            分析资源收支 ↗
           </button></template
         >
         <button class="danger" @click="remove">移除对象</button>

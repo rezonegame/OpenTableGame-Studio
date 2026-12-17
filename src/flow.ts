@@ -1,0 +1,146 @@
+import { create, piece, roles, type Draft, type Piece } from "./model.ts";
+
+export function forest() {
+  const d = create();
+  d.title = "林场建房";
+  const a = piece("林场", "note", 42, 52, "每轮开始，从供应堆领取木材。"),
+    b = piece(
+      "木材",
+      "note",
+      344,
+      52,
+      "把木材放在这里。未用完的木材保留到下一轮。",
+    ),
+    c = piece("建房", "note", 344, 276, "交回所需木材，翻面标记房屋已建成。");
+  a.flow = { role: "income", amount: 2 };
+  b.flow = { role: "pool", amount: 0 };
+  c.flow = { role: "goal", amount: 4 };
+  d.items = [a, b, c];
+  d.links = [
+    [a.id, b.id],
+    [b.id, c.id],
+  ];
+  return d;
+}
+
+export function direction(a: Piece, b: Piece) {
+  if (
+    !a.flow ||
+    !b.flow ||
+    (a.flow.role === "pool") === (b.flow.role === "pool")
+  )
+    return 0;
+  return a.flow.role === "income" ||
+    b.flow.role === "drain" ||
+    b.flow.role === "goal"
+    ? 1
+    : -1;
+}
+type Pool = {
+  p: Piece;
+  inputs: Piece[];
+  spends: Piece[];
+  goals: Piece[];
+  valid: boolean;
+};
+export function analyze(d: Draft) {
+  const pools = new Map<string, Pool>(),
+    neighbors = new Map<string, Set<Pool>>();
+  const problems: { p: Piece; message: string }[] = [];
+  for (const p of d.items)
+    if (p.flow?.role === "pool")
+      pools.set(p.id, {
+        p,
+        inputs: [],
+        spends: [],
+        goals: [],
+        valid: p.flow.amount !== null,
+      });
+  function attach(id: string, pool?: Pool) {
+    if (!pool) return;
+    if (!neighbors.has(id)) neighbors.set(id, new Set());
+    neighbors.get(id)!.add(pool);
+  }
+  for (const [a, b] of d.links) {
+    attach(a, pools.get(b));
+    attach(b, pools.get(a));
+  }
+  const captions = new Map<string, string>();
+  for (const p of d.items) {
+    if (!p.flow) continue;
+    const { role, amount } = p.flow;
+    if (amount === null) problems.push({ p, message: "请填写" + roles[role] });
+    if (role === "pool") {
+      captions.set(p.id, "初始库存 " + (amount ?? "？"));
+      continue;
+    }
+    const group = neighbors.get(p.id);
+    if (group?.size !== 1) {
+      problems.push({
+        p,
+        message: group ? "连接了多个库存，请拆分" : "请连接一个库存",
+      });
+      group?.forEach((row) => (row.valid = false));
+      continue;
+    }
+    const row = [...group][0];
+    if (amount === null) row.valid = false;
+    row[
+      role === "income" ? "inputs" : role === "drain" ? "spends" : "goals"
+    ].push(p);
+    captions.set(
+      p.id,
+      roles[role] + " " + (amount ?? "？") + " 份" + (row.p.title || "资源"),
+    );
+  }
+  function sum(ps: Piece[]) {
+    return ps.reduce((s, p) => s + (p.flow!.amount ?? 0), 0);
+  }
+  const rows = [...pools.values()].map((row) => {
+    const income = sum(row.inputs),
+      expense = sum(row.spends),
+      net = income - expense,
+      start = row.p.flow!.amount ?? 0;
+    return {
+      ...row,
+      income,
+      expense,
+      net,
+      start,
+      targets: row.goals.map((p) => {
+        const gap = (p.flow!.amount ?? 0) - start;
+        return {
+          p,
+          turn: !row.valid
+            ? null
+            : gap <= 0
+              ? 0
+              : net > 0
+                ? Math.ceil(gap / net)
+                : Infinity,
+        };
+      }),
+    };
+  });
+  return { rows, problems, captions };
+}
+
+export function prototypeCards(d: Draft, notes: Piece[]) {
+  const { captions, problems } = analyze(d);
+  const broken = new Set(problems.map((e) => e.p.id));
+  const top = d.items.reduce((m, p) => Math.max(m, p.y + 212), 0);
+  return notes.map((p, i) => {
+    if (p.kind !== "note" || broken.has(p.id))
+      throw Error("请先检查「" + p.title + "」的机制设置");
+    const card = piece(
+      p.title,
+      "card",
+      40 + 250 * (i % 3),
+      top + 180 * Math.floor(i / 3),
+      [captions.get(p.id), p.text].filter(Boolean).join("\n"),
+    );
+    card.sourceId = p.id;
+    card.price = p.price;
+    return card;
+  });
+}

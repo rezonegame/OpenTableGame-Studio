@@ -15,6 +15,13 @@ export const tools = [
   "试玩记录",
   "开局配置",
 ] as const;
+export const roles = {
+  income: "每轮产出",
+  pool: "初始库存",
+  drain: "每轮消耗",
+  goal: "目标需求",
+};
+export type Flow = { role: keyof typeof roles; amount: number | null };
 export type Piece = {
   id: string;
   title: string;
@@ -24,6 +31,8 @@ export type Piece = {
   y: number;
   kind: "note" | "card";
   price: number | null;
+  flow?: Flow;
+  sourceId?: string;
 };
 export type Draft = {
   id: string;
@@ -161,6 +170,20 @@ export function imported(data: string): Draft {
       !["card", "note"].includes(p.kind) ||
       typeof p.title !== "string" ||
       typeof p.text !== "string" ||
+      (p.sourceId !== undefined &&
+        (typeof p.sourceId !== "string" ||
+          !p.sourceId ||
+          p.sourceId === p.id ||
+          p.kind !== "card")) ||
+      (p.flow !== undefined &&
+        (!p.flow ||
+          typeof p.flow.role !== "string" ||
+          !Object.hasOwn(roles, p.flow.role) ||
+          !(
+            p.flow.amount === null ||
+            p.flow.amount === 0 ||
+            num(p.flow.amount)
+          ))) ||
       !num(p.n) ||
       p.n > 99 ||
       !Number.isFinite(p.x) ||

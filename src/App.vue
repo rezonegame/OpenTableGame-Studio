@@ -148,10 +148,18 @@ function dismissCoach(){
   if(doc.value)try{localStorage.removeItem("otgs.lesson."+doc.value.id)}catch{}
   lesson.value=-1;
 }
-function fromGuide(i:number){
+const sequenceTab=ref(0);
+const destination=ref<{anchor:string}>();
+function fromGuide(i:number,anchor?:string){
   guideOpen.value=false;
   if(doc.value)go(i);
   else open(create(i));
+  if(anchor)destination.value={anchor};
+  if(anchor==="odds") nextTick(()=>document.getElementById("odds")?.focus());
+}
+function showTools(){
+ const el=document.getElementById("newTools");
+ el?.focus();el?.scrollIntoView({block:"start"});
 }
 function convertFirst(){
   const p=doc.value?.items[0];
@@ -460,6 +468,18 @@ const pending = computed(() => cards.value.reduce((s, x) => s + x.n, 0));
 const deck = ref(10),
   target = ref(2),
   draw = ref(2);
+const oddsId=ref("");
+const oddsCards=computed(()=>doc.value?.tool===3?[...stacks(doc.value)].flatMap(([name,rows])=>{
+ const size=rows.reduce((s,r)=>s+r.total,0);
+ return rows.map(({p,total})=>({id:p.id,title:p.title,name,n:total,size}));
+}):[]);
+const oddsSource=computed(()=>oddsId.value && oddsCards.value.find(v=>v.id===oddsId.value));
+watch(oddsSource,v=>{
+ if(!v){oddsId.value="";return}
+ deck.value=v.size;target.value=v.n;
+ const hand=doc.value?.sequence?.hand;
+ if(hand?.pile===v.name)draw.value=hand.start;
+});
 const chance = computed(() => {
   if (target.value > deck.value || draw.value > deck.value)
     return "请输入有效数量";
@@ -588,6 +608,7 @@ function open(d: Draft) {
   drawer.value = "";
   inspect.value = -1;
   if (doc.value?.id === d.id) return;
+  destination.value=undefined;
   targetMove.value = undefined;
   remember();
   clearFilters();
@@ -803,6 +824,7 @@ function travel(delta: number) {
 }
 function go(i: number, browsing = false) {
   drawer.value = "";
+  destination.value=undefined;
   targetMove.value = undefined;
   const id = doc.value!.id;
   if (doc.value!.tool !== i) {
@@ -1142,9 +1164,9 @@ function selectCard(p: Piece) {
     "
   />
   <Guide v-if="guideOpen" :tool="doc?.tool" :muted="muted" @close="guideOpen=false" @toggle="setMuted(!muted)" @start="learn" @go="fromGuide"/>
-  <ProfileAudit :learning="lesson===2" v-if="doc?.setup && compareOpen" :d="doc" @close="compareOpen=false" @configure="configureProfile"
+  <ProfileAudit @edit="(s,a)=>{compareOpen=false;editMove(s,a)}" :learning="lesson===2" v-if="doc?.setup && compareOpen" :d="doc" @close="compareOpen=false" @configure="configureProfile"
     @sequence="compareOpen=false;go(11)" @records="compareOpen=false;go(5)"/>
-  <Review
+  <Review @edit="(s,a)=>{review=false;editMove(s,a)}"
     @compare="review=false;compareOpen=true"
     v-if="doc && review"
     :d="doc"
@@ -1254,7 +1276,7 @@ function selectCard(p: Piece) {
       >临时打开 · {{ tools[doc.tool] }}</small
     >
   </div>
-  <Coach v-if="doc && (!muted || lesson>=0) && !focus" :d="doc" :current="current" :lesson="lesson" :compact="compactUI"
+  <Coach :section="sequenceTab" v-if="doc && (!muted || lesson>=0) && !focus" :d="doc" :current="current" :lesson="lesson" :compact="compactUI"
     @help="help" @go="go" @focus="pointTo" @compare="compareOpen=true" @convert="convertFirst"
     @dismiss="dismissCoach"/>
   <div class="notice" role="alert" v-if="notice">
@@ -1271,7 +1293,7 @@ function selectCard(p: Piece) {
           >　继续 ↗
         </button>
         <div class="actions">
-          <button class="primary" @click="input?.click()">导入 JSON</button
+          <button class="primary" @click="showTools">＋ 新建空白</button><button @click="input?.click()">导入 JSON</button
           ><button @click="resourcesOpen = true">设计资源库</button>
           <Inventory /><input
             ref="input"
@@ -1346,7 +1368,7 @@ function selectCard(p: Piece) {
       </button>
     </div>
     <div class="line sectionTitle">
-      <h2>新建文档</h2>
+      <h2 id="newTools" tabindex="-1">新建文档</h2>
       <button @click="menu?.show('工作空间')">
         自定义组件　{{ prefs.active.length }} / {{ tools.length }}
       </button>
@@ -1498,9 +1520,9 @@ function selectCard(p: Piece) {
           导出 Markdown
         </button>
       </div>
-      <SequencePanel @compare="compareOpen=true"
+      <SequencePanel @section="sequenceTab=$event" @compare="compareOpen=true"
         v-if="doc.tool === 11"
-        :target="targetMove"
+        :target="targetMove" :destination="destination"
         :d="doc"
         @go="go"
       />
@@ -1720,26 +1742,29 @@ function selectCard(p: Piece) {
           剩余 {{ startCoins(doc) % doc.price }} 枚
         </article>
         <article>
-          <h3>起手至少抽到 1 张目标牌</h3>
+          <h3 id="odds" tabindex="-1">起手至少抽到 1 张目标牌</h3>
+          <label v-if="oddsCards.length">带入当前牌堆<select aria-label="带入当前牌堆" v-model="oddsId">
+            <option value="">手动计算</option><option v-for="v in oddsCards" :key="v.id" :value="v.id">{{v.name}} · {{v.title}} × {{v.n}}</option>
+          </select></label>
           <div class="line">
             <label
               >牌库总数<input
                 type="number"
                 :value="deck"
-                @change="deck = num($event)" /></label
+                @change="oddsId=''; deck = num($event)" /></label
             ><label
               >目标牌<input
                 type="number"
                 :value="target"
-                @change="target = num($event)" /></label
+                @change="oddsId=''; target = num($event)" /></label
             ><label
               >抽取张数<input
                 type="number"
                 :value="draw"
-                @change="draw = num($event)"
+                @change="oddsId=''; draw = num($event)"
             /></label>
           </div>
-          <p>随机洗牌，不放回抽取 · 临时计算</p>
+          <p>随机洗牌，不放回抽取 · {{oddsSource ? oddsSource.name+' 中抽 '+draw+' 张，至少一张「'+oddsSource.title+'」' : '临时计算'}}</p>
           <strong>{{ chance }}</strong>
         </article></template
       >
@@ -1771,6 +1796,7 @@ function selectCard(p: Piece) {
       />
       <Config @compare="compareOpen=true" v-if="doc.tool === 6" :doc="doc" @list="go(4)" />
       <template v-if="doc.tool === 4">
+        <Preflight :d="doc" @edit="selectCard" @tile="editTile" />
         <Kit
           :doc="doc"
           :busy="busy"
@@ -1784,7 +1810,7 @@ function selectCard(p: Piece) {
           @edit="editTile"
           @print="(only) => exportDoc('pdf', only, false, undefined, 'atlas')"
         />
-        <Preflight :d="doc" @edit="selectCard" @tile="editTile" /><Runs
+        <Runs
           :d="doc"
         />
         <h3>卡牌</h3>
@@ -1814,7 +1840,7 @@ function selectCard(p: Piece) {
           class="actions"
         >
           <button data-guide="pdf" class="primary" :disabled="busy" @click="exportDoc('pdf')">
-            全部 PDF</button
+            全部 PDF · 仅卡牌</button
           ><button :disabled="busy || !pending" @click="exportDoc('pdf', true)">
             仅补打 {{ pending }} 张</button
           ><button

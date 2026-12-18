@@ -2,7 +2,7 @@
 import { computed, ref } from "vue";
 import { resolved, type Draft } from "./model";
 import { currentSetup, problem } from "./setup";
-import { stacks } from "./engine";
+import { stacks, instructions, scenario } from "./engine";
 import { diagram } from "./diagram";
 import { objects, deck, ruleIssue, tableIssue } from "./design";
 import Qty from "./Qty.vue";
@@ -183,6 +183,11 @@ async function print() {
       </option>
     </select>
   </div>
+  <details v-if="d.sequence && d.rules.includes('[[流程]]')" class="waypoint">
+    <summary>已关联机制流程 · 展开预览</summary>
+    <p>阅读与导出时，[[流程]] 会自动替换为当前规则。要修改下面的内容，请到机制编排。</p>
+    <div style="white-space:pre-wrap">{{instructions(scenario(d,d.sequence))}}</div>
+  </details>
   <div class="actions">
     <button @click="d.rules += '[[牌库]]'">追加单桌牌库</button
     ><select

@@ -5,13 +5,24 @@ import { guides, glossary, paths } from "./guide";
 const props = defineProps<{ tool?: number; muted: boolean }>();
 const emit = defineEmits<{
   close: [];
-  go: [tool: number];
+  go: [tool: number, anchor?: string];
   start: [lesson: number];
   toggle: [];
 }>();
 const modal = ref<HTMLDialogElement>(),
   query = ref(""),
   index = ref(props.tool ?? 0);
+const shortcuts: [string,number,string,string,RegExp][] = [
+ ["发起手牌与设置手牌上限",11,"hand","选手牌来源，再填每人起手张数和上限。",/手牌|起手|发.*牌|手里|开局.*抽/],
+ ["弃牌洗回与抽牌触发",11,"discard","先使用一个牌堆，再选择哪些弃牌可以洗回。",/弃牌|回收|洗牌|洗回|重洗|抽.*触发|触发/],
+ ["行动中抽牌、补牌或出牌",11,"moves","选一个阶段，在行动中指定牌堆或要打出的牌。",/摸牌|补牌|抽牌|出牌|打出|行动|阶段/],
+ ["共同失败条件",11,"loss","先添加共享资源，再设置失败界限。",/失败|全员|输掉|共享资源/],
+ ["轮换起始玩家与总轮数",11,"rotate","让每轮的第一位玩家顺次变化。",/轮换|先手|首家|起始玩家|轮数|换.*玩家/],
+ ["回合推演",11,"play","选择随机编号，逐步执行玩家行动。",/推演|模拟|试玩一局/],
+ ["核对印件与导出 PDF",4,"","确认卡牌、标记和版图各自的输出范围。",/打印|补打|制作清单|pdf|印件/i],
+ ["起手抽到目标牌的概率",3,"odds","选择牌堆中的目标牌，带入实际数量。",/概率|几率|抽中/],
+];
+const hits=computed(()=>query.value.trim()?shortcuts.filter(x=>x[4].test(query.value.trim()) || x[0].includes(query.value.trim())):[]);
 const topic = computed(() => guides[index.value]);
 const matches = (text: string) =>
   text.toLowerCase().includes(query.value.trim().toLowerCase());
@@ -54,6 +65,10 @@ function choose(i: number) {
       placeholder="想做什么？试试「抽牌」「打印」「随机种子」"
     />
     <div class="guideBody">
+      <article class="topic" v-for="[title,i,anchor,hint] in hits" :key="title">
+        <small>{{tools[i]}} · 直接操作</small><p>{{hint}}</p>
+        <button class="primary" @click="emit('go',i,anchor)">{{tool===undefined?'新建文档 · ':''}}{{title}} ↗</button>
+      </article>
       <template v-if="!query.trim()">
         <article class="topic">
           <small>{{ tools[index] }}</small>
@@ -101,7 +116,7 @@ function choose(i: number) {
           查看{{ tools[i] }}步骤 ↗
         </button>
       </details>
-      <p v-if="!topics.length && !terms.length">
+      <p v-if="!hits.length && !topics.length && !terms.length">
         没找到这个说法。试试「卡牌」「金币」「开局」或「备份」。
       </p>
     </div>
@@ -149,6 +164,7 @@ function choose(i: number) {
   overscroll-behavior: contain;
   padding-right: 4px;
 }
+.topic + .topic {margin-top:8px}
 .topic {
   background: #edf5ef;
   border: 1px solid #d6e7da;

@@ -1,13 +1,13 @@
 <script setup lang="ts">
 import { computed, ref, onMounted } from "vue";
 import { manifest, resolved, type Draft, tools } from "./model";
-import { stacks, concerns, scenario } from "./engine";
+import { effectText, stacks, concerns, scenario } from "./engine";
 import { tableWarnings, ruleIssue } from "./design";
 import { problem, tokenPlan, currentSetup } from "./setup";
 import { plan } from "./atlas";
 import Glyph from "./Glyph.vue";
 const props = defineProps<{ d: Draft }>(),
-  emit = defineEmits<{ compare:[]; go: [number]; jump: [string]; close: [] }>();
+  emit = defineEmits<{ edit:[number,number]; compare:[]; go: [number]; jump: [string]; close: [] }>();
 const el = ref<HTMLDialogElement>();
 onMounted(() => el.value?.showModal());
 const d = props.d,
@@ -15,6 +15,17 @@ const d = props.d,
   atlas = plan(d),
   tokens = tokenPlan(d),
   groups = stacks(d);
+const links=computed(()=>{
+ if(!d.sequence)return [];
+ const game=scenario(d,d.sequence);
+ return d.items.filter(p=>p.kind==="card").map(p=>{
+  const actions=game.phases.flatMap((stage,s)=>stage.moves.flatMap((move,a)=>
+    move.play===p.id?[{s,a,title:stage.name+" / "+move.name,detail:effectText(game,move)}]:[]));
+  const effects=game.triggers?.filter(t=>t.card===p.id).map(t=>
+    (game.resources.find(r=>r.id===t.id)?.name??"缺失资源")+" "+(t.delta>=0?"+":"")+t.delta)??[];
+  return {p,actions,effects};
+ }).filter(r=>r.actions.length||r.effects.length);
+});
 const rows = [
   {
     tool: 1,
@@ -111,6 +122,19 @@ const issues = computed(() => {
       <b>{{ v.label }}</b
       ><small>{{ tools[v.tool] }} ↗</small>
     </button>
+    <section class="waypoint">
+      <b>卡面文字需人工核对 · {{links.length}} 种已关联</b>
+      <p>上方计数只检查配置和引用。请对照牌文与实际结算，保留有意的例外。自定义排版请另看印件。</p>
+      <details v-for="{p,actions,effects} in links" :key="p.id">
+        <summary>{{p.title}} · {{[...actions.map(v=>v.detail),...effects].join(" / ")}}</summary>
+        <div class="pair">
+          <div>牌文<p>{{resolved(d,p)||'暂无文字'}}</p><button @click="emit('jump',p.id)">查看卡牌 ↗</button></div>
+          <div><div v-for="v in actions" :key="v.s+'-'+v.a"><b>{{v.title}}</b><p>{{v.detail}}</p>
+          <button @click="emit('edit',v.s,v.a)">编辑行动 ↗</button></div>
+          <p v-if="effects.length">额外触发 · {{effects.join(' / ')}}</p></div>
+        </div>
+      </details>
+    </section>
     <h3>按单桌核对牌堆</h3>
     <p v-if="!groups.size">尚未添加卡牌</p>
     <p v-for="[name, group] in groups" :key="name">
@@ -130,7 +154,11 @@ const issues = computed(() => {
   </dialog>
 </template>
 <style scoped>
+.pair{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,210px),1fr));gap:10px;background:white;padding:12px;border-radius:10px}
+summary{cursor:pointer;padding:8px 0;border-top:1px solid #c2d9ce}
+.review::backdrop{background:#142f2ba6}
 .review {
+  border:0;border-radius:18px;color:var(--ink);padding:clamp(14px,3vw,26px);
   width: min(840px, 94vw);
   max-height: 85vh;
   overflow: auto;

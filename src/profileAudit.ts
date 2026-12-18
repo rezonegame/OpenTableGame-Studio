@@ -77,6 +77,9 @@ export async function compareProfiles(
   return results;
 }
 
+// Session-only. Never write simulation metadata into a user's project.
+export type Baseline={seed:number; count:number; policy:Policy; rows:Map<number,{name:string;players:number;rate:number;failed:number}>};
+export const baselines=new WeakMap<Draft,Baseline>();
 export function breakdown(row: AuditRow, result: AuditResult) {
   const forced = result.forced.reduce((n, x) => n + x, 0);
   const visits = result.visits.reduce((n, x) => n + x, 0);
@@ -84,6 +87,9 @@ export function breakdown(row: AuditRow, result: AuditResult) {
   const rate = visits ? ((100 * forced) / visits).toFixed(1) + "%" : "未行动";
   return {
     rate,
+    percent:visits ? 100*forced/visits : NaN,
+    optional:result.forced.reduce((n,x,i)=>n+(row.game!.phases[i].required?0:x),0),
+    blocks:result.obstacles.map(b=>({...b,phaseName:row.game!.phases[b.phase].name,move:row.game!.phases[b.phase].moves[b.action].name})),
     detail: "无可用行动 " + rate + "（" + forced + "/" + visits + " 次）",
     step: forced
       ? "最常卡在「" +
@@ -116,6 +122,8 @@ export function describeResult(
     "共同失败 " + result.failed + "/" + count + " 局",
     v.detail,
     v.step,
+    "可选阶段无行动 "+v.optional+" 次",
+    ...v.blocks.slice(0,5).map(b=>b.phaseName+" / "+b.move+" · "+b.reason+" "+b.count+" 次"),
     v.end,
     v.scores,
   ].join(" · ");

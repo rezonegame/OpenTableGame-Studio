@@ -3,7 +3,7 @@ import { computed, onMounted, onUnmounted, ref, shallowRef, watch } from "vue";
 import type { Draft } from "./model";
 import type { Policy } from "./engine";
 import {
-  breakdown,
+  breakdown, baselines, type Baseline,
   inspectProfiles,
   compareProfiles,
   describeResult,
@@ -13,15 +13,18 @@ import Qty from "./Qty.vue";
 import { output } from "./io";
 const props = defineProps<{ d: Draft; learning: boolean }>();
 const emit = defineEmits<{
+  edit: [stage:number,action:number];
   close: [];
   configure: [index: number];
   sequence: [];
   records: [];
 }>();
+const savedRun=baselines.get(props.d);
+const previous=shallowRef<Baseline>();
 const modal = ref<HTMLDialogElement>(),
-  seed = ref(42),
-  count = ref(100),
-  policy = ref<Policy>("random");
+  seed = ref(savedRun?.seed??42),
+  count = ref(savedRun?.count??100),
+  policy = ref<Policy>(savedRun?.policy??"random");
 const rows = computed(() => inspectProfiles(props.d));
 const eligible = computed(
   () => rows.value.filter((r) => r.game && !r.warnings.length).length,
@@ -61,7 +64,16 @@ async function run() {
       (n) => (progress.value = n),
       () => job !== id,
     );
-    if (job === id) results.value = value;
+    if (job === id && value) {
+      results.value = value;
+      previous.value=baselines.get(props.d);
+      const rowsById:Baseline["rows"]=new Map();
+      for(const r of rows.value){
+        const result=value.get(r.index);
+        if(result)rowsById.set(r.index,{players:r.players,name:r.name,rate:breakdown(r,result).percent,failed:result.failed});
+      }
+      baselines.set(props.d,{seed:seed.value,count:count.value,policy:policy.value,rows:rowsById});
+    }
   } catch (e) {
     if (job === id) status.value = String(e);
   } finally {
@@ -71,7 +83,17 @@ async function run() {
 const cards = computed(() =>
   rows.value.map((r) => {
     const result = results.value?.get(r.index);
-    return { ...r, details: result && breakdown(r, result) };
+    const details=result && breakdown(r,result);
+    const base=previous.value, old=base?.rows.get(r.index);
+    let diff="";
+    if(details && result && base && old && old.name===r.name && old.players===r.players){
+      const delta=details.percent-old.rate;
+      diff=base.seed!==seed.value || base.count!==count.value || base.policy!==policy.value
+        ?"本次参数不同，暂不比较。"
+        :"上次共同失败 "+old.failed+" 局 → 本次 "+result.failed+" 局"+
+          (Number.isFinite(delta)?" · 无行动 "+old.rate.toFixed(1)+"% → "+details.rate+"（"+(delta>0?"+":"")+delta.toFixed(1)+" 个百分点）":"");
+    }
+    return { ...r, details, diff };
   }),
 );
 const report = computed(() =>
@@ -88,6 +110,7 @@ const report = computed(() =>
         (v
           ? describeResult(r, v, count.value)
           : r.name + " · 未试算 · " + r.warnings.join("；")) +
+        (cards.value[r.index]?.diff ? "\n"+cards.value[r.index].diff : "") +
         "\n单桌 " +
         r.total +
         " 张牌，" +
@@ -130,6 +153,7 @@ async function download() {
     <p>
       换了人数，还能顺利开局吗？下方按每个方案的一桌计算。试算不会改变当前方案或覆盖手动推演。
     </p>
+    <p v-if="savedRun && !results" class="waypoint">已带入本次打开文档期间的上一次试算设置。再算一次，查看同名同人数方案的变化。</p>
     <p v-if="learning" class="exerciseTip">
       {{
         saved
@@ -180,13 +204,25 @@ async function download() {
             >共同失败 {{ results.get(r.index)!.failed }} /
             {{ count }} 局</strong
           >
-          <meter
+          <meter low="1" high="1" optimum="0"
             :value="results.get(r.index)!.failed"
             :max="count"
             aria-label="共同失败局数"
           ></meter>
           <b>{{ r.details.detail }}</b>
           <p>{{ r.details.step }}</p>
+          <p v-if="r.diff" class="waypoint">{{r.diff}}</p>
+          <p>其中可选阶段无行动 {{r.details.optional}} 次</p>
+          <details v-if="r.details.blocks.length" class="obstacles">
+            <summary>为什么做不了？查看行动条件</summary>
+            <small>仅统计没有任何可用行动的时刻。每个候选行动分别计数，请勿相加。</small>
+            <div v-for="(b,i) in r.details.blocks" :key="i">
+              <b>{{b.phaseName}} · {{b.move}}</b>
+              <p>{{b.reason}} · {{b.count}} 次</p>
+              <small>例如种子 {{b.seed}} · 第 {{b.round}} 轮 · 玩家 {{b.player}}</small>
+              <button @click="emit('edit',b.phase,b.action)">编辑此行动 ↗</button>
+            </div>
+          </details>
           <small>{{ r.details.end }}<br />{{ r.details.scores }}</small>
         </div>
         <button :disabled="busy" @click="emit('configure', r.index)">
@@ -339,4 +375,8 @@ select {
   display: block;
   width: 100%;
 }
+.obstacles{font-size:14px;overflow-wrap:anywhere}
+.obstacles div{border-top:1px solid var(--line);padding:10px 0}
+.obstacles button{display:block;margin-top:6px}
+.obstacles summary{cursor:pointer;color:#11614e;font-weight:650}
 </style>

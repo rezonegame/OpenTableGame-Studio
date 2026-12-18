@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import Routes from "./Routes.vue";
-import { ref, computed, watch } from "vue";
+import { ref, computed, watch, nextTick } from "vue";
 import { resolved, type Draft } from "./model";
 import {
   concerns,
@@ -23,9 +23,10 @@ import Qty from "./Qty.vue";
 import { output } from "./io";
 const props = defineProps<{
   d: Draft;
+  destination?: {anchor:string};
   target?: { stage: number; action: number };
 }>();
-const emit = defineEmits<{ compare:[]; go: [number] }>();
+const emit = defineEmits<{ section:[number]; compare:[]; go: [number] }>();
 const s = computed(() => props.d.sequence),
   c = computed(() => s.value && scenario(props.d, s.value));
 const errors = computed(() => (c.value ? concerns(c.value) : []));
@@ -42,15 +43,46 @@ const editIndex = ref(props.target?.action ?? 0),
 watch(index, () => {
   editIndex.value = 0;
   expandAll.value = false;
-});
+},{flush:"sync"});
+const pendingGuide=ref("");
+watch(()=>[props.destination,props.target] as const,([dest,t])=>{
+ pendingGuide.value=dest?.anchor??"";
+ if(t){step.value=t.stage;editIndex.value=t.action;tab.value=0;locate("action"+t.action)}
+ else if(dest) route();
+},{immediate:true});
+function locate(key:string){
+ nextTick(()=>{
+  const node=document.querySelector<HTMLElement>('.seq [data-jump="'+key+'"]');
+  node?.focus({preventScroll:true});node?.scrollIntoView({block:"center"});
+ });
+}
+function route(){
+ const key=pendingGuide.value;
+ if(!s.value || !key)return;
+ tab.value=key==="moves"?0:key==="play"?2:1;
+ locate(key==="discard"&&!c.value?.piles.length?"hand":key);
+}
 const compactMoves = computed(
   () => !!active.value && active.value.moves.length >= 4 && !expandAll.value,
 );
+watch(tab,value=>emit("section",value),{immediate:true});
 const piles = computed(() => stacks(props.d));
 const run = computed(() => s.value?.run);
 const changed = computed(
   () => !!run.value && run.value.key !== JSON.stringify(c.value),
 );
+const changeSummary=computed(()=>{
+ if(!changed.value||!run.value||!c.value)return "";
+ try{
+  const old=JSON.parse(run.value.key), now=c.value;
+  const names=(x:typeof now)=>x.phases.flatMap(p=>p.moves.map(m=>m.name));
+  const before=new Set(names(old)), added=names(now).filter(n=>!before.has(n));
+  if(added.length)return "新增行动「"+added.join("、")+"」。";
+  if(JSON.stringify(old.phases)!==JSON.stringify(now.phases))return "阶段或行动条件已调整。";
+  if(JSON.stringify(old.piles)!==JSON.stringify(now.piles))return "牌堆组成已调整。";
+ }catch{}
+ return "规则、开局或牌堆发生变化。";
+});
 const game = computed(() =>
   c.value && run.value && !errors.value.length && !changed.value
     ? simulate(
@@ -151,6 +183,7 @@ function init(demo: boolean) {
   }
   props.d.sequence = n;
   tab.value = demo ? 0 : 1;
+  route();
 }
 function replay(r: { seed: number; choices: number[] }) {
   if (
@@ -253,7 +286,7 @@ async function report() {
 <template>
   <div class="seq">
     <section v-if="!s" class="studioBox introSeq">
-      <small>回合制桌游</small>
+      <small>回合制桌游</small><p v-if="pendingGuide" class="waypoint">先选「从空白编排」或试用示例，随后将带你到所选设置。</p>
       <h2>把一轮游戏拆成可执行的行动</h2>
       <p>
         建立资源和阶段，设置支付、收益与抽牌。每一步都可以撤回，确认流程后再同步到规则书。
@@ -274,7 +307,7 @@ async function report() {
           }}
         </button>
       </div>
-      <div class="seg">
+      <div class="seg" data-jump="play" tabindex="-1">
         <button
           v-for="(name, i) in [
             '阶段与行动',
@@ -285,14 +318,15 @@ async function report() {
           :key="i"
           :data-guide="i===2?'simulation':undefined"
           :aria-pressed="tab === i"
-          @click="tab = i"
+          @click="tab = i; pendingGuide=''"
         >
           {{ name }}
         </button>
+        <b v-if="tab===2 && game && !game.done" class="turnBadge">第 {{game.round}} 轮 · 玩家 {{game.actor+1}} · {{stages[game.phaseIndex].name}}</b>
       </div>
       <p v-for="msg in errors" class="warn" :key="msg">{{ msg }}</p>
       <template v-if="tab === 0">
-        <div class="track">
+        <div class="track" tabindex="-1" data-jump="moves">
           <button
             v-for="(v, i) in stages"
             :key="i"
@@ -403,7 +437,7 @@ async function report() {
             v-show="!compactMoves || i === editIndex"
           >
             <div class="bar">
-              <input aria-label="行动名称" v-model="m.name" /><span>{{
+              <input :data-jump="'action'+i" aria-label="行动名称" v-model="m.name" /><span>{{
                 effectText(c, c.phases[index].moves[i])
               }}</span
               ><button
@@ -495,13 +529,16 @@ async function report() {
             <Qty v-model="s.rounds" :min="1" :max="99">总轮数</Qty
             ><Qty v-model="s.goal">提前获胜分数 · 0 关闭</Qty
             ><label
-              ><input type="checkbox" v-model="s.rotate" />轮换起始玩家</label
+              ><input type="checkbox" data-jump="rotate" v-model="s.rotate" />轮换起始玩家</label
             >
           </div>
           <h3>个人手牌</h3>
+          <p v-if="!s.hand" class="waypoint">{{piles.size?'选择发给玩家的牌堆，再设置起手数量和上限。':'先点「管理卡牌」添加卡牌，再回来选择手牌来源。'}}</p>
+          <p v-if="pendingGuide==='discard'&&!c.piles.length">要设置弃牌洗回，请指定手牌来源，或在阶段行动中选择抽取的牌堆。</p>
+          <button v-if="pendingGuide==='discard'&&c.piles.length" @click="locate('discard')">前往抽牌与弃牌 ↓</button>
           <div class="bar">
             <label
-              >手牌来源<select :value="s.hand?.pile || ''" @change="setDeck">
+              >手牌来源<select data-jump="hand" :value="s.hand?.pile || ''" @change="setDeck">
                 <option value="">不使用手牌</option>
                 <option v-for="name in piles.keys()" :value="name" :key="name">
                   {{ name }}
@@ -519,7 +556,7 @@ async function report() {
           <p v-if="s.hand">
             在「阶段与行动」里指定出牌和补牌。此堆的效果在打出时执行。洗回仅限弃牌。
           </p>
-          <h3>结算顺序</h3>
+          <h3 data-jump="loss" tabindex="-1">结算顺序</h3><p v-if="!shared.length">设置共同失败前，请在下方添加资源并勾选共享。</p>
           <div v-for="(f, i) in s.floors" :key="i" class="bar effect">
             <label
               >共同失败资源<select v-model="f.id">
@@ -600,7 +637,7 @@ async function report() {
           class="studioBox"
           v-if="c.piles.length || s.triggers?.length || s.recycle?.length"
         >
-          <h3>抽牌与弃牌</h3>
+          <h3 data-jump="discard" tabindex="-1">抽牌与弃牌</h3>
           <p>
             公开牌抽到时触发，手牌打出时触发。按列表顺序结算，个人资源作用于行动玩家，超出上下限时取边界值。
           </p>
@@ -670,7 +707,7 @@ async function report() {
           ><small>种子是洗牌用的编号。保持编号、配置和行动相同，就能重现抽牌顺序。</small>
         </div>
         <p class="warn" v-if="changed">
-          方案或牌堆发生变化，已暂停。恢复原参数可继续，也可以重新推演。
+          {{changeSummary}}旧推演已暂停。恢复原参数可继续，也可以重新推演。
         </p>
         <p class="warn" v-if="game?.invalid">推演步骤不匹配，请重新推演。</p>
         <template v-if="game && !game.invalid && run">

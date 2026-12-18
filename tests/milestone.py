@@ -25,7 +25,7 @@ def pdf(btn,name):
     job.value.save_as(out/name)
     if p.locator(".notice button").count():p.locator(".notice button").click()
 nav(4)
-pdf("全部 PDF","旧批次.pdf")
+pdf("全部 PDF · 仅卡牌","旧批次.pdf")
 el=p.get_by_label("交易价格 · 金币");el.fill("3");el.blur()
 hit("确认全部制作完成")
 p.get_by_role("button",name="仅补打 1 张").wait_for()

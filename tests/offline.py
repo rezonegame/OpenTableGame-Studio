@@ -18,7 +18,7 @@ def download(btn,path):
  with p.expect_download(timeout=12000) as job: hit(btn)
  job.value.save_as('portable/'+path)
  p.locator('.notice button').click()
-download('全部 PDF','proof.pdf')
+download('全部 PDF · 仅卡牌','proof.pdf')
 pdf=fitz.open('portable/proof.pdf')
 def dims(r):return (round(r.width*25.4/72,2),round(r.height*25.4/72,2))
 print('A4',dims(pdf[0].rect),'cards',[dims(fitz.Rect(i['bbox'])) for i in pdf[0].get_image_info()])

@@ -21,9 +21,9 @@ out.mkdir(parents=True,exist_ok=True)
 import json,subprocess,time
 data=subprocess.check_output(["node","--input-type=module","-e","import {create,piece} from './src/model.ts';const d=create(4);d.title='一千张印刷样例';d.items=Array.from({length:100},(_,i)=>({...piece('订单 '+(i+1),'card',0,0,'支付 {价格} 枚金币'),n:10}));console.log(JSON.stringify(d))"])
 p.locator('input[type=file]').first.set_input_files(dict(name="1000.json",mimeType="application/json",buffer=data))
-p.get_by_role("button",name="全部 PDF",exact=True).wait_for()
+p.get_by_role("button",name="全部 PDF · 仅卡牌",exact=True).wait_for()
 start=time.monotonic()
-with p.expect_download(timeout=180000) as job:hit("全部 PDF")
+with p.expect_download(timeout=180000) as job:hit("全部 PDF · 仅卡牌")
 job.value.save_as(out/"1000.pdf")
 with fitz.open(out/"1000.pdf") as pdf:
     count=sum(len(page.get_image_info()) for page in pdf)

@@ -56,7 +56,7 @@ p.get_by_label("牌背预览").scroll_into_view_if_needed()
 p.screenshot(path=str(out/"制作清单.png"))
 for side in ("long","short"):
  mode(side)
- export("全部 PDF",side+".pdf")
+ export("全部 PDF · 仅卡牌",side+".pdf")
  with fitz.open(out/(side+".pdf")) as pdf:
   assert len(pdf)==4
   for i,count in [(0,4),(2,3)]:

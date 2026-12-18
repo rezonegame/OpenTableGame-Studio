@@ -435,4 +435,8 @@ dialog {
 dialog::backdrop {
   background: #172c2866;
 }
+@media(max-width:760px){
+ td:nth-child(2),th:nth-child(2){position:sticky;left:0;background:#f5faf6;box-shadow:2px 0 4px #1233;z-index:1}
+ th:nth-child(2){z-index:2}
+}
 </style>

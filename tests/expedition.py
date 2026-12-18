@@ -80,7 +80,7 @@ p.locator("details").filter(has_text="专项分析").get_by_text("晴空 × 3",e
 assert "90.00%" in p.locator("main").inner_text()
 hit("保存试算快照")
 nav(2);save("导出 Markdown","expedition.md");save("规则 PDF","expedition.pdf")
-nav(4);save("全部 PDF","cards.pdf");save("全部标记 PDF","tokens.pdf");save("板块与版图 PDF","board.pdf")
+nav(4);save("全部 PDF · 仅卡牌","cards.pdf");save("全部标记 PDF","tokens.pdf");save("板块与版图 PDF","board.pdf")
 with fitz.open(out/"cards.pdf") as pdf:assert sum(len(pg.get_image_info()) for pg in pdf)==15
 nav(8)
 el("选择第 1 行").check();fill("批量牌堆名","气候");hit("选中卡牌归堆")

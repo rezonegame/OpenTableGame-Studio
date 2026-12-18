@@ -35,7 +35,7 @@ nav(4)
 p.locator("summary").filter(has_text="印前检查").click()
 hit("检查印件")
 p.get_by_text("未发现绘制问题").wait_for()
-pdf("全部 PDF","雾港卡牌.pdf")
+pdf("全部 PDF · 仅卡牌","雾港卡牌.pdf")
 pdf("全部标记 PDF","雾港标记.pdf")
 pdf("板块与版图 PDF","雾港面板.pdf")
 for name in ["雾港卡牌.pdf","雾港标记.pdf","雾港面板.pdf"]:

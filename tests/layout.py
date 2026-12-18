@@ -50,7 +50,7 @@ p.screenshot(path="portable/editor.png")
 hit("应用排版")
 p.locator(".playing canvas").wait_for()
 p.locator("nav button").nth(5).click()
-export("全部 PDF","mixed.pdf")
+export("全部 PDF · 仅卡牌","mixed.pdf")
 with fitz.open("portable/mixed.pdf") as pdf:
     assert len(pdf)==2
     for page,(w,h) in zip(pdf,[(56,80),(63,88)]):

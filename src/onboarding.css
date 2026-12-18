@@ -118,3 +118,34 @@
   margin: 7px 0;
   color: #38564c;
 }
+
+/* Common destinations, live context and touch controls. */
+.waypoint {
+  border-radius: 12px;
+  border: 1px solid #c6dfd4;
+  background: #edf7f2;
+  padding: 12px 15px;
+  margin: 10px 0;
+  color: #1c5346;
+  overflow-wrap: anywhere;
+}
+#newTools, #odds, [data-jump] {scroll-margin-block: 96px}
+#newTools:focus, #odds:focus, [data-jump]:focus {
+  outline: 3px solid #208767;
+  outline-offset: 3px;
+  border-radius: 6px;
+}
+#app .seq .seg {flex-wrap:wrap;max-width:100%;overflow:visible}
+.turnBadge {
+  flex:1 0 100%;background:#153e39;color:#fff;
+  font-size:13px;padding:5px 10px;border-radius:7px;
+  overflow-wrap:anywhere;
+}
+@media(any-pointer:coarse),(max-width:760px) {
+  .altHint{display:none}
+  #app .launch .intro .actions button {min-height:42px}
+  #app .seq .seg {display:grid;grid-template-columns:repeat(4,minmax(0,1fr));width:100%}
+  #app .seq .seg button {padding:5px 1px!important;font-size:12px;white-space:normal}
+  #app .seq .turnBadge {grid-column:1/-1}
+  .manual button,.review button,.audit button {min-height:40px}
+}

@@ -3,7 +3,7 @@ from pathlib import Path
 from playwright.sync_api import sync_playwright, expect
 import sys
 root = Path(__file__).resolve().parents[1]
-out = root/"output/0.8.0"
+out = root/"output/0.9.0"
 out.mkdir(parents=True,exist_ok=True)
 html=Path(sys.argv[1]) if len(sys.argv)>1 else root/"portable/index.html"
 with sync_playwright() as pw:
@@ -47,9 +47,9 @@ with sync_playwright() as pw:
             page.locator("[data-guide=copies]").blur()
             if mobile: hit("完成")
             action()
-            expect(page.locator(".coach")).to_contain_text("全部 PDF")
+            expect(page.locator(".coach")).to_contain_text("全部 PDF · 仅卡牌")
             action()
-            with page.expect_download() as pdf: hit("全部 PDF")
+            with page.expect_download() as pdf: hit("全部 PDF · 仅卡牌")
             assert pdf.value.suggested_filename.endswith(".pdf")
             expect(page.locator(".coach")).to_contain_text("完成练习")
             action()

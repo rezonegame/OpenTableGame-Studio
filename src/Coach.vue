@@ -5,6 +5,7 @@ import { guides, paths } from "./guide";
 const props = defineProps<{
   d: Draft;
   current?: Piece;
+  section:number;
   lesson: number;
   compact: boolean;
 }>();
@@ -89,7 +90,7 @@ const tip = computed<Tip>(() => {
       );
     return show(
       3,
-      "点「全部 PDF」保存纸样。导出只生成文件，不会直接打印。",
+      "点「全部 PDF · 仅卡牌」保存纸样。导出只生成文件，不会直接打印。",
       "找到全部 PDF",
       "pdf",
     );
@@ -170,8 +171,12 @@ const tip = computed<Tip>(() => {
       (props.compact ? "「属性」" : "右侧") +
       "的「视觉排版」改卡面。相同的牌只需调整制作数量。";
   if (t === 11 && d.sequence)
-    text =
-      "「回合推演」让你亲自选行动。「批量试算」可以自动跑很多局，找出卡住的阶段。";
+    text = props.section===2 ? "轮到谁就由谁选择行动。按钮不可用时，先看缺少的牌或资源。"
+      : props.section===3 ? "先用少量对局找出卡住的阶段，调整规则后沿用同一种子复测。"
+      : props.section===1 && d.sequence.resources.length ? "起始手牌是每人发几张，上限是最多持有几张。全桌共享的资源可设置共同失败条件。"
+      : !d.sequence.resources.length ? "先添加资源，例如每人持有的金币或全桌共用的水位。"
+      : !d.sequence.phases.some(p=>p.moves.length||p.bid) ? "在「阶段与行动」添加一个行动，设定要支付和获得的资源。"
+      : "选阶段，设定每次行动的支付与收益。点「回合推演」亲自试一轮。";
   if (
     t === 4 &&
     !d.items.some((p) => p.kind === "card") &&

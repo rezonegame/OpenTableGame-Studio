@@ -501,7 +501,7 @@ function reset() {
         </div>
         <p v-if="error" class="warn" role="alert">{{ error }}</p>
         <p v-if="item?.kind === 'poly'">拖动金色顶点改变轮廓</p>
-        <p>拖动右下角缩放 · 按住 Alt 暂停吸附</p>
+        <p>拖动右下角缩放 · 取消下方勾选可自由移动<span class="altHint">，按住 Alt 可临时关闭吸附</span></p>
         <label><input type="checkbox" v-model="snap" /> 吸附中心和边缘</label
         ><label v-if="!tile"
           ><input type="checkbox" v-model="safe" />显示 3 mm 安全线</label

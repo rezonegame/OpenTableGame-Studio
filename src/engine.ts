@@ -493,12 +493,17 @@ export function instructions(c: Scenario) {
   ].join("\n\n");
 }
 export type Policy = "random" | "priority";
+export type Obstruction = {
+  phase: number; action: number; reason: string; count: number;
+  seed: number; round: number; player: number;
+};
 export function simulate(
   c: Scenario,
   seed: number,
   choices: number[],
   policy?: Policy,
   bonus?: number[],
+  obstacles?: Map<string, Obstruction>,
 ) {
   let round = 1,
     phaseIndex = 0,
@@ -544,23 +549,35 @@ export function simulate(
     );
   const scores = () => Array.from({ length: c.players }, (_, i) => score(i));
   const log: string[] = [];
-  function reason(m: Move) {
+  function reason(m: Move, all?: string[]) {
     const hand = hands[actor()];
-    if (m.play && !hand.includes(m.play)) return "手中没有这张牌";
+    if (m.play && !hand.includes(m.play)) {
+      if(!all) return "手中没有这张牌";
+      all.push("缺少指定手牌");
+    }
     if (
       c.hand &&
       m.draw === c.hand.pile &&
       hand.length - (m.play ? 1 : 0) + m.amount > c.hand.limit
     )
-      return "将超过手牌上限";
+    {
+      if(!all) return "将超过手牌上限";
+      all.push("超过手牌上限");
+    }
     for (const e of m.effects) {
       const i = indexes.get(e.id);
       if (i === undefined) return "资源已删除";
       const r = c.resources[i],
         v = slots[i][r.shared ? 0 : actor()];
       if (v < e.min || v + e.delta < 0)
-        return r.name + " 还差 " + (Math.max(e.min, -e.delta) - v);
-      if (r.limit && v + e.delta > r.limit) return r.name + " 将超过上限";
+      {
+        if(!all) return r.name + " 还差 " + (Math.max(e.min, -e.delta) - v);
+        all.push(r.name+"不足");
+      }
+      if (r.limit && v + e.delta > r.limit) {
+        if(!all) return r.name + " 将超过上限";
+        all.push(r.name+"超过上限");
+      }
     }
     if (m.draw) {
       const p = piles.find((v) => v.name === m.draw);
@@ -596,12 +613,26 @@ export function simulate(
       done = true;
     }
   }
+  function recordBlock(){
+    forced[phaseIndex]++;
+    if(!obstacles)return;
+    c.phases[phaseIndex].moves.forEach((m,action)=>{
+      const causes:string[]=[];
+      const extra=reason(m,causes);
+      if(extra)causes.push(extra);
+      const detail=causes.join(" + ");
+      const key=phaseIndex+"/"+action+"/"+detail;
+      const old=obstacles.get(key);
+      if(old) old.count++;
+      else obstacles.set(key,{phase:phaseIndex,action,reason:detail,count:1,seed,round,player:actor()+1});
+    });
+  }
   function locked() {
     const p = c.phases[phaseIndex];
     if (!done && p?.required && !p.bid && p.moves.every((m) => reason(m))) {
       stalled = p.name + " 必须执行，但无合法行动";
       done = true;
-      forced[phaseIndex]++;
+      recordBlock();
       visits[phaseIndex]++;
     }
   }
@@ -624,7 +655,7 @@ export function simulate(
             ? 0
             : Math.floor((strategy / 4294967296) * allowed.length)
         ] ?? -1;
-      if (choice === -1) forced[phaseIndex]++;
+      if (choice === -1) recordBlock();
     }
     path.push(choice);
     const m = phase?.moves[choice];
@@ -817,7 +848,7 @@ export function simulate(
     round,
     log,
     piles,
-    blocked: c.phases[phaseIndex]?.moves.map(reason) ?? [],
+    blocked: c.phases[phaseIndex]?.moves.map(m=>reason(m)) ?? [],
   };
 }
 
@@ -840,9 +871,10 @@ export function survey(
     draws = 0,
     steps = 0,
     example: { seed: number; choices: number[] } | undefined;
+  const obstacles=new Map<string,Obstruction>();
   function run(i: number) {
     const n = ((seed - 1 + i) % 999999) + 1,
-      g = simulate(c, n, [], policy);
+      g = simulate(c, n, [], policy, undefined, obstacles);
     if (g.invalid || !g.done)
       throw Error("单局超过 4096 步，请减少玩家数或阶段数");
     for (const [j, v] of g.scores.entries()) scores[j] += v;
@@ -874,6 +906,7 @@ export function survey(
       pending,
       stalled,
       lossExample,
+      obstacles:[...obstacles.values()].sort((a,b)=>b.count-a.count),
       players: scores.map((score, i) => ({
         score: score / count,
         win: wins[i] / count,

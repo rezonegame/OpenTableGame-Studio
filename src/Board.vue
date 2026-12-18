@@ -7,6 +7,7 @@ import type { Draft, Piece } from "./model";
 import { frames, visiblePieces } from "./stage";
 import { amountOf } from "./variables";
 import Ink from "./Ink.vue";
+import NoteEditor from "./NoteEditor.vue";
 import { connected } from "./network";
 import { direction } from "./flow";
 import { resolved, roles } from "./model";
@@ -22,7 +23,7 @@ const emit = defineEmits<{
   transfer: [ids: string[], n: number];
   prototype: [ids: string[]];
   select: [p: Piece];
-  add: [x: number, y: number];
+  add: [x: number, y: number, exact?: boolean];
   connect: [a: string, b: string];
 }>();
 const x = ref(0),
@@ -231,6 +232,55 @@ function span() {
     length: Math.max(1, Math.hypot(a.x - b.x, a.y - b.y)),
   };
 }
+type Field = "title" | "text";
+const editing = shallowRef<{ note: Piece; field: Field }>();
+watch(
+  () => props.selected,
+  (p) => {
+    if (p !== editing.value?.note) editing.value = undefined;
+  },
+);
+const editScale = computed(() => Math.max(1, 1 / z.value));
+function edit(note: Piece, field: Field) {
+  if (note.kind !== "note" || link.value || selecting.value || multi.value.size)
+    return;
+  const scale = z.value * editScale.value;
+  const left = note.x * z.value + x.value,
+    top = note.y * z.value + y.value;
+  // Keep the editor reachable near an edge and above the floating controls.
+  x.value += Math.max(9, Math.min(left, width.value - 220 * scale - 9)) - left;
+  y.value += Math.max(9, Math.min(top, height.value - 164 * scale - 72)) - top;
+  editing.value = { note, field };
+}
+function createNote(cx?: number, cy?: number) {
+  multi.value.clear();
+  selecting.value = false;
+  link.value = "";
+  const rect = surface.value!.getBoundingClientRect();
+  const exact = cx !== undefined && cy !== undefined;
+  const px = exact ? cx - rect.left : rect.width / 2,
+    py = exact ? cy - rect.top : rect.height / 2;
+  emit(
+    "add",
+    (px - x.value) / z.value - 110,
+    (py - y.value) / z.value - 74,
+    exact,
+  );
+  const p = props.d.items.at(-1);
+  if (p) edit(p, "title");
+}
+let blankRelease = false;
+let tap: { x: number; y: number; at: number } | undefined;
+function doubleClick(e: MouseEvent) {
+  if (
+    blankRelease &&
+    (e.target === surface.value ||
+      (e.target as Element).classList.contains("world"))
+  ) {
+    blankRelease = false;
+    createNote(e.clientX, e.clientY);
+  }
+}
 function finish(e?: PointerEvent) {
   if (e) {
     if (e.type === "lostpointercapture" && e.target !== surface.value) return;
@@ -241,6 +291,22 @@ function finish(e?: PointerEvent) {
     if (drag?.id !== e.pointerId) return;
   }
 
+  if (e?.type === "pointerup" && drag?.pending) {
+    if (drag.p && drag.field) edit(drag.p, drag.field);
+    if (drag.blank) {
+      if (e.pointerType === "touch") {
+        const prev = tap;
+        if (
+          prev &&
+          e.timeStamp - prev.at < 350 &&
+          Math.hypot(e.clientX - prev.x, e.clientY - prev.y) < 22
+        ) {
+          tap = undefined;
+          createNote(e.clientX, e.clientY);
+        } else tap = { x: e.clientX, y: e.clientY, at: e.timeStamp };
+      } else blankRelease = true;
+    }
+  }
   const dest = e?.type === "pointerup" && drag?.p ? destination(e) : -1;
   hover(-1);
   if (dest >= 0 && drag?.p) {
@@ -267,10 +333,32 @@ function finish(e?: PointerEvent) {
 }
 onUnmounted(finish);
 let drag:
-  | { id: number; pending: boolean; x: number; y: number; p?: Piece }
+  | {
+      id: number;
+      pending: boolean;
+      x: number;
+      y: number;
+      p?: Piece;
+      field?: Field;
+      blank: boolean;
+    }
   | undefined;
 function start(e: PointerEvent, p?: Piece) {
+  blankRelease = false;
   if (e.button !== 0) return;
+  // Touch can synthesize a mouse press on the newly mounted editor.
+  if (e.pointerType === "touch") e.preventDefault();
+  const blank =
+    !p &&
+    !multi.value.size &&
+    !selecting.value &&
+    !link.value &&
+    !e.ctrlKey &&
+    !e.shiftKey &&
+    !e.metaKey &&
+    !e.altKey;
+  if (!blank || e.pointerType !== "touch" || fingers.size) tap = undefined;
+  editing.value = undefined;
   if (e.pointerType === "touch") {
     if (fingers.size >= 2 || (drag && !fingers.size)) return;
     if (fingers.size || (!link.value && !selecting.value)) {
@@ -313,7 +401,12 @@ function start(e: PointerEvent, p?: Piece) {
   surface.value?.setPointerCapture(e.pointerId);
   drag = {
     id: e.pointerId,
-    pending: e.pointerType === "touch",
+    pending: true,
+    blank,
+    field:
+      p?.kind === "note"
+        ? ((e.target as HTMLElement).dataset.field as Field | undefined)
+        : undefined,
     x: e.clientX,
     y: e.clientY,
     p,
@@ -333,8 +426,13 @@ function move(e: PointerEvent) {
     }
   }
   if (!drag || drag.id !== e.pointerId) return;
-  if (drag.pending && Math.hypot(e.clientX - drag.x, e.clientY - drag.y) < 6)
+  if (
+    drag.pending &&
+    Math.hypot(e.clientX - drag.x, e.clientY - drag.y) <
+      (e.pointerType === "touch" ? 6 : 3)
+  )
     return;
+  tap = undefined;
   drag.pending = false;
   const dx = e.clientX - drag.x,
     dy = e.clientY - drag.y;
@@ -408,9 +506,7 @@ function center() {
     @pointerup="finish"
     @lostpointercapture="finish"
     @pointercancel="finish"
-    @dblclick.self="
-      emit('add', ($event.offsetX - x) / z, ($event.offsetY - y) / z)
-    "
+    @dblclick="doubleClick"
     :style="{
       backgroundPosition: x + 'px ' + y + 'px',
       backgroundSize: 22 * z + 'px ' + 22 * z + 'px',
@@ -509,10 +605,15 @@ function center() {
         class="memo"
         :class="{
           active: selected === p || multi.has(p.id),
+          writing: editing?.note === p,
           isCard: p.kind === 'card',
         }"
         :style="{ left: pos(p).x + 'px', top: pos(p).y + 'px' }"
         @pointerdown.stop="start($event, p)"
+        @keydown.f2.prevent="
+          emit('select', p);
+          edit(p, 'title');
+        "
         @click.prevent="!$event.detail && emit('select', p)"
       >
         <small v-if="p.issue" class="issue"
@@ -521,9 +622,28 @@ function center() {
         ><small v-else-if="p.flow" class="role"
           >{{ roles[p.flow.role] }} · {{ amountOf(d, p) ?? "待填写" }}</small
         ><small v-else>{{ p.kind === "card" ? "▤　卡牌" : "✦　便签" }}</small
-        ><b>{{ p.title || "未命名" }}</b
-        ><span>{{ resolved(d, p) }}</span>
+        ><b :data-field="p.kind === 'note' ? 'title' : undefined">{{
+          p.title || "未命名"
+        }}</b
+        ><span
+          :data-field="p.kind === 'note' ? 'text' : undefined"
+          :class="{ memoBlank: p.kind === 'note' && !p.text }"
+          >{{ resolved(d, p) }}</span
+        >
       </button>
+      <NoteEditor
+        v-if="editing"
+        :key="editing.note.id"
+        :note="editing.note"
+        :field="editing.field"
+        :style="{
+          left: editing.note.x + 'px',
+          top: editing.note.y + 'px',
+          transform: 'scale(' + editScale + ')',
+        }"
+        @close="editing = undefined"
+        @grab="start($event, editing!.note)"
+      />
     </div>
     <Ink :d="d" :x="x" :y="y" :z="z" :region="region" />
     <div v-if="group.length > 1" class="groupTools" @pointerdown.stop>
@@ -555,15 +675,7 @@ function center() {
         {{ selecting ? "完成多选" : "多选" }}</button
       ><button @click="fit">全览</button
       ><button @click="center">{{ Math.round(z * 100) }}% · 定位</button
-      ><button
-        @click="
-          emit(
-            'add',
-            (surface!.clientWidth / 2 - 110 - x) / z,
-            (surface!.clientHeight / 2 - 75 - y) / z,
-          )
-        "
-      >
+      ><button @click="createNote()" title="双击画板空白处也可新建便签">
         ＋ 便签</button
       ><button
         :disabled="!selected"
@@ -590,6 +702,36 @@ function center() {
   </div>
 </template>
 <style scoped>
+.memo [data-field] {
+  cursor: text;
+}
+.memo b[data-field] {
+  max-height: 46px;
+  overflow: hidden;
+}
+.memo.writing {
+  visibility: hidden;
+}
+.memo span.memoBlank {
+  align-self: end;
+  line-height: 24px;
+}
+.memo span.memoBlank::before {
+  content: "点击写下想法…";
+  color: #816634;
+  font-size: 13px;
+}
+.memo:hover [data-field] {
+  background: #fff8e336;
+  border-radius: 4px;
+}
+.memo:not(.isCard) {
+  cursor: grab;
+}
+.memo:not(.isCard):active {
+  cursor: grabbing;
+}
+
 .groupTools {
   max-width: calc(100% - 24px);
   flex-wrap: wrap;

@@ -725,14 +725,14 @@ function go(i: number, browsing = false) {
   if (i === 1 && current.value?.kind !== "card")
     selected.value = cards.value[0]?.p.id || "";
 }
-function add(x = 90, y = 80) {
+function add(x = 90, y = 80, exact = false) {
   const d = doc.value!,
     c = d.tool === 1,
     p = piece(
       c ? "新卡牌" : "新想法",
       c ? "card" : "note",
-      x + 12 * (d.items.length % 6),
-      y + 12 * (d.items.length % 6),
+      x + (exact ? 0 : 12 * (d.items.length % 6)),
+      y + (exact ? 0 : 12 * (d.items.length % 6)),
     );
   if (c) {
     p.pile = cardGroup.value;

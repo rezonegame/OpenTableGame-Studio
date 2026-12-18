@@ -1,6 +1,14 @@
 # OpenTableGame Studio
 
-本地优先的桌游设计工作台。当前是 **0.6.2 里程碑预览**，提供从一张便签、一次数值调整到第一份纸样的最小可用流程。无需账号、在线服务或 AI。
+本地优先的桌游设计工作台。当前是 **0.6.3 里程碑预览**，提供从一张便签、一次数值调整到第一份纸样的最小可用流程。无需账号、在线服务或 AI。
+
+## 0.6.3 · 两种发行方式
+
+[Windows x64 桌面版](https://github.com/rezonegame/OpenTableGame-Studio/releases/download/studio-nightly/Studio-Windows-x64.exe) · [单 HTML 便携版](https://github.com/rezonegame/OpenTableGame-Studio/releases/download/studio-nightly/Studio-Portable.html) · [macOS 与 Linux 原生版 0.6.2 归档](https://github.com/rezonegame/OpenTableGame-Studio/releases/tag/studio-native-v0.6.2)
+
+窄屏下用左上角 ☰ 切换组件，点「属性」编辑选中对象，点「更多」打开历史、检查、设计助手等工具。横竖屏切换沿用当前文档。手机和平板需要能执行本地 HTML 脚本的浏览器，系统文件预览可能无法运行。草稿不自动同步。单篇设计可导出 JSON，关联多篇设计请用「项目与素材」导出项目包。
+
+两版面向同样的桌游设计任务，0.7.0 开始按[两版功能对齐清单](PARITY.md)逐项验证。
 
 ## 0.6.2 · 单文件便携版与更新
 
@@ -225,7 +233,7 @@
 
 ## 使用与数据
 
-- 桌面构建见 [Desktop 工作流](https://github.com/rezonegame/OpenTableGame-Studio/actions/workflows/desktop.yml)。选择对应提交的成功任务，下载 Windows NSIS、macOS DMG 或 Linux AppImage。当前未签名，工作流成功只代表打包通过。
+- 桌面构建见 [Desktop 工作流](https://github.com/rezonegame/OpenTableGame-Studio/actions/workflows/desktop.yml)。选择对应提交的成功任务，下载 Windows 构建或单文件 HTML。当前未签名，工作流成功只代表打包通过。
 - 桌面草稿位于系统应用数据目录下 com.rezonegame.opentablegame/drafts。可导出 JSON 备份，重新导入会创建独立副本并重置制作基准。Markdown 导出会展开价格。
 - 单文件预览可在浏览器离线打开，存储依赖浏览器、文件位置和站点数据。切换浏览器、移动文件或清除缓存前请导出 JSON。
 - 当前每份草稿包含十个视图，共享一个示例价格变量。支持基础文本卡牌、单面拼版和 18 毫米纸质标记。完整多文档引用、旧版高级卡牌设计能力、自定义版图尺寸、完整纸质配件、历史版本、知识包及 AI 接入仍待开发。旧版文件请继续使用归档程序。
@@ -235,7 +243,7 @@
 从 0.1.0 过渡时先导出 JSON，把 0.1.1 或更高版本的程序放在独立位置并启动一次。应用标识未变，同一账户的桌面草稿沿用原目录。浏览器版的草稿要先导出再导入。单文件浏览器版继续手动替换。
 
 1. 关闭编辑文档回到启动台，打开「版本与更新」。初始状态不检查网络。勾选启动检查后只查询所选通道，安装仍需确认。
-2. Nightly 是 main 分支通过三平台测试和打包后发布的开发构建。Beta 与 Stable 仅在维护者手动发布后可用。切换通道不会降级。比较顺序为应用版本、构建号。
+2. Nightly 是 main 分支通过测试和两版打包后发布的开发构建。Beta 与 Stable 仅在维护者手动发布后可用。切换通道不会降级。比较顺序为应用版本、构建号。
 3. 离线环境可从 [Nightly 发布页](https://github.com/rezonegame/OpenTableGame-Studio/releases/tag/studio-nightly) 获取对应系统和架构的 `.otgs` 文件，复制到目标设备后点「导入离线包」。无需复制 `.signed`。离线包只接受兼容且更新的已签名版本。
 4. 核对说明和通道，关闭其他 Studio 窗口，确认后等待程序重启。请始终使用原始入口启动，保留它和应用数据。新版本未能在 30 秒内读入草稿并响应时，原程序保留。若新版可用但体验有问题，在同一面板点击「回到上一版本」。
 5. 自 0.3.1 起，更新器在启动成功并确认版本后，后台清理早于保留版本的旧程序。只保留当前版和上一次使用的版本，手动回退时两者互换。原始启动入口、草稿、库存与升级备份单独保留。正在下载的新版、校验异常、包含其他文件或被占用的目录可能暂留。

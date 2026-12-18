@@ -9,15 +9,13 @@ const workflow = readFileSync(
 );
 const files = [
   "Studio-Windows-x64.exe",
-  "Studio-macOS-arm64.dmg",
-  "Studio-Linux-x64.AppImage",
   "Studio-Portable.html",
 ];
 for (const channel of ["nightly", "beta", "stable"]) {
   test(`Download links follow the ${channel} channel and uploaded filenames`, () => {
     const notes = "新版\n\n- 更新内容";
     const page = releasePage("org/studio", channel, notes);
-    const urls = [...page.matchAll(/\]\((https:[^)]+)\)/g)].map(
+    const urls = [...page.matchAll(/\]\((https:[^)]+[/]download[/][^)]+)\)/g)].map(
       (match) => match[1],
     );
     assert.deepEqual(
@@ -33,10 +31,17 @@ for (const channel of ["nightly", "beta", "stable"]) {
         (line) => line.includes("gh release upload") && line.includes(".exe"),
       );
     for (const file of files) assert.ok(upload.includes(file));
+    assert.ok(page.includes("/releases/tag/studio-native-v0.6.2"));
     assert.ok(page.endsWith(notes + "\n"));
   });
 }
 test("Release pages reject missing repositories or unknown channels", () => {
   assert.throws(() => releasePage(undefined, "stable", ""));
   assert.throws(() => releasePage("org/studio", "latest", ""));
+});
+
+test("Only Windows builds native code, and both deliverables gate publication",()=>{
+ assert.doesNotMatch(workflow,/macos-latest|AppImage|\.dmg|linux-x86_64|macos-aarch64/);
+ assert.match(workflow,/needs: \[desktop, portable\]/);
+ assert.match(workflow,/npm run portable/);
 });

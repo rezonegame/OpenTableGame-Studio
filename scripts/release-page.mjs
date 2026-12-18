@@ -17,11 +17,11 @@ export function releasePage(repo, channel, notes) {
 | 下载 | 适用设备 | 使用方法 |
 | --- | --- | --- |
 | **[🪟 下载 Windows 版](${base}/Studio-Windows-x64.exe)** | Windows · x64 | 双击运行 \`.exe\` |
-| **[🍎 下载 macOS 版](${base}/Studio-macOS-arm64.dmg)** | Mac · Apple 芯片（M 系列） | 打开 \`.dmg\`，将应用拖到“应用程序” |
-| **[🐧 下载 Linux 版](${base}/Studio-Linux-x64.AppImage)** | Linux · x86_64 | 为 \`.AppImage\` 添加执行权限后运行 |
-| **[🌐 下载单文件便携版](${base}/Studio-Portable.html)** | Windows、macOS、Linux | 保存 HTML，用浏览器打开，无需安装 |
+| **[🌐 下载单文件便携版](${base}/Studio-Portable.html)** | 电脑、平板、手机 | 保存 HTML，用支持本地网页的浏览器打开 |
 
-桌面版可在「版本与更新」中升级。便携版从 0.6.2 起支持检查更新。更换 HTML 前请先导出草稿，浏览器可能按文件路径分别保存数据。
+两版共用设计组件、JSON 文档和项目包。换设备时请先导出，再在另一端导入。
+
+Windows 桌面版可在「版本与更新」中升级。便携版从 0.6.2 起支持检查更新。更换 HTML 前请先导出草稿，浏览器可能按文件路径分别保存数据。
 
 <details>
 <summary>离线更新和其他文件</summary>
@@ -29,6 +29,8 @@ export function releasePage(repo, channel, notes) {
 桌面版离线更新时，请下载对应平台的 \`.otgs\` 文件，在「版本与更新」中点击「导入离线包」。在线检查更新时，软件会自动读取 \`.signed\` 签名信息，无需单独下载。Source code 提供项目源代码。
 
 </details>
+
+[macOS 与 Linux 原生版归档 · 0.6.2](https://github.com/${repo}/releases/tag/studio-native-v0.6.2)
 
 ## 更新说明
 

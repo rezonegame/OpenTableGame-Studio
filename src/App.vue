@@ -118,6 +118,17 @@ import { preferences } from "./workspace";
 import { checkpoint, flushVersions } from "./versions";
 import { flushWrites } from "./io";
 import "./style.css";
+import "./compact.css";
+
+const screenQuery = window.matchMedia("(max-width: 900px)");
+const compactUI = ref(screenQuery.matches);
+const drawer = ref<"" | "nav" | "props">("");
+const more = ref<HTMLDialogElement>();
+screenQuery.addEventListener("change", e => {
+  drawer.value = "";
+  more.value?.close();
+  compactUI.value = e.matches;
+});
 if (desktop)
   import("@tauri-apps/api/window").then(({ getCurrentWindow }) => {
     const win = getCurrentWindow();
@@ -494,6 +505,7 @@ function remember() {
   sessions.set(d.id, { undo, redo, selection: selected.value });
 }
 function open(d: Draft) {
+  drawer.value = "";
   inspect.value = -1;
   if (doc.value?.id === d.id) return;
   targetMove.value = undefined;
@@ -536,6 +548,7 @@ function closeTab(id: string) {
   journeys.value.delete(id);
 }
 function home() {
+  drawer.value = "";
   if (!doc.value) return;
   remember();
   doc.value = undefined;
@@ -568,6 +581,10 @@ function toggle() {
 }
 window.addEventListener("keydown", (e) => {
   if (e.isComposing || document.querySelector("dialog[open]")) return;
+  if (e.key === "Escape" && drawer.value) {
+    drawer.value = "";
+    return;
+  }
   const mod = e.ctrlKey || e.metaKey,
     k = e.key.toLowerCase();
   if (mod && k === "k") {
@@ -695,6 +712,7 @@ function travel(delta: number) {
   go(next, true);
 }
 function go(i: number, browsing = false) {
+  drawer.value = "";
   targetMove.value = undefined;
   const id = doc.value!.id;
   if (doc.value!.tool !== i) {
@@ -942,7 +960,7 @@ function selectCard(p: Piece) {
 }
 </script>
 <template>
-  <header :class="{ editing: doc }">
+  <header :class="{ editing: doc }" v-show="!(compactUI && focus)">
     <button class="brand" @click="home" aria-label="OpenTableGame Studio">
       <img :src="icon" alt="" /><span>OpenTableGame <b>Studio</b></span>
     </button>
@@ -1054,12 +1072,12 @@ function selectCard(p: Piece) {
     <button
       title="收放导航"
       aria-label="收放导航"
-      :aria-pressed="folded"
-      @click="folded = !folded"
+      :aria-pressed="compactUI ? drawer === 'nav' : folded"
+      @click="compactUI ? drawer = drawer === 'nav' ? '' : 'nav' : folded = !folded"
     >
       ☰
     </button>
-    <div class="journey">
+    <div v-if="!compactUI" class="journey">
       <button
         aria-label="返回上一组件"
         :title="
@@ -1105,6 +1123,7 @@ function selectCard(p: Piece) {
     >
       ＋
     </button>
+    <template v-if="!compactUI">
     <button
       class="reviewBtn"
       @click="review = true"
@@ -1113,14 +1132,29 @@ function selectCard(p: Piece) {
       设计检查</button
     ><button title="设计对象 · Ctrl / ⌘ Shift P" @click="shelf = true">
       设计对象</button
-    ><button @click="assistantOpen = true">设计助手</button
-    ><button
+    ><button @click="assistantOpen = true">设计助手</button>
+    </template>
+    <button
       aria-label="显示属性"
-      :aria-pressed="!hideProps"
-      @click="hideProps = !hideProps"
+      :aria-pressed="compactUI ? drawer === 'props' : !hideProps"
+      @click="compactUI ? drawer = drawer === 'props' ? '' : 'props' : hideProps = !hideProps"
     >
-      {{ hideProps ? "展开属性" : "收起属性" }}
+      {{ compactUI ? "属性" : hideProps ? "展开属性" : "收起属性" }}
     </button>
+    <button v-if="compactUI" @click="drawer = ''; more?.showModal()">更多</button>
+    <dialog v-if="compactUI" class="toolMenu" ref="more">
+      <div class="line"><strong>文档工具</strong><button @click="more?.close()">关闭</button></div>
+      <div class="toolGrid" @click.capture="($event.target as Element).closest('button') && more?.close()">
+        <button @click="review = true">设计检查</button>
+        <button @click="shelf = true">设计对象</button>
+        <button @click="assistantOpen = true">设计助手</button>
+        <button @click="menu?.show()">命令面板</button>
+        <button v-for="name in ['版本历史','跨文档引用','工作空间']" :key="name" @click="menu?.show(name)">{{ name }}</button>
+        <button @click="toggle">{{ focus ? "退出专注" : "专注模式" }}</button>
+        <button :disabled="!journey?.past.length" @click="travel(-1)">← 上一组件</button>
+        <button :disabled="!journey?.future.length" @click="travel(1)">下一组件 →</button>
+      </div>
+    </dialog>
     <small v-if="!prefs.active.includes(doc.tool)"
       >临时打开 · {{ tools[doc.tool] }}</small
     >
@@ -1283,8 +1317,10 @@ function selectCard(p: Piece) {
     v-else
     class="workspace"
     :key="doc.id"
-    :class="{ focused: focus, dense: prefs.compact, folded, hideProps }"
+    :class="{ focused: focus && !compactUI, dense: prefs.compact, folded: folded && !compactUI, hideProps: hideProps && !compactUI }"
+    :data-panel="drawer" :data-focus="focus || undefined"
   >
+    <button v-if="drawer" class="shade" aria-label="关闭侧栏" @click="drawer = ''"></button>
     <nav>
       <button class="back" aria-label="← 启动台" title="启动台" @click="home">
         ← <span>启动台</span>
@@ -1750,6 +1786,7 @@ function selectCard(p: Piece) {
       @print="(batch, shape) => exportDoc('pdf', false, false, batch, shape)"
     />
     <aside>
+      <button v-if="compactUI" class="closeProps" @click="drawer = ''">完成</button>
       <div
         class="resizePanel"
         title="拖动调整属性栏宽度"

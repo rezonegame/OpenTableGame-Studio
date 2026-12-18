@@ -1,0 +1,56 @@
+/* Shared narrow-window layout. Keep the active editor mounted under drawers. */
+@media (max-width: 900px) {
+  #app header {height:52px;gap:5px;padding:4px 8px}
+  #app header button {min-height:38px;padding:5px 8px}
+  #app header.editing > button:not(.primary,.brand),
+  #app header button:not(.primary) > span,
+  #app .docTabs > small,
+  #app .resizePanel {display:none}
+  #app header > button {min-width:36px;justify-content:center}
+  #app header .name {width:0;min-width:0;flex:1;padding:6px}
+  #app header .status {min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  #app .docTabs {height:44px;padding:2px 6px;gap:4px}
+  #app .docTabs > button {min-width:38px;min-height:38px;padding:5px 7px}
+  #app .docTabs > button[aria-pressed=true] {background:#16654f;color:white}
+  #app .tabStrip {min-width:0;flex:1;overflow-x:auto}
+  #app .toolMenu {width:min(92vw,400px);padding:15px;border:0;border-radius:16px;color:var(--ink)}
+  .toolMenu .line {justify-content:space-between;margin-bottom:12px}
+  .toolMenu .toolGrid {display:grid;grid-template-columns:1fr 1fr;gap:8px}
+  .toolGrid button {min-height:44px}
+  #app .workspace {--top:96px;grid-template-columns:minmax(0,1fr);height:calc(100dvh - var(--top))}
+  #app .workspace[data-focus] {--top:44px}
+  #app .workspace > :is(nav,aside,.shade) {
+    display:none;position:fixed;top:var(--top);bottom:0;width:min(88vw,340px);
+    height:auto;overflow:auto;overscroll-behavior:contain;z-index:31;
+    padding:12px 14px max(18px,env(safe-area-inset-bottom))
+  }
+  #app .workspace > .shade {display:block;inset-inline:0;width:100%;background:#102e294d;border:0;border-radius:0;z-index:30}
+  #app .workspace[data-panel=nav] > nav {left:0;display:block}
+  #app .workspace[data-panel=props] > aside {right:0;display:block;background:white}
+  #app .workspace nav button {min-height:44px;width:100%;padding-inline:14px;gap:12px}
+  .closeProps {position:sticky;top:0;z-index:1;display:block;margin:0 0 8px auto;color:var(--green)}
+  #app .workspace main {min-width:0;padding:12px}
+  #app :is(.line,.actions,.intro,.workshopSamples,.sectionTitle) {flex-wrap:wrap;gap:7px}
+  #app .launch .showcase {width:100%;flex:auto}
+  #app .launch .intro h1 {font-size:24px}
+  #app .launch .tiles button {min-width:0}
+  #app .workspace .floating {width:max-content;max-width:96%;bottom:max(8px,env(safe-area-inset-bottom));gap:4px;flex-wrap:wrap;justify-content:center}
+  #app .workspace .floating button {min-height:38px;padding:5px 7px}
+  #app dialog {max-width:96vw;max-height:94dvh;overflow:auto}
+  #app dialog fieldset {min-width:0}
+  #app dialog .columns {grid-template-columns:minmax(0,1fr);height:auto}
+  #app :is(dialog,main,aside) :is(input,textarea,select) {max-width:100%}
+}
+@media (max-width: 680px) {
+  #app dialog .work {grid-template-columns:minmax(0,1fr);height:auto}
+  #app dialog .work .surface {grid-row:1;min-height:35dvh}
+  #app .launch .showcase {grid-template-columns:1fr}
+  #app .launch .showcase button {width:100%;flex:auto;min-height:112px}
+  #app .launch .row {padding:10px}
+  #app .workshopSamples button {flex:auto}
+  #app .launch .intro .actions button {padding:7px;font-size:13px}
+  #app header .status {font-size:0;gap:0}
+  #app header .historyTools {gap:1px}
+  #app header button {padding:4px;font-size:13px}
+  #app :is(input,textarea,select):focus {font-size:16px}
+}

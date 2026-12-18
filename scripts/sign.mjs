@@ -27,7 +27,7 @@ if (
   throw Error("Invalid release configuration");
 const { version } = JSON.parse(readFileSync("package.json"));
 mkdirSync("publish", { recursive: true });
-for (const target of ["windows-x86_64", "macos-aarch64", "linux-x86_64"]) {
+for (const target of ["windows-x86_64"]) {
   const data = readFileSync("payload/" + target);
   const meta = Buffer.from(
     JSON.stringify({

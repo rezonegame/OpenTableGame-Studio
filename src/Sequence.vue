@@ -25,7 +25,7 @@ const props = defineProps<{
   d: Draft;
   target?: { stage: number; action: number };
 }>();
-const emit = defineEmits<{ go: [number] }>();
+const emit = defineEmits<{ compare:[]; go: [number] }>();
 const s = computed(() => props.d.sequence),
   c = computed(() => s.value && scenario(props.d, s.value));
 const errors = computed(() => (c.value ? concerns(c.value) : []));
@@ -268,7 +268,7 @@ async function report() {
         <strong>{{ c.profile }} · {{ c.players }} 人</strong
         ><span>{{ s.phases.length }} 阶段　{{ s.resources.length }} 资源</span
         ><button @click="emit('go', 6)">调整开局</button
-        ><button @click="link">
+        ><button v-if="d.setup" @click="emit('compare')">对照开局方案</button><button @click="link">
           {{
             d.rules.includes("[[流程]]") ? "查看关联规则" : "关联流程到规则书"
           }}
@@ -283,6 +283,7 @@ async function report() {
             '批量试算',
           ]"
           :key="i"
+          :data-guide="i===2?'simulation':undefined"
           :aria-pressed="tab === i"
           @click="tab = i"
         >
@@ -327,6 +328,11 @@ async function report() {
           </button>
         </div>
         <template v-if="active">
+          <details class="plainHelp">
+            <summary>阶段、行动和变化量怎么填？</summary>
+            <p>例如「采购」是阶段，「买木材」是行动。给行动添加两个效果，金币的变化量填 -2，木材填 1，就表示花 2 金币买 1 木材。</p>
+            <p>「持有至少」是执行前必须满足的数量。勾选「仅起始玩家」，该阶段就只由起始玩家执行。勾选「必须执行」后，如果没有一个行动可选，推演会停在这里。</p>
+          </details>
           <div class="bar">
             <input aria-label="阶段名称" v-model="active.name" /><label
               v-if="!active.bid"
@@ -661,7 +667,7 @@ async function report() {
           <Qty v-model="seed" :min="1" :max="999999">下局随机种子</Qty>
           <button class="primary" :disabled="!!errors.length" @click="start">
             {{ run ? "重新推演" : "开始推演" }}</button
-          ><small>同种子与相同行动可复现抽牌顺序</small>
+          ><small>种子是洗牌用的编号。保持编号、配置和行动相同，就能重现抽牌顺序。</small>
         </div>
         <p class="warn" v-if="changed">
           方案或牌堆发生变化，已暂停。恢复原参数可继续，也可以重新推演。
@@ -735,6 +741,7 @@ async function report() {
               class="bar"
             >
               <button
+                data-guide="move"
                 v-for="(m, i) in c.phases[game.phaseIndex].moves"
                 :key="i"
                 :disabled="!!game.blocked[i] || run.choices.length >= 4096"

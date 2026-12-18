@@ -1,0 +1,201 @@
+<script setup lang="ts">
+import { computed, ref, onMounted } from "vue";
+import { tools } from "./model";
+import { guides, glossary, paths } from "./guide";
+const props = defineProps<{ tool?: number; muted: boolean }>();
+const emit = defineEmits<{
+  close: [];
+  go: [tool: number];
+  start: [lesson: number];
+  toggle: [];
+}>();
+const modal = ref<HTMLDialogElement>(),
+  query = ref(""),
+  index = ref(props.tool ?? 0);
+const topic = computed(() => guides[index.value]);
+const matches = (text: string) =>
+  text.toLowerCase().includes(query.value.trim().toLowerCase());
+const topics = computed(() =>
+  tools
+    .map((name, i) => ({ name, i }))
+    .filter((t) => matches(t.name + guides[t.i].join(""))),
+);
+const terms = computed(() =>
+  glossary
+    .filter(([term, text]) => matches(term + text))
+    .sort(
+      (a, b) => Number(b[2] === index.value) - Number(a[2] === index.value),
+    ),
+);
+onMounted(() => modal.value?.showModal());
+function choose(i: number) {
+  index.value = i;
+  query.value = "";
+  modal.value?.querySelector(".guideBody")?.scrollTo(0, 0);
+}
+</script>
+<template>
+  <dialog
+    class="manual"
+    aria-label="操作指南"
+    ref="modal"
+    @cancel.prevent="emit('close')"
+  >
+    <div class="bar">
+      <h2>操作指南</h2>
+      <button @click="emit('toggle')">
+        {{ muted ? "显示随手提示" : "隐藏随手提示" }}</button
+      ><button @click="emit('close')">关闭</button>
+    </div>
+    <input
+      type="search"
+      v-model="query"
+      aria-label="搜索操作和术语"
+      placeholder="想做什么？试试「抽牌」「打印」「随机种子」"
+    />
+    <div class="guideBody">
+      <template v-if="!query.trim()">
+        <article class="topic">
+          <small>{{ tools[index] }}</small>
+          <h3>{{ topic[0] }}</h3>
+          <ol>
+            <li v-for="line in topic.slice(1)" :key="line">{{ line }}</li>
+          </ol>
+          <button class="primary" @click="emit('go', index)">
+            {{
+              tool === undefined
+                ? "新建文档 · "
+                : tool === index
+                  ? "回到"
+                  : "前往"
+            }}{{ tools[index] }} ↗
+          </button>
+        </article>
+        <h3>跟着做一遍</h3>
+        <p>练习会新建独立草稿，内容可以继续使用。</p>
+        <div class="paths">
+          <button
+            v-for="(route, i) in paths"
+            :key="route.name"
+            @click="emit('start', i)"
+          >
+            <b>{{ route.name }} ↗</b><small>{{ route.detail }}</small>
+          </button>
+        </div>
+      </template>
+      <h3 v-if="topics.length">{{ query.trim() ? "相关操作" : "所有组件" }}</h3>
+      <div class="topics">
+        <button v-for="v in topics" :key="v.i" @click="choose(v.i)">
+          {{ v.name }}
+        </button>
+      </div>
+      <h3 v-if="terms.length">这些词是什么意思？</h3>
+      <details
+        v-for="[term, text, i] in terms"
+        :key="term"
+        :open="!!query.trim()"
+      >
+        <summary>{{ term }}</summary>
+        <p>{{ text }}</p>
+        <button v-if="i >= 0" @click="choose(i)">
+          查看{{ tools[i] }}步骤 ↗
+        </button>
+      </details>
+      <p v-if="!topics.length && !terms.length">
+        没找到这个说法。试试「卡牌」「金币」「开局」或「备份」。
+      </p>
+    </div>
+  </dialog>
+</template>
+<style scoped>
+.manual[open] {
+  display: flex;
+  flex-direction: column;
+  width: min(670px, 95vw);
+  height: min(760px, 90dvh);
+  padding: clamp(12px, 3vw, 23px);
+  border: 0;
+  border-radius: 18px;
+  color: var(--ink);
+  gap: 12px;
+}
+.manual::backdrop {
+  background: #142f2ba6;
+}
+.bar,
+.topics {
+  display: flex;
+  gap: 6px;
+  align-items: center;
+  flex-wrap: wrap;
+}
+.bar h2 {
+  margin: 0 auto 0 0;
+  font-size: 19px;
+}
+.manual button {
+  font-size: 13px;
+  padding: 7px 10px;
+}
+.manual input {
+  width: 100%;
+  min-height: 42px;
+  flex: none;
+  margin: 0;
+  background: #fafbf9;
+}
+.guideBody {
+  overflow: auto;
+  overscroll-behavior: contain;
+  padding-right: 4px;
+}
+.topic {
+  background: #edf5ef;
+  border: 1px solid #d6e7da;
+  border-radius: 14px;
+  padding: 16px;
+}
+.topic h3 {
+  margin-top: 3px;
+}
+h3 {
+  font-size: 16px;
+  margin: 18px 0 8px;
+}
+ol {
+  margin: 10px 0 14px;
+  padding-left: 20px;
+}
+li {
+  margin: 5px 0;
+}
+li::marker {
+  font-weight: 700;
+  color: #167159;
+}
+.paths {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(155px, 100%), 1fr));
+  gap: 6px;
+}
+.paths button {
+  text-align: left;
+}
+.paths small {
+  display: block;
+  color: #526d61;
+}
+details {
+  border-top: 1px solid var(--line);
+  padding: 10px 2px;
+}
+summary {
+  cursor: pointer;
+  font-weight: 600;
+}
+p {
+  color: #496259;
+  font-size: 14px;
+  margin: 5px 0 10px;
+}
+</style>

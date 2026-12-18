@@ -10,7 +10,7 @@ import {
 } from "./setup";
 import Qty from "./Qty.vue";
 const props = defineProps<{ doc: Draft }>();
-const emit = defineEmits<{ list: [] }>();
+const emit = defineEmits<{ compare:[]; list: [] }>();
 const set = computed(() => props.doc.setup!);
 const c = computed(() => currentSetup(props.doc)!);
 const cards = computed(() => props.doc.items.filter((i) => i.kind === "card"));
@@ -42,6 +42,7 @@ function remove() {
       >
         {{ p.name || "未命名方案" }}</button
       ><button @click="duplicate">＋ 复制方案</button>
+      <button class="compareLink" @click="emit('compare')">对照开局方案</button>
     </div>
     <section class="paper">
       <div class="line">

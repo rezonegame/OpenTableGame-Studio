@@ -7,7 +7,7 @@ import { problem, tokenPlan, currentSetup } from "./setup";
 import { plan } from "./atlas";
 import Glyph from "./Glyph.vue";
 const props = defineProps<{ d: Draft }>(),
-  emit = defineEmits<{ go: [number]; jump: [string]; close: [] }>();
+  emit = defineEmits<{ compare:[]; go: [number]; jump: [string]; close: [] }>();
 const el = ref<HTMLDialogElement>();
 onMounted(() => el.value?.showModal());
 const d = props.d,
@@ -97,6 +97,7 @@ const issues = computed(() => {
         ><small>{{ r.detail }}</small>
       </button>
     </div>
+    <button v-if="d.setup" @click="emit('compare')">对照开局方案</button>
     <h3>需要核对 · {{ issues.length }}</h3>
     <p v-if="!issues.length">
       当前未发现引用、开局、桌面或机制配置问题。打印前请另行检查印件。

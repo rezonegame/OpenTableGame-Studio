@@ -169,10 +169,13 @@ async function download() {
 </script>
 <template>
   <div class="studioBox survey">
-    <h3>检查先手优势与行动阻塞</h3>
+    <h3>先行动的玩家更容易赢吗？哪一步会卡住？</h3>
     <p>
-      各座位采用同一策略。无行动时自动跳过，强制阶段阻塞时停止。获胜份额按全部试算局数计算，并列均分。牌面文字不自动执行。
+      可以直接点「运行批量试算」。所有玩家用同一种方式选行动。先看不同座位的结果，再看哪个阶段最常没有可选行动。软件只执行你编排的效果，不会自动理解卡面文字。
     </p>
+    <details class="plainHelp"><summary>策略、种子和获胜份额是什么意思？</summary>
+    <p>随机合法行动会从能做的事里随机选一个。按行动顺序优先会选列表中第一个能做的行动。相同规则、策略和种子可以复测。</p>
+    <p>获胜份额按全部试算局数计算。两人并列第一时，各记半局。没有可选行动会自动跳过，必须执行的阶段会停住。</p></details>
     <div class="actions">
       <select v-model="policy" aria-label="试算策略">
         <option value="random">随机合法行动</option>

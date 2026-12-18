@@ -119,6 +119,79 @@ import { checkpoint, flushVersions } from "./versions";
 import { flushWrites } from "./io";
 import "./style.css";
 import "./compact.css";
+import "./onboarding.css";
+import Coach from "./Coach.vue";
+import { paths } from "./guide";
+const Guide = defineAsyncComponent(()=>import("./Guide.vue"));
+const ProfileAudit = defineAsyncComponent(()=>import("./ProfileAudit.vue"));
+const guideOpen=ref(false), compareOpen=ref(false), lesson=ref(-1);
+const muted=ref(localStorage.getItem("otgs.hideHints")==="1");
+function setMuted(value:boolean){
+  muted.value=value;
+  try{localStorage.setItem("otgs.hideHints",value?"1":"0")}catch{}
+}
+function help(){
+  drawer.value="";
+  guideOpen.value=true;
+}
+function learn(i:number){
+  guideOpen.value=false;
+  const d=i===0 ? create(0) : beacons();
+  d.title="练习 · "+paths[i].name;
+  d.tool=[0,2,6][i];
+  open(d);
+  lesson.value=i;
+  try{localStorage.setItem("otgs.lesson."+d.id,String(i))}catch{}
+}
+function dismissCoach(){
+  if(lesson.value<0){setMuted(true);return}
+  if(doc.value)try{localStorage.removeItem("otgs.lesson."+doc.value.id)}catch{}
+  lesson.value=-1;
+}
+function fromGuide(i:number){
+  guideOpen.value=false;
+  if(doc.value)go(i);
+  else open(create(i));
+}
+function convertFirst(){
+  const p=doc.value?.items[0];
+  if(!p || p.kind!=="note")return;
+  p.kind="card";
+  selected.value=p.id;
+  go(1);
+}
+async function pointTo(target:string){
+  if(!doc.value)return;
+  const p=doc.value.items[0];
+  if(target==="note"||target==="copies")selected.value=p.id;
+  if(target==="copies"){
+    if(compactUI.value)drawer.value="props";
+    else hideProps.value=false;
+  }
+  if(target==="note"){
+    focusBoard.value=true;
+  }
+  await nextTick();
+  const el=target==="note" ? document.querySelector<HTMLElement>(".memo.active") :
+    document.querySelector<HTMLElement>('[data-guide="'+target+'"]');
+  if(!el){notice.value="请先打开对应的面板，或查看操作指南。";return}
+  if(target==="simulation"){
+    el.click();
+    await nextTick();
+    document.querySelector<HTMLElement>(".seedBar button")?.scrollIntoView({block:"center"});
+    return;
+  }
+  if(target!=="note")el.scrollIntoView({block:"center",inline:"nearest"});
+  el.focus({preventScroll:true});
+  if(el instanceof HTMLInputElement)el.select();
+  el.animate([{outline:"3px solid #dc8523",outlineOffset:"3px"},{outline:"3px solid transparent",outlineOffset:"5px"}],{duration:1900});
+}
+function configureProfile(index:number){
+  compareOpen.value=false;
+  selectProfile(doc.value!,index);
+  go(6);
+  nextTick(()=>document.querySelector("main")?.scrollTo(0,0));
+}
 
 const screenQuery = window.matchMedia("(max-width: 900px)");
 const compactUI = ref(screenQuery.matches);
@@ -507,6 +580,11 @@ function remember() {
   sessions.set(d.id, { undo, redo, selection: selected.value });
 }
 function open(d: Draft) {
+  lesson.value=-1;
+  try{
+    const saved=localStorage.getItem("otgs.lesson."+d.id);
+    if(saved && /^[012]$/.test(saved)) lesson.value=Number(saved);
+  }catch{}
   drawer.value = "";
   inspect.value = -1;
   if (doc.value?.id === d.id) return;
@@ -550,6 +628,7 @@ function closeTab(id: string) {
   journeys.value.delete(id);
 }
 function home() {
+  lesson.value=-1;
   drawer.value = "";
   if (!doc.value) return;
   remember();
@@ -587,6 +666,7 @@ window.addEventListener("keydown", (e) => {
     drawer.value = "";
     return;
   }
+  if (e.key==="F1") {e.preventDefault();help();return;}
   const mod = e.ctrlKey || e.metaKey,
     k = e.key.toLowerCase();
   if (mod && k === "k") {
@@ -1061,7 +1141,11 @@ function selectCard(p: Piece) {
       go(2);
     "
   />
+  <Guide v-if="guideOpen" :tool="doc?.tool" :muted="muted" @close="guideOpen=false" @toggle="setMuted(!muted)" @start="learn" @go="fromGuide"/>
+  <ProfileAudit :learning="lesson===2" v-if="doc?.setup && compareOpen" :d="doc" @close="compareOpen=false" @configure="configureProfile"
+    @sequence="compareOpen=false;go(11)" @records="compareOpen=false;go(5)"/>
   <Review
+    @compare="review=false;compareOpen=true"
     v-if="doc && review"
     :d="doc"
     @close="review = false"
@@ -1133,6 +1217,7 @@ function selectCard(p: Piece) {
     >
       ＋
     </button>
+    <button class="guideButton" aria-label="操作指南" title="搜索操作和术语 · F1" @click="help">{{compactUI?'指南':'？ 操作指南'}}</button>
     <template v-if="!compactUI">
     <button
       class="reviewBtn"
@@ -1169,6 +1254,9 @@ function selectCard(p: Piece) {
       >临时打开 · {{ tools[doc.tool] }}</small
     >
   </div>
+  <Coach v-if="doc && (!muted || lesson>=0) && !focus" :d="doc" :current="current" :lesson="lesson" :compact="compactUI"
+    @help="help" @go="go" @focus="pointTo" @compare="compareOpen=true" @convert="convertFirst"
+    @dismiss="dismissCoach"/>
   <div class="notice" role="alert" v-if="notice">
     {{ notice }} <button @click="notice = ''">关闭</button>
   </div>
@@ -1176,6 +1264,7 @@ function selectCard(p: Piece) {
     <div class="intro">
       <div>
         <small>创作启动台</small>
+        <button class="helpLaunch" @click="help" title="搜索操作和术语 · F1">？ 操作指南</button>
         <h1>{{ docs.length ? "继续你的设计" : "今天想设计什么？" }}</h1>
         <button v-if="docs.length" class="resumeDraft" @click="open(docs[0])">
           <span>{{ docs[0].title || "未命名" }}</span
@@ -1240,6 +1329,12 @@ function selectCard(p: Piece) {
           ><em>打开可编辑副本　↗</em>
         </button>
       </div>
+    </div>
+    <div class="firstSteps" v-if="!muted">
+      <strong>跟着做一遍<small>独立练习，可继续编辑</small></strong>
+      <button v-for="(path,i) in paths" :key="path.name" @click="learn(i)">
+        <b>{{path.name}} ↗</b><small>{{path.detail}}</small>
+      </button>
     </div>
     <div class="workshopSamples">
       <button aria-label="示例 · 雾海灯塔" @click="open(beacons())">
@@ -1403,7 +1498,7 @@ function selectCard(p: Piece) {
           导出 Markdown
         </button>
       </div>
-      <SequencePanel
+      <SequencePanel @compare="compareOpen=true"
         v-if="doc.tool === 11"
         :target="targetMove"
         :d="doc"
@@ -1674,7 +1769,7 @@ function selectCard(p: Piece) {
         @kit="go(4)"
         @source="(id) => locate(doc!.items.find((p) => p.id === id))"
       />
-      <Config v-if="doc.tool === 6" :doc="doc" @list="go(4)" />
+      <Config @compare="compareOpen=true" v-if="doc.tool === 6" :doc="doc" @list="go(4)" />
       <template v-if="doc.tool === 4">
         <Kit
           :doc="doc"
@@ -1718,7 +1813,7 @@ function selectCard(p: Piece) {
           "
           class="actions"
         >
-          <button class="primary" :disabled="busy" @click="exportDoc('pdf')">
+          <button data-guide="pdf" class="primary" :disabled="busy" @click="exportDoc('pdf')">
             全部 PDF</button
           ><button :disabled="busy || !pending" @click="exportDoc('pdf', true)">
             仅补打 {{ pending }} 张</button
@@ -1749,7 +1844,7 @@ function selectCard(p: Piece) {
           </select></label
         >
         <textarea
-          aria-label="试玩笔记"
+          data-guide="play" aria-label="试玩笔记"
           v-model="doc.playDraft"
           placeholder="哪一步卡住了？下次准备试什么？"
         ></textarea
@@ -1947,7 +2042,7 @@ function selectCard(p: Piece) {
         </button>
         <template v-else
           ><label
-            >制作数量<input
+            >制作数量<input data-guide="copies"
               type="number"
               :value="current.n"
               @change="current.n = num($event, 99)"

@@ -57,6 +57,10 @@ watchEffect(() => {
 </script>
 <template>
   <section v-if="card" class="press">
+    <details class="plainHelp"><summary>第一次打印，怎么选？</summary>
+      <p>先用单面和裁切线试印一页，打印机选「实际大小」或 100%。不要选「适合页面」，否则成品尺寸会改变。</p>
+      <p>拼版就是把多张卡排到一页上。出血是裁切时留在卡面外的背景余量。双面打印前，先用一张纸检查翻转方向和正反对齐。</p>
+    </details>
     <div class="options">
       <label
         >印刷方式<select

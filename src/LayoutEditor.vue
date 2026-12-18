@@ -369,6 +369,7 @@ function reset() {
           }}尺寸跟随正面。隐藏信息游戏请避免使用可识别的卡面变量。
         </p>
         <h3>图层</h3>
+        <details class="plainHelp"><summary>怎样调整卡面？</summary><p>每段文字或图片都是一层。点选图层后拖动预览中的内容来移动，拖右下角调整大小。把重要文字留在安全线内，完成后点「应用排版」。</p></details>
         <div class="tools">
           <button :disabled="layers.length >= 64" @click="add('text', '文字')">
             ＋ 文字</button

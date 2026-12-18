@@ -116,6 +116,7 @@ function unlink() {
     </div>
     <details>
       <summary>新增数值变量</summary>
+      <p>把常用数字取个名字。例如新建「产量」，数值填 2。在卡牌内容写「获得 {产量} 木材」，改一次产量就能更新多张牌。</p>
       <form @submit.prevent="add">
         <div class="entry">
           <label

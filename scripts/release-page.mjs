@@ -19,7 +19,7 @@ export function releasePage(repo, channel, notes) {
 | **[🪟 下载 Windows 版](${base}/Studio-Windows-x64.exe)** | Windows · x64 | 双击运行 \`.exe\` |
 | **[🌐 下载单文件便携版](${base}/Studio-Portable.html)** | 电脑、平板、手机 | 保存 HTML，用支持本地网页的浏览器打开 |
 
-两版共用设计组件、JSON 文档和项目包。换设备时请先导出，再在另一端导入。
+两版共用设计组件、JSON 文档、项目包和整库备份。换设备时可从启动台「备份与恢复」迁移。
 
 Windows 桌面版可在「版本与更新」中升级。便携版从 0.6.2 起支持检查更新。更换 HTML 前请先导出草稿，浏览器可能按文件路径分别保存数据。
 

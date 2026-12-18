@@ -102,7 +102,11 @@ async fn export_file(
     app: tauri::AppHandle,
     extension: String,
     bytes: Vec<u8>,
+    archive: Option<String>,
 ) -> Result<bool, String> {
+    if archive.is_some() && (extension != "json" || !bytes.is_empty()) {
+        return Err("invalid archive payload".into());
+    }
     let ext = match extension.as_str() {
         "json" => "json",
         "pdf" => "pdf",
@@ -111,15 +115,24 @@ async fn export_file(
         "png" => "png",
         _ => return Err("unsupported format".into()),
     };
+    let name = if archive.is_some() {
+        "Studio.archive.json".to_owned()
+    } else {
+        format!("studio.{ext}")
+    };
     let chosen = app
         .dialog()
         .file()
         .add_filter("Studio", &[ext])
-        .set_file_name(format!("studio.{ext}"))
+        .set_file_name(name)
         .blocking_save_file();
     if let Some(file) = chosen {
         let path = file.into_path().map_err(|e| e.to_string())?;
-        fs::write(path, bytes).map_err(|e| e.to_string())?;
+        if let Some(data) = archive {
+            updates::atomic(&path, data.as_bytes())?;
+        } else {
+            fs::write(path, bytes).map_err(|e| e.to_string())?;
+        }
         return Ok(true);
     }
     Ok(false)

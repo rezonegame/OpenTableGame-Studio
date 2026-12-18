@@ -2,6 +2,7 @@
 import { ref, onMounted, computed } from "vue";
 import { invoke } from "@tauri-apps/api/core";
 import { piece, resolved, type Draft, type Piece } from "./model";
+import { endpoint, browserSuggest } from "./assistant";
 import { desktop } from "./io";
 const props = defineProps<{ d: Draft; p?: Piece }>(),
   emit = defineEmits<{ close: [] }>();
@@ -26,17 +27,27 @@ const payload = computed(
         : ""),
 );
 async function ask() {
-  if (!confirm("将预览中的文字及本次凭据发送给 " + url.value + " ？")) return;
-  busy.value = true;
   error.value = "";
-  reply.value = "";
   try {
-    reply.value = await invoke<string>("suggest", {
-      url: url.value,
+    const request = {
+      url: endpoint(url.value),
       key: key.value,
       model: model.value,
       prompt: payload.value,
-    });
+    };
+    if (
+      !confirm(
+        "将预览中的文字及本次凭据发送给 " +
+          request.url +
+          " ？" +
+          (reply.value ? "成功后将替换当前建议草稿。" : ""),
+      )
+    )
+      return;
+    busy.value = true;
+    reply.value = desktop
+      ? await invoke<string>("suggest", request)
+      : await browserSuggest(request);
   } catch (e) {
     error.value = String(e);
   } finally {
@@ -66,23 +77,25 @@ function apply() {
       默认不联网。只发送下方预览的文字，模型不能读取文件或执行操作。可以不连接模型，手动粘贴建议。
     </p>
     <fieldset :disabled="busy">
-      <template v-if="desktop">
-        <label
-          >兼容 Chat Completions 的完整地址<input
-            v-model="url"
-            type="url"
-            autocomplete="off"
-            @input="key = ''"
-        /></label>
-        <label
-          >模型<input v-model="model" placeholder="输入服务使用的模型名"
-        /></label>
-        <label
-          >本次密钥 · 本地可留空<input
-            type="password"
-            autocomplete="off"
-            v-model="key" /></label
-      ></template>
+      <small v-if="!desktop"
+        >服务需允许浏览器跨域访问。密钥仅用于本次请求。</small
+      >
+      <label
+        >兼容 Chat Completions 的完整地址<input
+          v-model="url"
+          type="url"
+          autocomplete="off"
+          @input="key = ''"
+      /></label>
+      <label
+        >模型<input v-model="model" placeholder="输入服务使用的模型名"
+      /></label>
+      <label
+        >本次密钥 · 本地可留空<input
+          type="password"
+          autocomplete="off"
+          v-model="key"
+      /></label>
       <label
         >允许读取<select v-model="context">
           <option :value="0">仅问题</option>
@@ -100,11 +113,7 @@ function apply() {
         <summary>请求预览</summary>
         <pre>{{ payload }}</pre>
       </details>
-      <button
-        v-if="desktop"
-        :disabled="!question.trim() || !model.trim()"
-        @click="ask"
-      >
+      <button :disabled="!question.trim() || !model.trim()" @click="ask">
         {{ busy ? "等待响应…" : "确认发送" }}
       </button>
       <p class="warn">{{ error }}</p>

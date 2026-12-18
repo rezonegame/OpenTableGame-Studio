@@ -160,6 +160,8 @@ import { forest, bridge, workshop } from "./flow";
 import { blank, tile, type Shape } from "./atlas";
 const Batch = defineAsyncComponent(() => import("./Batch.vue"));
 const Projects = defineAsyncComponent(() => import("./Projects.vue"));
+const Backup = defineAsyncComponent(() => import("./Backup.vue"));
+const backupOpen = ref(false);
 const projects = ref(false);
 function incorporate(group: Draft[]) {
   const ids = new Set(group.map((d) => d.id));
@@ -423,7 +425,7 @@ function persist(d: Draft) {
     })
     .catch((e) => {
       status.value = "保存失败，请导出 JSON";
-      err(e);
+      err(String(e).includes("Quota") ? "存储空间不足。请先导出 JSON 或整库备份，再关闭窗口。" : e);
     });
 }
 function journal() {
@@ -658,9 +660,17 @@ window.addEventListener("keydown", (e) => {
     history(k === "z" && !e.shiftKey);
   }
 });
+document.addEventListener("visibilitychange", () => {
+  if (!desktop && document.hidden && doc.value && status.value === "待保存") {
+    journal();
+    persist(doc.value);
+  }
+});
 window.addEventListener("pagehide", () => {
-  if (doc.value && !desktop)
-    browserWrite(doc.value.id, JSON.stringify(doc.value));
+  if (doc.value && !desktop && status.value !== "已自动保存") {
+    try { browserWrite(doc.value.id, JSON.stringify(doc.value)); }
+    catch (e) { err(e); }
+  }
 });
 const inspect = ref(-1);
 const positions = new Map<string, number[]>();
@@ -1260,6 +1270,9 @@ function selectCard(p: Piece) {
     <div class="line sectionTitle">
       <h2>最近草稿</h2>
       <button @click="projects = true">项目与素材</button>
+      <button :disabled="status === '正在读取' || status === '读取异常'" @click="backupOpen = true">备份与恢复</button>
+      <Backup v-if="backupOpen" :docs="docs" @close="backupOpen = false"
+        @restored="(group, space) => { incorporate(group); if (space) prefs = space; }" />
       <Projects
         v-if="projects"
         :docs="docs"
@@ -1277,7 +1290,7 @@ function selectCard(p: Piece) {
       ><button @click="open(forest(true))">示例 · 林场建房</button>
     </div>
     <p class="hint" v-if="!desktop">
-      草稿保存在此浏览器中，清除站点数据会删除本地内容。请定期导出 JSON 备份。
+      草稿保存在此浏览器中，清除站点数据会删除本地内容。请定期使用「备份与恢复」导出整库。
     </p>
     <article v-if="damaged.length">
       <strong>已隔离 {{ damaged.length }} 份无法读取的草稿，原件未改动</strong>

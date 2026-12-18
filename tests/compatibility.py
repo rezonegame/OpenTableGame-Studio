@@ -51,12 +51,17 @@ with sync_playwright() as pw, tempfile.TemporaryDirectory() as folder, Threading
         window.__TAURI_INTERNALS__ = {
           metadata:{currentWindow:{label:"main"}}, transformCallback:()=>1,
           invoke:async(cmd,args)=>{
-            if(cmd==="update_info")return {version:"0.6.3",build:30,channel:"nightly"};
+            if(cmd==="update_info")return {version:"0.7.0",build:31,channel:"nightly"};
             if(cmd==="read_drafts")return [];
-            if(cmd==="read_versions")return "[]";
+            window.files ??= {};
+            const key=cmd.slice(cmd.indexOf("_")+1)+(args?.id||"");
+            if(["read_versions","read_stock","read_library","read_resources"].includes(cmd))
+              return window.files[key] ?? (cmd==="read_resources"?"":"[]");
+            if(["write_versions","write_stock","write_library","write_resources"].includes(cmd))
+              window.files[key]=args.data;
             if(cmd==="write_group")return args.rows.map(()=>"saved");
             if(cmd==="export_file"){
-              window.saved=JSON.parse(new TextDecoder().decode(new Uint8Array(args.bytes)));
+              window.saved=JSON.parse(args.archive ?? new TextDecoder().decode(new Uint8Array(args.bytes)));
               return true;
             }
           }
@@ -128,6 +133,44 @@ with sync_playwright() as pw, tempfile.TemporaryDirectory() as folder, Threading
     assert d["河谷地图"]["items"][0]["reference"]["doc"] == d["渡口规则"]["id"]
     assert d["河谷地图"]["media"] == docs[1]["media"]
     assert d["河谷地图"]["assets"] == docs[1]["assets"]
+    phone.evaluate("""()=>{localStorage["studio.stock"]=JSON.stringify([{id:"brass",name:"铜币",count:36}]);
+        localStorage["otgs.resources"]=JSON.stringify({stars:["core/test"],disabled:[],packs:[]})}""")
+    phone.reload()
+    button(phone, "备份与恢复").tap()
+    with phone.expect_download() as download:
+        button(phone, "导出整库备份").tap()
+    download.value.save_as(path)
+    archive = json.loads(path.read_bytes())
+    assert len(archive["rows"]) == 3
+    row = archive["rows"][0]
+    row["history"] = [dict(at=123,locked=True,label="冻结",data=json.dumps(row["doc"]))]
+    path.write_text(json.dumps(archive), encoding="utf-8")
+    pc.reload()
+    for target in [pc,phone]:
+        if target == phone:
+            phone.reload()
+        button(target,"备份与恢复").click()
+        target.locator("dialog[open] input[type=file]").set_input_files(path)
+        target.once("dialog", lambda dialog: dialog.accept())
+        button(target,"恢复为副本").click()
+        target.get_by_text("已恢复 3 份草稿",exact=False).wait_for()
+        if target == pc:
+            button(pc,"导出整库备份").click()
+            pc.wait_for_function("window.saved?.format === 'otgs.archive/1'")
+            result = pc.evaluate("window.saved")
+            assert result["personal"]["stock"][0]["count"] == 36
+            assert result["personal"]["resources"]["stars"] == ["core/test"]
+            path.write_text(json.dumps(result), encoding="utf-8")
+    with phone.expect_download() as download:
+        button(phone,"导出整库备份").tap()
+    download.value.save_as(path)
+    final = json.loads(path.read_bytes())
+    assert len(final["rows"]) == 6
+    assert len(set(r["doc"]["project"]["id"] for r in final["rows"])) == 2
+    old = next(r for r in final["rows"] if r["history"])
+    assert old["history"][0]["locked"]
+    assert json.loads(old["history"][0]["data"])["id"] == old["doc"]["id"]
+    print("Archive round trip with project isolation, personal data and locked history passed")
     assert not errors, errors
     print("Project round trip with linked documents and embedded media passed")
     browser.close()

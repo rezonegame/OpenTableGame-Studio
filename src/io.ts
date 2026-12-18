@@ -1,3 +1,4 @@
+import { marker, blobStore, storeDraft } from "./overflow";
 import { invoke, isTauri } from "@tauri-apps/api/core";
 import type { Draft } from "./model";
 export const desktop = isTauri();
@@ -37,7 +38,12 @@ export async function drafts() {
   const list: Draft[] = [];
   for (const [id, rev, data] of rows) {
     try {
-      list.push(decode(id, data));
+      list.push(
+        decode(
+          id,
+          !desktop && data.startsWith(marker) ? await blobStore(data) : data,
+        ),
+      );
       revisions.set(id, rev);
     } catch {
       damaged.push(id);
@@ -46,6 +52,7 @@ export async function drafts() {
   return list.sort((a, b) => b.date - a.date);
 }
 export function browserWrite(id: string, data: string) {
+  if (revisions.get(id)?.startsWith(marker)) return;
   if ((localStorage.getItem(prefix + id) ?? undefined) !== revisions.get(id))
     throw Error("草稿已在外部更改，请另存副本并重启");
   localStorage.setItem(prefix + id, data);
@@ -66,7 +73,11 @@ export function save(d: Draft) {
             expected: revisions.get(id) ?? null,
           }),
         );
-      else browserWrite(id, data);
+      else
+        revisions.set(
+          id,
+          await storeDraft(prefix + id, data, revisions.get(id)),
+        );
     });
   return queue;
 }
@@ -75,12 +86,25 @@ export async function output(
   extension: string,
   data: string | Uint8Array,
 ) {
+  // Avoid expanding a full library into a JSON array of individual bytes.
+  if (
+    desktop &&
+    extension === "json" &&
+    name.endsWith(".archive") &&
+    typeof data === "string"
+  )
+    return invoke<boolean>("export_file", {
+      extension,
+      bytes: [],
+      archive: data,
+    });
   const bytes =
     typeof data === "string" ? new TextEncoder().encode(data) : data;
   if (desktop)
     return invoke<boolean>("export_file", {
       extension,
       bytes: Array.from(bytes),
+      archive: null,
     });
   const a = document.createElement("a");
   a.href = URL.createObjectURL(new Blob([new Uint8Array(bytes)]));
@@ -103,17 +127,21 @@ export function saveGroup(group: Draft[]) {
         group.forEach((d, i) => revisions.set(d.id, hashes[i]));
         return;
       }
-      const created: string[] = [];
+      const created = new Map<string, string>();
       try {
         for (const [i, d] of group.entries()) {
           const key = prefix + d.id;
           if (localStorage.getItem(key) !== null) throw Error("草稿标识重复");
-          localStorage.setItem(key, rows[i]);
-          created.push(key);
+          created.set(d.id, await storeDraft(key, rows[i], undefined));
         }
-        group.forEach((d, i) => revisions.set(d.id, rows[i]));
+        created.forEach((value, id) => revisions.set(id, value));
       } catch (e) {
-        for (const key of created) localStorage.removeItem(key);
+        for (const [id, value] of created) {
+          if (localStorage.getItem(prefix + id) !== value) continue;
+          localStorage.removeItem(prefix + id);
+          if (value.startsWith(marker))
+            await blobStore(value, null).catch(() => {});
+        }
         throw e;
       }
     });

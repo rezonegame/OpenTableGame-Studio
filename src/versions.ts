@@ -54,6 +54,12 @@ function enqueue(id: string, update?: (list: Snapshot[]) => Snapshot[]) {
   return job;
 }
 export const versions = (id: string) => enqueue(id);
+export function restoreHistory(id: string, rows: Snapshot[]) {
+  return enqueue(id, current => {
+    if (current.length && rows.length) throw Error("版本标识冲突");
+    return rows;
+  });
+}
 export const flushVersions = () => queue;
 export function checkpoint(
   id: string,

@@ -108,6 +108,7 @@ const PrintOptions = defineAsyncComponent(() => import("./PrintOptions.vue"));
 import Layers from "./Layers.vue";
 import Inventory from "./Inventory.vue";
 import Updates from "./Updates.vue";
+import PortableUpdates from "./PortableUpdates.vue";
 import { invoke } from "@tauri-apps/api/core";
 import icon from "../icon.svg";
 import StudioMenu from "./StudioMenu.vue";
@@ -996,6 +997,7 @@ function selectCard(p: Piece) {
       <button class="primary" @click="exportDoc('json')">导出 JSON</button>
     </template>
     <Updates v-if="desktop" :home="!doc" />
+    <PortableUpdates v-else :home="!doc" :docs="docs" />
   </header>
   <Resources
     v-if="resourcesOpen"

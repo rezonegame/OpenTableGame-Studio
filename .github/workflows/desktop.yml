@@ -47,6 +47,13 @@ jobs:
         with:
           name: Rust-lock
           path: src-tauri/Cargo.lock
+      - name: Build standalone HTML
+        if: runner.os == 'Linux'
+        run: |
+          npm run portable
+          test -s portable/index.html
+          mkdir -p payload
+          cp portable/index.html payload/Studio-Portable.html
       - run: npm run tauri -- build
         env:
           NO_STRIP: 'true'
@@ -54,7 +61,7 @@ jobs:
         shell: bash
         run: |
           set -e
-          mkdir payload
+          mkdir -p payload
           cd src-tauri/target/release
           case "$RUNNER_OS" in
             Windows) cp opentablegame-studio.exe ../../../payload/windows-x86_64 ;;
@@ -108,7 +115,7 @@ jobs:
           path: payload
       - name: Verify all payloads before signing
         run: |
-          for f in windows-x86_64 macos-aarch64 linux-x86_64 Studio-macOS-arm64.dmg; do
+          for f in windows-x86_64 macos-aarch64 linux-x86_64 Studio-macOS-arm64.dmg Studio-Portable.html; do
             test -s "payload/$f" || exit 1
           done
           file payload/windows-x86_64 | grep -F 'PE32+'
@@ -131,7 +138,7 @@ jobs:
           gh release upload "$tag" publish/*.otgs --clobber
           cp payload/windows-x86_64 Studio-Windows-x64.exe
           cp payload/linux-x86_64 Studio-Linux-x64.AppImage
-          gh release upload "$tag" Studio-Windows-x64.exe Studio-Linux-x64.AppImage payload/Studio-macOS-arm64.dmg --clobber
+          gh release upload "$tag" Studio-Windows-x64.exe Studio-Linux-x64.AppImage payload/Studio-macOS-arm64.dmg payload/Studio-Portable.html --clobber
           gh release upload "$tag" publish/*.signed --clobber
           if [ "$STUDIO_CHANNEL" = stable ]; then
             gh release edit "$tag" --title "$title" --draft=false --prerelease=false --latest --notes-file "$RUNNER_TEMP/release-page.md"

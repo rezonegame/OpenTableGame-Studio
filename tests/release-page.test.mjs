@@ -11,6 +11,7 @@ const files = [
   "Studio-Windows-x64.exe",
   "Studio-macOS-arm64.dmg",
   "Studio-Linux-x64.AppImage",
+  "Studio-Portable.html",
 ];
 for (const channel of ["nightly", "beta", "stable"]) {
   test(`Download links follow the ${channel} channel and uploaded filenames`, () => {

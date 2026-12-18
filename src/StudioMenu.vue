@@ -18,11 +18,13 @@ import {
 import { versions, pin, checkpoint } from "./versions";
 import Glyph from "./Glyph.vue";
 const props = defineProps<{
+  enabled:boolean;
   d?: Draft;
   docs: Draft[];
   prefs: Prefs;
 }>();
 const emit = defineEmits<{
+  settings:[];assist:[];
   go: [n: number];
   open: [d: Draft];
   restore: [d: Draft];
@@ -188,6 +190,8 @@ const actions = computed(() => {
       { title: "专注模式", tag: "F8", run: () => emit("focus") },
       { title: "立即保存", tag: "Ctrl / ⌘ S", run: () => emit("save") },
     );
+  out.push({title:"设置",tag:"工作台",run:()=>emit("settings")});
+  if(props.enabled&&props.d)out.push({title:"设计助手",tag:"AI",run:()=>emit("assist")});
   for (const d of others.value)
     out.push({
       title: d.title || "未命名",
@@ -275,6 +279,7 @@ function savePreset() {
         <small>↑ ↓ 选择　Enter 执行　Esc 关闭　Ctrl / ⌘ K 打开</small>
       </template>
       <template v-if="screen === '工作空间'">
+        <button class="settingsLink" @click="act(()=>emit('settings'))">设置</button>
         <h3>选择常用组件</h3>
         <p>隐藏组件不影响文档内容。通过命令或已有草稿仍可临时打开。</p>
         <div class="actions">

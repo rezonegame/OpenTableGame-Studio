@@ -249,6 +249,7 @@ fn main() {
             write_stock,
             read_versions,
             write_versions,
+            assistant::list_models,
             assistant::suggest,
             read_drafts,
             write_draft,

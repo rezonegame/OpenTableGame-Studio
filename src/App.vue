@@ -58,7 +58,41 @@ const review = ref(false),
   pendingOnly = ref(false);
 const ruleMode = ref(0),
   ruleInput = ref<HTMLTextAreaElement>();
-const assistantOpen = ref(false);
+import type {Mode} from "./aiWorkspace";
+const AssistantHint=defineAsyncComponent(()=>import("./AssistantHint.vue"));
+const assistantOpen=ref(false), assistantSettings=ref(false), assistantStarter=ref(false), assistantReport=ref("");
+const enabled=ref(false), assistance=ref<Mode>("情境辅助");
+try{
+ enabled.value=localStorage.getItem("otgs.ai.enabled")==="1";
+ if(enabled.value) assistance.value=JSON.parse(localStorage.getItem("otgs.ai.config")||"{}").mode??"情境辅助";
+}catch{}
+const showHints=computed(()=>enabled.value&&assistance.value!=="静默辅助"&&!focus.value);
+function showAssistant(settings=false,starter=false,report=""){
+ if(!settings&&!enabled.value)return;
+ assistantSettings.value=settings||!doc.value;
+ assistantStarter.value=starter;
+ assistantReport.value=report;
+ assistantOpen.value=true;
+}
+function applySuggestion(action:string,text:string,x:number,y:number){
+ const d=doc.value;
+ if(!d)return;
+ journal();
+ if(action==="追加规则"){
+   d.rules+="\n\n"+text;
+   ruleMode.value=0;
+   go(2);
+ }else{
+   const card=action==="新增卡牌";
+   const item=piece(Array.from(text.split(/\r?\n/)[0]).slice(0,24).join(""),card?"card":"note",x,y,text);
+   if(action==="待验证问题")item.issue="待验证";
+   d.items.push(item);
+   if(card){clearFilters();selectCard(item)}
+   else locate(item);
+ }
+ assistantOpen.value=false;
+ journal();
+}
 const Preflight = defineAsyncComponent(() => import("./Preflight.vue"));
 const Extensions = defineAsyncComponent(() => import("./Extensions.vue"));
 import Variables from "./Variables.vue";
@@ -1134,7 +1168,7 @@ function selectCard(p: Piece) {
     @close="resourcesOpen = false"
     @use="fromResource"
   />
-  <StudioMenu
+  <StudioMenu :enabled="enabled" @settings="showAssistant(true)" @assist="showAssistant()"
     ref="menu"
     :prefs="prefs"
     :docs="docs"
@@ -1148,10 +1182,12 @@ function selectCard(p: Piece) {
     @save="immediate"
   />
   <Assistant
-    v-if="doc && assistantOpen"
+    v-if="assistantOpen"
+    :settings="assistantSettings" :enabled="enabled" :starter="assistantStarter" :report="assistantReport"
+    @change="(on,mode)=>{enabled=on;assistance=mode}" @apply="applySuggestion"
     :d="doc"
     :p="current"
-    @close="assistantOpen = false"
+    @close="assistantOpen = false;assistantReport=''"
   />
   <Shelf
     v-if="doc && shelf"
@@ -1163,8 +1199,8 @@ function selectCard(p: Piece) {
       go(2);
     "
   />
-  <Guide v-if="guideOpen" :tool="doc?.tool" :muted="muted" @close="guideOpen=false" @toggle="setMuted(!muted)" @start="learn" @go="fromGuide"/>
-  <ProfileAudit @edit="(s,a)=>{compareOpen=false;editMove(s,a)}" :learning="lesson===2" v-if="doc?.setup && compareOpen" :d="doc" @close="compareOpen=false" @configure="configureProfile"
+  <Guide :enabled="enabled" @assist="guideOpen=false;showAssistant()" v-if="guideOpen" :tool="doc?.tool" :muted="muted" @close="guideOpen=false" @toggle="setMuted(!muted)" @start="learn" @go="fromGuide"/>
+  <ProfileAudit :assist="showHints && assistance==='主动辅助'" @analyze="r=>{compareOpen=false;showAssistant(false,true,r)}" @edit="(s,a)=>{compareOpen=false;editMove(s,a)}" :learning="lesson===2" v-if="doc?.setup && compareOpen" :d="doc" @close="compareOpen=false" @configure="configureProfile"
     @sequence="compareOpen=false;go(11)" @records="compareOpen=false;go(5)"/>
   <Review @edit="(s,a)=>{review=false;editMove(s,a)}"
     @compare="review=false;compareOpen=true"
@@ -1249,7 +1285,7 @@ function selectCard(p: Piece) {
       设计检查</button
     ><button title="设计对象 · Ctrl / ⌘ Shift P" @click="shelf = true">
       设计对象</button
-    ><button @click="assistantOpen = true">设计助手</button>
+    ><button v-if="enabled" @click="showAssistant()">设计助手</button>
     </template>
     <button
       aria-label="显示属性"
@@ -1264,8 +1300,8 @@ function selectCard(p: Piece) {
       <div class="toolGrid" @click.capture="($event.target as Element).closest('button') && more?.close()">
         <button @click="review = true">设计检查</button>
         <button @click="shelf = true">设计对象</button>
-        <button @click="assistantOpen = true">设计助手</button>
-        <button @click="menu?.show()">命令面板</button>
+        <button v-if="enabled" @click="showAssistant()">设计助手</button>
+        <button @click="showAssistant(true)">设置</button><button @click="menu?.show()">命令面板</button>
         <button v-for="name in ['版本历史','跨文档引用','工作空间']" :key="name" @click="menu?.show(name)">{{ name }}</button>
         <button @click="toggle">{{ focus ? "退出专注" : "专注模式" }}</button>
         <button :disabled="!journey?.past.length" @click="travel(-1)">← 上一组件</button>
@@ -1286,7 +1322,7 @@ function selectCard(p: Piece) {
     <div class="intro">
       <div>
         <small>创作启动台</small>
-        <button class="helpLaunch" @click="help" title="搜索操作和术语 · F1">？ 操作指南</button>
+        <button class="settingsLaunch" @click="showAssistant(true)">设置</button> <button class="helpLaunch" @click="help" title="搜索操作和术语 · F1">？ 操作指南</button>
         <h1>{{ docs.length ? "继续你的设计" : "今天想设计什么？" }}</h1>
         <button v-if="docs.length" class="resumeDraft" @click="open(docs[0])">
           <span>{{ docs[0].title || "未命名" }}</span
@@ -1506,7 +1542,7 @@ function selectCard(p: Piece) {
       @select="(p) => (selected = p.id)"
       @connect="connect"
       @add="add"
-    />
+    ><AssistantHint v-if="showHints" :tool="0" :active="assistance==='主动辅助'" @start="showAssistant(false,true)"/></Board>
     <main v-else :class="{ galleryPage: doc.tool === 1 }">
       <div class="line">
         <h2 class="toolTitle">
@@ -1514,6 +1550,7 @@ function selectCard(p: Piece) {
             :i="doc.tool === 11 ? 15 : doc.tool === 10 ? 11 : doc.tool"
           />{{ tools[doc.tool] }}
         </h2>
+        <AssistantHint v-if="showHints" :tool="doc.tool" :active="assistance==='主动辅助'" @start="showAssistant(false,true)"/>
         <button v-if="doc.tool === 1" class="primary" @click="add()">
           ＋ 新卡牌</button
         ><button v-if="doc.tool === 2" @click="exportDoc('md')">

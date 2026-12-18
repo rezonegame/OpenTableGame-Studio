@@ -18,6 +18,8 @@ p.on("pageerror",lambda e:errors.append(str(e)))
 p.on("dialog",lambda d:d.accept())
 out=Path("output/0.2.0")
 out.mkdir(parents=True,exist_ok=True)
+hit("设置")
+hit("保存并开启")
 p.locator(".sample").click()
 def nav(i):p.locator('nav button').nth(i+1).click()
 def pdf(btn,name):

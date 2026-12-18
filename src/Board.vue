@@ -697,7 +697,7 @@ function center() {
         "
       >
         快速原型
-      </button>
+      </button><slot />
     </div>
   </div>
 </template>

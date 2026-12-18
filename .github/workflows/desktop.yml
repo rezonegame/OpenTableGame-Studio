@@ -122,10 +122,11 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           set -eu
+          node scripts/release-page.mjs > "$RUNNER_TEMP/release-page.md"
           tag="studio-$STUDIO_CHANNEL"
           title="OpenTableGame Studio $STUDIO_CHANNEL · build $STUDIO_BUILD"
           if ! gh release view "$tag" >/dev/null 2>&1; then
-            gh release create "$tag" --target "$GITHUB_SHA" --title "$title" --draft --notes-file RELEASE.md
+            gh release create "$tag" --target "$GITHUB_SHA" --title "$title" --draft --notes-file "$RUNNER_TEMP/release-page.md"
           fi
           gh release upload "$tag" publish/*.otgs --clobber
           cp payload/windows-x86_64 Studio-Windows-x64.exe
@@ -133,7 +134,7 @@ jobs:
           gh release upload "$tag" Studio-Windows-x64.exe Studio-Linux-x64.AppImage payload/Studio-macOS-arm64.dmg --clobber
           gh release upload "$tag" publish/*.signed --clobber
           if [ "$STUDIO_CHANNEL" = stable ]; then
-            gh release edit "$tag" --title "$title" --draft=false --prerelease=false --latest --notes-file RELEASE.md
+            gh release edit "$tag" --title "$title" --draft=false --prerelease=false --latest --notes-file "$RUNNER_TEMP/release-page.md"
           else
-            gh release edit "$tag" --title "$title" --draft=false --prerelease --latest=false --notes-file RELEASE.md
+            gh release edit "$tag" --title "$title" --draft=false --prerelease --latest=false --notes-file "$RUNNER_TEMP/release-page.md"
           fi

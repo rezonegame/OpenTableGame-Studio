@@ -42,7 +42,7 @@ hit("确认发送")
 p.wait_for_function("requests.length===1")
 assert p.evaluate("requests[0].prompt")=="先手问题"
 assert p.get_by_label("本次密钥",exact=False).input_value()==""
-assert p.get_by_role("button",name="批准写入").is_disabled()
+assert p.get_by_role("button",name="预览修改").is_disabled()
 p.locator("dialog").filter(has_text="请求预览").get_by_role("button",name="关闭").click()
 p.locator("nav button").nth(3).click()
 assert "保留原规则" not in p.get_by_label("规则正文").input_value()

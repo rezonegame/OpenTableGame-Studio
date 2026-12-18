@@ -84,6 +84,23 @@ function numeric(e: Event, t: Target, price = false) {
   }
   el.value = String(price ? (t.price ?? "") : t.n);
 }
+const importPage=ref(0), accepted=ref(new Set<number>());
+const changes=computed(()=>(pending.value??[]).flatMap((r,i)=>r.changed?[i]:[]));
+const showing=computed(()=>changes.value.slice(importPage.value*20,(importPage.value+1)*20));
+function fields(i:number){
+ const r=pending.value![i],old=r.old;
+ if(!old)return ["内容 · "+(r.values.text||"空白"),"单价 · "+(r.values.price??"共享价格"),...(r.k==="card"?["牌堆 · "+(r.values.pile||"主牌堆")]:[])];
+ const diff:string[]=[];
+ function add(name:string,from:string|number,to:string|number){
+  if(from!==to)diff.push(name+" · "+(from||"空白")+" → "+(to||"空白"));
+ }
+ add("名称",old.title,r.values.title);
+ add("内容",old.text,r.values.text);
+ add("数量",String(old.n),String(r.values.n));
+ add("价格",old.price??"共享价格",r.values.price??"共享价格");
+ if(!("shape" in old))add("牌堆",old.pile||"主牌堆",r.values.pile||"主牌堆");
+ return diff;
+}
 async function read() {
   const f = file.value?.files?.[0];
   if (!f) return;
@@ -94,6 +111,8 @@ async function read() {
       props.d,
       new TextDecoder("utf-8", { fatal: true }).decode(await f.arrayBuffer()),
     );
+    importPage.value=0;
+    accepted.value=new Set(changes.value);
     dialog.value!.showModal();
   } catch (e) {
     notice.value = String(e);
@@ -101,7 +120,9 @@ async function read() {
 }
 function apply() {
   if (!pending.value) return;
-  const rows = commit(props.d, pending.value);
+  const selected=pending.value.filter((r,i)=>r.changed&&accepted.value.has(i));
+  if(!selected.length)return;
+  const rows = commit(props.d, selected);
   chosen.value = new Set(rows.map((t) => t.id));
   filter.value = "";
   page.value = Math.floor(
@@ -315,16 +336,29 @@ function restore(t: Target) {
         新增 {{ pending.length - edits }} 项 · 更新 {{ edits - same }} 项 · 跳过
         {{ same }} 项 · 未列出的配件不变
       </p>
-      <div class="preview">
-        <p v-for="(r, i) in pending.slice(0, 30)" :key="i">
-          {{ !r.changed ? "未变" : r.old ? "更新" : "新增" }} ·
-          {{ names[r.k] }} · {{ r.values.title }} × {{ r.values.n }}
-        </p>
+      <div class="actions">
+        <button @click="accepted=new Set(changes)">全选变更</button>
+        <button @click="accepted.clear()">取消全选</button>
+        <b>将写入 {{accepted.size}} / {{changes.length}} 项</b>
       </div>
-      <p v-if="pending.length > 30">仅显示前 30 项</p>
+      <div class="preview" :key="importPage">
+        <label v-for="i in showing" :key="i" class="diffRow">
+          <input type="checkbox" v-model="accepted" :value="i" :aria-label="'导入第 '+(i+2)+' 行'"/>
+          <span><b>第 {{i+2}} 行 · {{ pending[i].old ? "更新" : "新增" }} ·
+          {{ names[pending[i].k] }} · {{ pending[i].values.title }} × {{ pending[i].values.n }}</b>
+          <small v-for="line in fields(i)" :key="line">{{line}}</small>
+          <small v-if="pending[i].old?.layout">保留已有排版，导入后请检查文字溢出。</small></span>
+        </label>
+        <p v-if="!changes.length">所有内容与当前设计一致，无需写入。</p>
+      </div>
+      <div class="actions" v-if="changes.length>20">
+       <button :disabled="!importPage" @click="importPage--">上一组</button>
+       {{importPage+1}} / {{Math.ceil(changes.length/20)}}
+       <button :disabled="(importPage+1)*20>=changes.length" @click="importPage++">下一组</button>
+      </div>
       <div class="actions">
         <button @click="dialog?.close()">取消</button
-        ><button class="primary" @click="apply">确认导入</button>
+        ><button class="primary" :disabled="!accepted.size" @click="apply">确认导入</button>
       </div></template
     >
   </dialog>
@@ -439,4 +473,8 @@ dialog::backdrop {
  td:nth-child(2),th:nth-child(2){position:sticky;left:0;background:#f5faf6;box-shadow:2px 0 4px #1233;z-index:1}
  th:nth-child(2){z-index:2}
 }
+.diffRow{display:flex;align-items:flex-start;gap:10px;padding:12px 6px;border-top:1px solid var(--line);cursor:pointer;overflow-wrap:anywhere;font-size:14px}
+.diffRow input{width:18px;height:18px;flex:none}
+.diffRow small{display:block;white-space:pre-wrap;margin-top:5px}
+dialog{max-height:92dvh;overflow:auto;width:min(680px,95vw)}
 </style>

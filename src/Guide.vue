@@ -24,6 +24,7 @@ const shortcuts: [string,number,string,string,RegExp][] = [
  ["起手抽到目标牌的概率",3,"odds","选择牌堆中的目标牌，带入实际数量。",/概率|几率|抽中/],
 ];
 const hits=computed(()=>query.value.trim()?shortcuts.filter(x=>x[4].test(query.value.trim()) || x[0].includes(query.value.trim())):[]);
+const showTransfer=computed(()=>/转化|转换|采纳|修改预览|行动草案|改牌|变更|写入/.test(query.value));
 const showAI=computed(()=>props.enabled&&/ai|模型|密钥|助手|接入|润色|复盘/i.test(query.value));
 const topic = computed(() => guides[index.value]);
 const matches = (text: string) =>
@@ -67,6 +68,11 @@ function choose(i: number) {
       placeholder="想做什么？试试「抽牌」「打印」「随机种子」"
     />
     <div class="guideBody">
+      <article class="topic" v-if="showTransfer"><b>转化与预览</b>
+        <p>选中画板对象或卡牌，点「转化与预览」。也可从试玩记录、规则选段、阶段行动和试算报告开始。取消时不改原稿。</p>
+        <p>选「新增行动」后指定阶段、资源和变化。支付填负数，获得填正数。可在写入前试算两版，写入后可一次撤销。</p>
+        <button @click="emit('go',0)">{{tool===undefined?'新建画板':'前往构思画板'}}</button>
+      </article>
       <article class="topic" v-if="showAI"><b>设计助手 · 先选任务，再确认材料</b>
       <p>在设置中选择平台，测试文字回复。用组件里的建议问题开始，确认请求预览后发送。选中回复后可编辑、批准写入和撤销。</p>
       <button @click="emit('assist')">{{tool===undefined?'设置':'设计助手'}}</button></article>
@@ -121,7 +127,7 @@ function choose(i: number) {
           查看{{ tools[i] }}步骤 ↗
         </button>
       </details>
-      <p v-if="!showAI && !hits.length && !topics.length && !terms.length">
+      <p v-if="!showTransfer && !showAI && !hits.length && !topics.length && !terms.length">
         没找到这个说法。试试「卡牌」「金币」「开局」或「备份」。
       </p>
     </div>

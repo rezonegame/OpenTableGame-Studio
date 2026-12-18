@@ -71,7 +71,8 @@ with sync_playwright() as pw:
             assert calls[-1].headers["authorization"]=="Bearer secret-dummy"
             snap("conversation")
             d.get_by_label("批准方式").select_option(label="待验证问题")
-            click("批准写入")
+            click("预览修改")
+            click("确认写入")
             expect(p.locator(".memo")).to_have_count(2)
             click("撤销")
             expect(p.locator(".memo")).to_have_count(1)

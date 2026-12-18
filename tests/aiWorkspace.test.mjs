@@ -1,7 +1,8 @@
 import assert from "node:assert/strict";
 import {test} from "node:test";
 import {catalogURL,conversation,explain} from "../src/assistant.ts";
-import {materials,freePosition,platforms,thread,clearThreads} from "../src/aiWorkspace.ts";
+import {freePosition} from "../src/transfer.ts";
+import {materials,platforms,thread,clearThreads} from "../src/aiWorkspace.ts";
 import {create,piece} from "../src/model.ts";
 
 test("Seven presets and a local custom service, strict catalogue destinations",()=>{

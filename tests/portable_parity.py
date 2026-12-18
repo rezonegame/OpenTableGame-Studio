@@ -42,10 +42,10 @@ with sync_playwright() as pw, TemporaryDirectory() as folder:
     hit("确认发送")
     expect(d.locator("textarea").last).to_have_value("增加交易费用")
     assert len(calls)==1 and calls[0]["messages"][-1]["content"]=="交易如何调整？"
-    assert d.get_by_role("button",name="批准写入").is_disabled()
+    assert d.get_by_role("button",name="预览修改").is_disabled()
     d.get_by_label("批准方式").select_option(label="新增便签")
-    p.once("dialog",lambda dialog:dialog.accept())
-    hit("批准写入")
+    hit("预览修改")
+    hit("确认写入")
     expect(p.locator(".memo")).to_have_count(2)
     hit("撤销")
     expect(p.locator(".memo")).to_have_count(1)

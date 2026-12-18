@@ -74,24 +74,46 @@ function showAssistant(settings=false,starter=false,report=""){
  assistantReport.value=report;
  assistantOpen.value=true;
 }
-function applySuggestion(action:string,text:string,x:number,y:number){
+import type {Source,Preview,Destination} from "./transfer";
+const Transfer=defineAsyncComponent(()=>import("./Transfer.vue"));
+const conversion=ref<Source>();
+function fromObject(p?:Piece){
+ if(!p)return;
+ conversion.value={label:"来自"+(p.kind==="note"?"便签":"卡牌")+" · "+p.title,title:p.title,text:p.text||p.title,
+   object:p,to:p.kind==="note"?"新增卡牌":"追加规则"};
+}
+function fromText(label:string,text:string,to:Destination){
+ conversion.value={label,text,to};
+}
+function commitTransfer(plan:Preview){
  const d=doc.value;
- if(!d)return;
+ if(!d||!conversion.value)return;
  journal();
- if(action==="追加规则"){
-   d.rules+="\n\n"+text;
+ Object.assign(d,plan.patch);
+ conversion.value=undefined;
+ assistantOpen.value=false;
+ compareOpen.value=false;
+ if(plan.to==="新增行动")editMove(plan.stage,plan.action);
+ else if(plan.to==="新增板块")editTile(plan.id);
+ else if(plan.to==="追加规则"){
    ruleMode.value=0;
    go(2);
+   nextTick(()=>{
+    const box=ruleInput.value;
+    if(box){box.focus();box.setSelectionRange(box.value.length,box.value.length);box.scrollTop=box.scrollHeight;}
+   });
  }else{
-   const card=action==="新增卡牌";
-   const item=piece(Array.from(text.split(/\r?\n/)[0]).slice(0,24).join(""),card?"card":"note",x,y,text);
-   if(action==="待验证问题")item.issue="待验证";
-   d.items.push(item);
-   if(card){clearFilters();selectCard(item)}
-   else locate(item);
+   const p=d.items.find(v=>v.id===plan.id)!;
+   if(p.kind==="card"){clearFilters();selectCard(p);}
+   else locate(p);
  }
- assistantOpen.value=false;
  journal();
+}
+function prepareSequence(){
+ conversion.value=undefined;
+ assistantOpen.value=false;
+ compareOpen.value=false;
+ go(11);
 }
 const Preflight = defineAsyncComponent(() => import("./Preflight.vue"));
 const Extensions = defineAsyncComponent(() => import("./Extensions.vue"));
@@ -840,7 +862,7 @@ function editMove(stage: number, action: number) {
   targetMove.value = { stage, action };
   nextTick(() => {
     const main = document.querySelector("main");
-    if (main) main.scrollTop = 0;
+    if(main&&!main.querySelector('[data-jump="action'+action+'"]'))main.scrollTop=0;
   });
 }
 const journeys = ref(new Map<string, { past: number[]; future: number[] }>());
@@ -1184,11 +1206,13 @@ function selectCard(p: Piece) {
   <Assistant
     v-if="assistantOpen"
     :settings="assistantSettings" :enabled="enabled" :starter="assistantStarter" :report="assistantReport"
-    @change="(on,mode)=>{enabled=on;assistance=mode}" @apply="applySuggestion"
+    @change="(on,mode)=>{enabled=on;assistance=mode}" @apply="(to,text)=>fromText('来自设计助手 · 建议草稿',text,to)"
     :d="doc"
     :p="current"
     @close="assistantOpen = false;assistantReport=''"
   />
+  <Transfer v-if="doc && conversion" :d="doc" :source="conversion"
+    @cancel="conversion=undefined" @configure="prepareSequence" @accept="commitTransfer"/>
   <Shelf
     v-if="doc && shelf"
     :d="doc"
@@ -1200,7 +1224,7 @@ function selectCard(p: Piece) {
     "
   />
   <Guide :enabled="enabled" @assist="guideOpen=false;showAssistant()" v-if="guideOpen" :tool="doc?.tool" :muted="muted" @close="guideOpen=false" @toggle="setMuted(!muted)" @start="learn" @go="fromGuide"/>
-  <ProfileAudit :assist="showHints && assistance==='主动辅助'" @analyze="r=>{compareOpen=false;showAssistant(false,true,r)}" @edit="(s,a)=>{compareOpen=false;editMove(s,a)}" :learning="lesson===2" v-if="doc?.setup && compareOpen" :d="doc" @close="compareOpen=false" @configure="configureProfile"
+  <ProfileAudit @transfer="text=>fromText('来自开局方案对照',text,'待验证问题')" :assist="showHints && assistance==='主动辅助'" @analyze="r=>{compareOpen=false;showAssistant(false,true,r)}" @edit="(s,a)=>{compareOpen=false;editMove(s,a)}" :learning="lesson===2" v-if="doc?.setup && compareOpen" :d="doc" @close="compareOpen=false" @configure="configureProfile"
     @sequence="compareOpen=false;go(11)" @records="compareOpen=false;go(5)"/>
   <Review @edit="(s,a)=>{review=false;editMove(s,a)}"
     @compare="review=false;compareOpen=true"
@@ -1542,7 +1566,7 @@ function selectCard(p: Piece) {
       @select="(p) => (selected = p.id)"
       @connect="connect"
       @add="add"
-    ><AssistantHint v-if="showHints" :tool="0" :active="assistance==='主动辅助'" @start="showAssistant(false,true)"/></Board>
+    ><button v-if="current" @click="fromObject(current)">转化与预览</button><AssistantHint v-if="showHints" :tool="0" :active="assistance==='主动辅助'" @start="showAssistant(false,true)"/></Board>
     <main v-else :class="{ galleryPage: doc.tool === 1 }">
       <div class="line">
         <h2 class="toolTitle">
@@ -1557,7 +1581,7 @@ function selectCard(p: Piece) {
           导出 Markdown
         </button>
       </div>
-      <SequencePanel @section="sequenceTab=$event" @compare="compareOpen=true"
+      <SequencePanel @transfer="(title,text)=>conversion={label:'来自机制编排 · '+title,title,text,to:'新增卡牌'}" @section="sequenceTab=$event" @compare="compareOpen=true"
         v-if="doc.tool === 11"
         :target="targetMove" :destination="destination"
         :d="doc"
@@ -1567,6 +1591,7 @@ function selectCard(p: Piece) {
         v-if="doc.tool === 1"
         ><p v-if="!cards.length">新建卡牌，或在画板中选择便签转为卡牌。</p>
         <div class="actions" v-if="current?.kind === 'card'">
+          <button @click="fromObject(current)">转化与预览</button>
           <button @click="duplicateCard(current)">复制当前卡牌</button
           ><button @click="go(8)">批量调整</button
           ><button @click="go(4)">检查与制作</button>
@@ -1743,6 +1768,7 @@ function selectCard(p: Piece) {
             回合流程</button
           ><button @click="insertRule('{{桌面}}')">开局图</button>
         </div>
+        <button v-if="doc.rules.trim()" @click="fromText('来自规则书 · 可选取所需段落',ruleInput?.value.substring(ruleInput.selectionStart,ruleInput.selectionEnd).trim()||doc.rules,'新增便签')">转化选段或全文</button>
         <div :class="{ compareRules: ruleMode === 1 }">
           <div v-show="ruleMode !== 2">
             <textarea
@@ -1923,7 +1949,8 @@ function selectCard(p: Piece) {
             >{{ fmt(v.date) }}　·　当时共享价格 {{ v.price }}
             {{ v.configuration }}</small
           >
-          <p>{{ v.text }}</p>
+          <p style="white-space:pre-wrap">{{ v.text }}</p>
+          <button @click="fromText('来自试玩记录 · '+fmt(v.date),v.text,'待验证问题')">转化与预览</button>
           <button
             v-if="linkedIssue(v.issueId)"
             @click="locate(linkedIssue(v.issueId))"

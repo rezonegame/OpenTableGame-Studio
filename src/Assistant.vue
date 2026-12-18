@@ -1,12 +1,13 @@
 <script setup lang="ts">
 import { computed,onMounted,onUnmounted,ref,reactive,watch,nextTick } from "vue";
 import { invoke } from "@tauri-apps/api/core";
-import { piece,type Draft,type Piece,tools } from "./model";
+import type {Destination} from "./transfer";
+import { type Draft,type Piece,tools } from "./model";
 import { desktop } from "./io";
 import { endpoint,catalogURL,browserSuggest,browserModels,conversation,explain,systemPrompt } from "./assistant";
-import { platforms,materials,freePosition,readConfig,tasks,thread,temporary,forget,clearThreads,type Mode } from "./aiWorkspace";
+import { platforms,materials,readConfig,tasks,thread,temporary,forget,clearThreads,type Mode } from "./aiWorkspace";
 const props=defineProps<{d?:Draft;p?:Piece;enabled:boolean;settings:boolean;starter:boolean;report?:string}>();
-const emit=defineEmits<{close:[];change:[enabled:boolean,mode:Mode];apply:[action:string,text:string,x:number,y:number]}>();
+const emit=defineEmits<{close:[];change:[enabled:boolean,mode:Mode];apply:[action:Destination,text:string]}>();
 const dialog=ref<HTMLDialogElement>(),setup=ref(props.settings||!props.enabled||!props.d);
 const config=reactive(readConfig());
 const service=computed(()=>config.profiles[config.index]);
@@ -89,10 +90,7 @@ function clearAll(){
 }
 function approve(){
  if(!chat.draft.trim()||action.value==="只读"||!props.d)return;
- if(!confirm("将下方草稿写入「"+props.d.title+"」 · "+action.value+"？可撤销，机制不会自动改变。"))return;
- const {x,y}=freePosition(props.d);
- emit("apply",action.value,chat.draft.trim(),x,y);
- action.value="只读";
+ emit("apply",action.value as Destination,chat.draft.trim());
 }
 async function run(kind:"catalog"|"test"|"chat"){
  if(busy.value)return;
@@ -222,11 +220,11 @@ function useReply(i:number){
     <label>建议草稿<textarea id="suggestion" v-model="chat.draft" placeholder="粘贴或编辑建议" @input="chat.source='手动编辑';action='只读'"/></label>
     <div class="actions">
      <select v-model="action" aria-label="批准方式">
-      <option>只读</option><option>新增便签</option><option>追加规则</option><option>待验证问题</option><option>新增卡牌</option>
+      <option>只读</option><option>新增便签</option><option>追加规则</option><option>待验证问题</option><option>新增卡牌</option><option>更新牌文</option><option>新增板块</option><option>新增行动</option>
      </select>
-     <button :disabled="!chat.draft.trim()||action==='只读'" class="primary" @click="approve">批准写入</button>
+     <button :disabled="!chat.draft.trim()||action==='只读'" class="primary" @click="approve">预览修改</button>
     </div>
-    <small>{{action==='追加规则'?'只追加文字，不改变可执行机制。':action==='只读'?'选择写入方式后需要再次确认。':'新建独立对象并定位，不会覆盖现有设计。'}} 写入后可撤销。</small>
+    <small>{{action==='追加规则'?'只追加文字，不改变可执行机制。':action==='只读'?'选择目标，预览影响并确认后才会写入。':'先编辑草案并核对影响范围，写入后自动定位。'}} 写入后可撤销。</small>
    </fieldset>
   </div>
   <div v-if="setup" class="foot"><small>配置仅保存在这台设备</small><button class="primary" :disabled="busy" @click="toggle(true)">{{enabled?'保存设置':'保存并开启'}}</button></div>

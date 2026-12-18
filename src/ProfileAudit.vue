@@ -14,6 +14,7 @@ import { output } from "./io";
 const props = defineProps<{ d: Draft; learning: boolean; assist:boolean }>();
 const emit = defineEmits<{
   edit: [stage:number,action:number];
+  transfer:[string];
   analyze:[string];
   close: [];
   configure: [index: number];
@@ -258,6 +259,7 @@ async function download() {
         <button v-else @click="cancel">
           停止 · {{ progress }} / {{ count * eligible }}
         </button>
+        <button v-if="results" @click="emit('transfer',report)">转化试算结果</button>
         <button v-if="results && assist" @click="emit('analyze',report)">✦ 请助手分析本次结果</button>
         <button v-if="results && !saved" @click="save">存入试玩记录</button>
         <button v-if="saved" @click="emit('records')">查看试玩记录</button>

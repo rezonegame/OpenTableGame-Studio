@@ -120,10 +120,3 @@ export function materials(d:Draft,p?:Piece){
  if(d.items.some(v=>v.kind==="card"))add("所有卡牌文字",()=>d.items.filter(v=>v.kind==="card").map(v=>v.title+" · "+resolved(d,v)).join("\n"));
  return choices
 }
-export function freePosition(d:Draft){
- const occupied=new Set(d.items.map(v=>Math.round((v.x-80)/260)+","+Math.round((v.y-80)/190)));
- for(let n=0;;n++){
-   const x=n%5,y=Math.floor(n/5);
-   if(!occupied.has(x+","+y))return {x:80+x*260,y:80+y*190}
- }
-}

@@ -26,7 +26,7 @@ const props = defineProps<{
   destination?: {anchor:string};
   target?: { stage: number; action: number };
 }>();
-const emit = defineEmits<{ section:[number]; compare:[]; go: [number] }>();
+const emit = defineEmits<{ transfer:[string,string];section:[number]; compare:[]; go: [number] }>();
 const s = computed(() => props.d.sequence),
   c = computed(() => s.value && scenario(props.d, s.value));
 const errors = computed(() => (c.value ? concerns(c.value) : []));
@@ -440,7 +440,7 @@ async function report() {
               <input :data-jump="'action'+i" aria-label="行动名称" v-model="m.name" /><span>{{
                 effectText(c, c.phases[index].moves[i])
               }}</span
-              ><button
+              ><button @click="emit('transfer',m.name,effectText(c,c.phases[index].moves[i]))">转化行动</button><button
                 :disabled="active.moves.length >= 32"
                 @click="duplicate(m)"
               >

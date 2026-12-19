@@ -2,7 +2,7 @@
 import { ref, computed, nextTick } from "vue";
 import {
   tools,
-  imported,
+  imported, validateDraft,
   type Draft,
   type Piece,
   resolved,
@@ -28,6 +28,7 @@ const emit = defineEmits<{
   go: [n: number];
   open: [d: Draft];
   restore: [d: Draft];
+  recover: [id: string];
   locate: [p: Piece];
   home: [];
   focus: [];
@@ -112,7 +113,13 @@ function act(fn: () => void) {
   close();
   fn();
 }
+let request = 0;
+const readFailed = ref(false);
 function show(tab = "命令") {
+  request++;
+  readFailed.value = false;
+  list.value = [];
+  loading.value = false;
   opened.value = true;
   cursor.value = 0;
   screen.value = tab;
@@ -128,18 +135,28 @@ function show(tab = "命令") {
 }
 defineExpose({ show });
 async function fetchList(job: Promise<Snapshot[]>) {
+  const id=++request;
   loading.value = true;
   message.value = "";
   try {
     const rows = await job;
-    if (panel.value?.open) list.value = rows;
+    if (id!==request || !panel.value?.open) return;
+    list.value=rows;
     index.value = -1;
+    readFailed.value=false;
   } catch (e) {
+    if (id!==request) return;
     message.value = String(e);
+    readFailed.value=true;
   } finally {
-    restoring.value = false;
-    loading.value = false;
+    if(id===request) loading.value=false;
   }
+}
+function copySnapshot(s:Snapshot) {
+  if(!detail.value)return;
+  const copy=imported(s.data);
+  copy.title += " · 历史副本";
+  act(()=>emit("open",copy));
 }
 async function restore(s: Snapshot) {
   const d = props.d!;
@@ -162,7 +179,8 @@ async function restore(s: Snapshot) {
 }
 const detail = computed(() => {
   try {
-    return JSON.parse(list.value[index.value].data) as Draft;
+    const d=validateDraft(JSON.parse(list.value[index.value].data),true);
+    return d.id===props.d?.id ? d : undefined;
   } catch {
     return undefined;
   }
@@ -248,6 +266,7 @@ function savePreset() {
     @cancel="restoring && $event.preventDefault()"
     :inert="restoring"
     @close="
+      request++;
       opened = false;
       list = [];
       cursor = 0;
@@ -367,7 +386,8 @@ function savePreset() {
             保存并锁定
           </button>
         </div>
-        <p v-if="!list.length && !loading">暂无历史版本</p>
+        <button v-if="readFailed" @click="act(()=>emit('recover',d!.id))">检查可恢复的历史副本</button>
+        <p v-else-if="!list.length && !loading">暂无历史版本</p>
         <div class="results">
           <div class="line" v-for="(v, i) in list" :key="i">
             <button
@@ -397,10 +417,13 @@ function savePreset() {
                 .join("、")
             }}　{{ detail.rules.slice(0, 100) }}
           </p>
+          <small>独立副本不会替换当前文档，制作批次归档，不沿用原项目与库存。</small>
+          <button :disabled="loading" @click="copySnapshot(list[index])">作为独立副本打开</button>
           <button :disabled="loading" @click="restore(list[index])">
             恢复此版本
           </button>
         </section>
+        <p v-else-if="index>=0">这个版本无法安全读取，请选择其他版本。原稿未改动。</p>
       </template>
       <template v-if="screen === '跨文档引用' && d">
         <h3>从本机草稿引用内容</h3>

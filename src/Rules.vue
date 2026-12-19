@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, ref } from "vue";
+import { computed, ref, watch } from "vue";
 import { resolved, type Draft } from "./model";
 import { currentSetup, problem } from "./setup";
 import { stacks, instructions, scenario } from "./engine";
@@ -10,9 +10,19 @@ import { output } from "./io";
 const props = defineProps<{ d: Draft }>();
 const groups = computed(() => stacks(props.d));
 const items = computed(() => objects(props.d));
+const referenceQuery=ref(""), referencePage=ref(1);
+const results=computed(()=>{
+  const q=referenceQuery.value.trim().toLowerCase();
+  return q ? items.value.filter(v=>(v.title+" "+v.type).toLowerCase().includes(q)) : items.value;
+});
+const pages=computed(()=>Math.max(1, Math.ceil(results.value.length/60)));
+watch(referenceQuery,()=>referencePage.value=1);
+watch(pages,n=>referencePage.value=Math.min(n,referencePage.value));
+const choices=computed(()=>results.value.slice((referencePage.value-1)*60,referencePage.value*60));
+const deckRows=computed(()=>deck(props.d));
 const mismatches = computed(() => {
   const d = props.d,
-    cards = deck(d);
+    cards = deckRows.value;
   const result: { label: string; fix: () => void }[] = [];
   for (const section of [
     {
@@ -155,6 +165,15 @@ async function print() {
 }
 </script>
 <template>
+  <div class="listControls" v-if="items.length>60">
+    <input type="search" v-model="referenceQuery" aria-label="搜索规则引用" placeholder="按名称或类型查找配件与数量" />
+    <div class="listPages">
+      <button :disabled="referencePage===1" @click="referencePage--">上页</button>
+      <span>{{referencePage}} / {{pages}} · {{results.length}} 项</span>
+      <button :disabled="referencePage>=pages" @click="referencePage++">下页</button>
+    </div>
+    <small>{{results.length ? "下方配件引用和数量使用本页结果，牌库仍包含全部卡牌。" : "没有匹配配件，请换一个关键词。"}}</small>
+  </div>
   <div class="actions">
     <button @click="print">规则 PDF</button
     ><button
@@ -178,7 +197,7 @@ async function print() {
       "
     >
       <option value="">追加配件引用…</option>
-      <option v-for="v in items" :key="v.id" :value="v.id">
+      <option v-for="v in choices" :key="v.id" :value="v.id">
         {{ v.title }}
       </option>
     </select>
@@ -222,7 +241,7 @@ async function print() {
     >
       <option value="">追加数量…</option>
       <option
-        v-for="v in items.filter((v) => v.n !== undefined)"
+        v-for="v in choices.filter((v) => v.n !== undefined)"
         :key="v.id"
         :value="v.id"
       >

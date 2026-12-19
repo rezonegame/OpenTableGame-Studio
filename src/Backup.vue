@@ -4,7 +4,7 @@ import { backup, prepareRestore } from "./backup";
 import { parseArchive, summary, type Archive } from "./archive";
 import { output, damaged } from "./io";
 import type { Draft } from "./model";
-const props = defineProps<{ docs: Draft[] }>();
+const props = defineProps<{ docs: Draft[]; initialFile?: File }>();
 const emit = defineEmits<{
   close: [];
   restored: [group: Draft[], space?: Archive["personal"]["space"]];
@@ -17,7 +17,11 @@ const busy = ref(false),
   space = ref(false),
   message = ref(""),
   failed = ref(false);
-onMounted(() => modal.value?.showModal());
+onMounted(() => {
+  modal.value?.showModal();
+  const file=props.initialFile;
+  if(file) run(async()=>{selected.value=parseArchive(await file.text());});
+});
 async function run(job: () => Promise<void>) {
   if (busy.value) return;
   busy.value = true;

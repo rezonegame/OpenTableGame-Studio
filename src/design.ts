@@ -283,6 +283,7 @@ export function rules(d: Draft) {
       ? ["## 术语", ...d.terms.map((t) => "- " + t.name + " — " + t.meaning)]
       : []),
   ].join("\n\n");
+  if (!text.includes("[[") && !text.includes("{{桌面}}")) return text;
   const lookup = new Map(objects(d).map((v) => [v.id, v]));
   const groups = text.includes("[[牌库:") ? stacks(d) : undefined;
   return text

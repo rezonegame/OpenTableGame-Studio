@@ -91,3 +91,28 @@
 .playSession + textarea { margin-top:10px }
 #app .playSession .sessionSetup > button.primary { min-height:44px }
 #app .issuePick { min-height:42px; width:100%; max-width:100% }
+
+.beginPath,.saveGuide,.listControls,.listPages {
+ display:flex;align-items:center;flex-wrap:wrap;gap:8px;min-width:0;
+}
+.beginPath,.saveGuide,.listControls {
+ border:1px solid var(--line); border-radius:12px; padding:12px 14px; margin:12px 0;
+ background:#eef6f0; color:var(--ink);
+}
+.beginPath {align-items:flex-start;flex-direction:column;max-width:410px}
+.beginPath small,.listControls small,.saveGuide span {color:#465f57;line-height:1.6}
+.saveGuide span {flex:1 1 210px;font-size:13px}
+.listControls small {flex-basis:100%}
+.listControls input[type=search] {flex:1 1 175px;min-width:0;max-width:100%}
+.listControls button[aria-pressed=true] {background:var(--green);color:white}
+.listPages {justify-content:center;gap:5px;margin-block:6px}
+.listPages button {min-height:38px;padding:6px 9px}
+.listPages span {font-variant-numeric:tabular-nums}
+.damageBox {border-left:4px solid #a46721; overflow-wrap:anywhere}
+.historyRecovery select {display:block; width:100%;max-width:100%;min-height:44px;margin-block:8px}
+#app .historyRecovery section p {color:var(--ink)}
+@media (max-width:680px) {
+ .beginPath,.saveGuide {width:100%;max-width:100%}
+ .listPages button {padding-inline:7px; min-height:42px}
+ .listControls {padding:9px}
+}

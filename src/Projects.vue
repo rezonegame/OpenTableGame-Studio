@@ -15,7 +15,7 @@ import {
   unpack,
   catalog,
 } from "./project";
-const props = defineProps<{ docs: Draft[] }>();
+const props = defineProps<{ docs: Draft[]; initialFile?: File }>();
 const emit = defineEmits<{
   close: [];
   save: [ds: Draft[]];
@@ -131,6 +131,14 @@ function pack() {
       msg.value = "已导出 " + exportSet.value.docs.length + " 份文档";
   });
 }
+onMounted(()=>{
+  const f=props.initialFile;
+  if(f) run(async()=> {
+    const ds=unpack(await f.text(),resume.value);
+    if(confirm("导入项目「"+ds[0].project!.name+"」的 "+ds.length+" 份文档？将新建独立项目，保留原稿。")) await register(ds);
+    else msg.value="已取消，未导入项目";
+  });
+});
 function load() {
   const f = file.value!.files?.[0];
   file.value!.value = "";

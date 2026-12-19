@@ -1,28 +1,12 @@
 <script setup lang="ts">
 import { damaged, browserWrite } from "./io";
-import { versions as recoverable } from "./versions";
+
 import { confirmLatest, snapshot, pendingRun } from "./production";
+import KitCards from "./KitCards.vue";
 import Runs from "./Runs.vue";
-async function recover(id: string) {
-  try {
-    for (const v of await recoverable(id)) {
-      let d: Draft;
-      try {
-        d = imported(v.data);
-      } catch {
-        continue;
-      }
-      if (confirm("以新副本恢复 " + d.title + " · " + fmt(v.at) + "？")) {
-        d.title += " · 恢复";
-        open(d);
-        return;
-      }
-    }
-    notice.value = "没有选中可恢复版本，原文件已保留";
-  } catch (e) {
-    err(e);
-  }
-}
+const Recovery=defineAsyncComponent(()=>import("./Recovery.vue"));
+const recoveryId=ref("");
+const importFile=ref<File>();
 import { ruleIssue, synchronize } from "./design";
 const Links = defineAsyncComponent(() => import("./Links.vue"));
 const Tabletop = defineAsyncComponent(() => import("./Tabletop.vue"));
@@ -146,6 +130,7 @@ import {
   roles,
   tools,
   create,
+  validateDraft,
   manifest,
   imported,
   piece,
@@ -390,6 +375,14 @@ const docs = ref<Draft[]>([]),
   status = ref("正在读取"),
   input = ref<HTMLInputElement>(),
   busy = ref(false);
+const draftPage=ref(1);
+const filteredDocs=computed(()=>{
+  const q=queryDraft.value.trim().toLowerCase();
+  return q ? docs.value.filter(v=>[v.title,v.project?.name,tools[v.tool]].join(" ").toLowerCase().includes(q)) : docs.value;
+});
+const draftPages=computed(()=>Math.max(1,Math.ceil(filteredDocs.value.length/24)));
+watch(queryDraft,()=>draftPage.value=1);
+watch(draftPages,n=>draftPage.value=Math.min(n,draftPage.value));
 const desc = [
   "便签、连线与构思",
   "卡面、效果与数量",
@@ -474,7 +467,7 @@ watch([selected, () => doc.value?.tool], () => {
   const pos = gallery.value.findIndex((r) => r.p.id === selected.value);
   if (pos >= 0) galleryPage.value = Math.floor(pos / pageSize);
 });
-watch(pageCount, (n) => {
+watch(() => doc.value?.tool === 1 ? pageCount.value : 1, (n) => {
   if (galleryPage.value >= n) galleryPage.value = n - 1;
 });
 function browseCards(step: number) {
@@ -561,8 +554,10 @@ function err(e: unknown) {
 }
 onMounted(async () => {
   try {
-    docs.value = await drafts();
-    status.value = "本地草稿";
+    const loaded = await drafts();
+    const existing = new Set(docs.value.map(d=>d.id));
+    docs.value = [...docs.value,...loaded.filter(d=>!existing.has(d.id) && d.id!==doc.value?.id)];
+    if (!doc.value && !writing.size) status.value = "本地草稿";
     if (desktop) await invoke("update_ready");
   } catch (e) {
     status.value = "读取异常";
@@ -698,7 +693,22 @@ function remember() {
   if (previous !== before || status.value === "待保存") persist(d);
   docs.value = [d, ...docs.value.filter((x) => x.id !== d.id)];
   tabs.value = tabs.value.map((x) => (x.id === d.id ? d : x));
+  sessions.delete(d.id);
   sessions.set(d.id, { undo, redo, selection: selected.value });
+  // Old tabs can retain many complete JSON snapshots. Preserve the active
+  // stack, discard oldest inactive undo entries first, never disk history.
+  let budget = 24000000;
+  for (const session of [...sessions.values()].reverse()) {
+    for (const stack of [session.undo, session.redo]) {
+      for (let i=stack.length-1; i>=0; i--) {
+        if (stack[i].length > budget && session.undo !== undo) {
+          stack.splice(0,i+1);
+          break;
+        }
+        budget -= stack[i].length;
+      }
+    }
+  }
 }
 function open(d: Draft) {
   lesson.value=-1;
@@ -722,7 +732,8 @@ function open(d: Draft) {
   tileId.value = "";
   focusBoard.value = false;
   doc.value = d;
-  d.date = Date.now();
+  const revisit = session && !sync.length;
+  if (!revisit) d.date = Date.now();
   if (!tabs.value.some((x) => x.id === d.id)) tabs.value.push(d);
   nextTick(() =>
     document
@@ -735,7 +746,9 @@ function open(d: Draft) {
     ((d.tool === 1 ? d.items.find((p) => p.kind === "card") : d.items[0])?.id ||
       "");
   notice.value = sync.length ? "更新关联 · " + sync.join("、") : "";
-  persist(d);
+  if (revisit) {
+    status.value = writing.has(d.id) ? "正在保存" : failures.has(d.id) ? "保存失败" : "已自动保存";
+  } else persist(d);
   clearImages();
 }
 function switchTab(e: KeyboardEvent) {
@@ -761,6 +774,8 @@ function closeTab(id: string) {
   tabs.value = tabs.value.filter((t) => t.id !== id);
   sessions.delete(id);
   journeys.value.delete(id);
+  last.delete(id);
+  for (let i=0;i<tools.length;i++) positions.delete(id+":"+i);
 }
 function home() {
   lesson.value=-1;
@@ -768,6 +783,9 @@ function home() {
   if (!doc.value) return;
   remember();
   doc.value = undefined;
+  before = "";
+  undo = stack();
+  redo = stack();
   status.value = writing.size ? "正在保存" : "本地草稿";
   focus.value = false;
   clearImages();
@@ -1030,9 +1048,16 @@ async function load(e: Event) {
     file = el.files?.[0];
   if (!file) return;
   try {
-    open(imported(await file.text()));
+    const data=JSON.parse(await file.text());
+    if(data?.format==="otgs.archive/1" || data?.format==="otgs.project/1"){
+      importFile.value=file;
+      if(data.format==="otgs.archive/1") backupOpen.value=true;
+      else projects.value=true;
+    } else if(data?.format==="otgs.resources/1") {
+      notice.value="这是资料包，请打开「设计资源库」导入。";
+    } else open(validateDraft(data));
   } catch (e) {
-    err(e);
+    err(e instanceof SyntaxError ? "JSON 不完整或格式错误。请保留原文件，尝试其他版本或整库备份。" : e);
   } finally {
     el.value = "";
   }
@@ -1269,6 +1294,7 @@ function selectCard(p: Piece) {
     @open="open"
     @go="command"
     @restore="restore"
+    @recover="id=>{home();recoveryId=id}"
     @home="home"
     @locate="locate"
     @focus="toggle"
@@ -1419,6 +1445,13 @@ function selectCard(p: Piece) {
     {{ notice }} <button @click="notice = ''">关闭</button>
   </div>
   <section v-if="!doc" class="launch" :class="{ dense: prefs.compact }">
+    <Recovery v-if="recoveryId" :id="recoveryId" @close="recoveryId=''" @open="d=>{recoveryId='';open(d)}" @backup="recoveryId='';backupOpen=true"/>
+    <article v-if="damaged.length" class="damageBox">
+      <strong>已隔离 {{ damaged.length }} 份无法读取的草稿，原件未改动</strong>
+      <p v-for="id in damaged" :key="id">
+        {{ id }} <button @click="recoveryId=id">从历史恢复副本</button>
+      </p>
+    </article>
     <div class="intro">
       <div>
         <small>创作启动台</small>
@@ -1428,6 +1461,11 @@ function selectCard(p: Piece) {
           <span>{{ docs[0].title || "未命名" }}</span
           >　继续 ↗
         </button>
+        <div v-if="status==='本地草稿' && !docs.length && !damaged.length && !muted" class="beginPath">
+          <b>第一次设计桌游？</b>
+          <small>写一张便签，转成卡牌，设定张数，再导出打印稿。过程自动保存，无需账号。</small>
+          <button class="primary" @click="learn(0)">跟着做第一张卡 →</button>
+        </div>
         <div class="actions">
           <button class="primary" @click="showTools">＋ 新建空白</button><button @click="input?.click()">导入 JSON</button
           ><button @click="resourcesOpen = true">设计资源库</button>
@@ -1494,6 +1532,11 @@ function selectCard(p: Piece) {
         <b>{{path.name}} ↗</b><small>{{path.detail}}</small>
       </button>
     </div>
+    <div class="saveGuide" v-if="!muted">
+      <b>{{desktop?"本机草稿":"浏览器草稿"}}</b>
+      <span>单份作品用「导出 JSON」。换设备或更新前，整库备份可保留项目和历史。</span>
+      <button :disabled="status==='正在读取'||status==='读取异常'" @click="backupOpen=true">管理备份 →</button>
+    </div>
     <div class="workshopSamples">
       <button aria-label="示例 · 雾海灯塔" @click="open(beacons())">
         <Glyph :i="1" /><b>雾海灯塔</b><span>私密手牌 · 分支推演</span
@@ -1524,16 +1567,16 @@ function selectCard(p: Piece) {
       <h2>最近草稿</h2>
       <button @click="projects = true">项目与素材</button>
       <button :disabled="status === '正在读取' || status === '读取异常'" @click="backupOpen = true">备份与恢复</button>
-      <Backup v-if="backupOpen" :docs="docs" @close="backupOpen = false"
+      <Backup v-if="backupOpen" :initial-file="importFile" :docs="docs" @close="backupOpen = false;importFile=undefined"
         @restored="(group, space) => { incorporate(group); if (space) prefs = space; }" />
       <Projects
-        v-if="projects"
+        v-if="projects" :initial-file="importFile"
         :docs="docs"
-        @close="projects = false"
+        @close="projects = false;importFile=undefined"
         @save="incorporate"
         @open="
           (d) => {
-            projects = false;
+            projects = false;importFile=undefined;
             open(d);
           }
         "
@@ -1545,13 +1588,7 @@ function selectCard(p: Piece) {
     <p class="hint" v-if="!desktop">
       草稿保存在此浏览器中，清除站点数据会删除本地内容。请定期使用「备份与恢复」导出整库。
     </p>
-    <article v-if="damaged.length">
-      <strong>已隔离 {{ damaged.length }} 份无法读取的草稿，原件未改动</strong>
-      <p v-for="id in damaged" :key="id">
-        {{ id }} <button @click="recover(id)">从历史恢复副本</button>
-      </p>
-    </article>
-    <p v-if="!docs.length" class="empty">
+    <p v-if="!docs.length && !damaged.length" class="empty">
       打开组件开始创作，草稿会自动保存在这里。
     </p>
     <input
@@ -1559,15 +1596,17 @@ function selectCard(p: Piece) {
       type="search"
       aria-label="查找本地文档"
       v-model="queryDraft"
-      placeholder="按标题或项目查找草稿"
+      placeholder="按标题、项目或组件查找草稿"
     />
+    <div v-if="docs.length > 24" class="listPages">
+      <button :disabled="draftPage<=1" @click="draftPage--">上页</button>
+      <span>{{draftPage}} / {{draftPages}} · {{filteredDocs.length}} 份</span>
+      <button :disabled="draftPage>=draftPages" @click="draftPage++">下页</button>
+    </div>
+    <p v-if="docs.length && !filteredDocs.length">未找到草稿，请换个关键词。<button @click="queryDraft=''">清除搜索</button></p>
     <button
       class="row"
-      v-for="d in docs.filter((v) =>
-        (v.title + ' ' + (v.project?.name ?? ''))
-          .toLowerCase()
-          .includes(queryDraft.trim().toLowerCase()),
-      )"
+      v-for="d in filteredDocs.slice((draftPage-1)*24,draftPage*24)"
       :key="d.id"
       @click="open(d)"
     >
@@ -1957,22 +1996,7 @@ function selectCard(p: Piece) {
         <h3>卡牌</h3>
         <PrintOptions :d="doc" :rows="cards" />
         <p>默认 63 × 88 mm　·　按尺寸分批拼版　·　打印比例 100%</p>
-        <button
-          class="row"
-          v-for="{ p, n, total } in cards"
-          :key="p.id"
-          @click="selectCard(p)"
-        >
-          <b
-            >{{ p.title
-            }}<small v-if="p.layout">
-              · {{ p.layout.width }} × {{ p.layout.height }} mm</small
-            ></b
-          ><span>共 {{ total }} 张</span
-          ><small>{{
-            !total ? "本次不用" : n ? "待制作 " + n + " 张" : "已备齐"
-          }}</small>
-        </button>
+        <KitCards :rows="cards" @edit="selectCard" />
         <p v-if="!cards.length">请先在卡牌设计中添加卡牌。</p>
         <div
           v-else-if="

@@ -23,21 +23,25 @@ function browser(id: string, data?: Snapshot[]): Promise<Snapshot[]> {
     };
   });
 }
-async function read(id: string): Promise<Snapshot[]> {
-  if (!desktop) return browser(id);
-  const rows = JSON.parse(await invoke<string>("read_versions", { id }));
-  if (
-    !Array.isArray(rows) ||
-    rows.some(
-      (r) =>
-        !r ||
-        typeof r.data !== "string" ||
-        typeof r.label !== "string" ||
-        typeof r.at !== "number" ||
-        typeof r.locked !== "boolean",
-    )
-  )
-    throw Error("历史文件异常，已停止写入");
+function isRow(r: any): r is Snapshot {
+  return !!r && typeof r.data==="string" && typeof r.label==="string" &&
+    Number.isFinite(r.at) && typeof r.locked==="boolean";
+}
+async function raw(id:string):Promise<unknown[]> {
+  const rows=desktop ? JSON.parse(await invoke<string>("read_versions",{ id })) : await browser(id);
+  if (!Array.isArray(rows)) throw Error("无法读取版本列表，请使用整库备份恢复。");
+  return rows;
+}
+// Read-only salvage may skip broken entries. Never write a shortened list back.
+export async function recoveryList(id:string) {
+  await queue;
+  const rows=await raw(id);
+  const valid=rows.filter(isRow);
+  return {valid,skipped:rows.length-valid.length};
+}
+async function read(id:string): Promise<Snapshot[]> {
+  const rows=await raw(id);
+  if (!rows.every(isRow)) throw Error("历史文件异常，已停止写入");
   return rows;
 }
 function enqueue(id: string, update?: (list: Snapshot[]) => Snapshot[]) {

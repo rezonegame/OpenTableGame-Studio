@@ -1095,6 +1095,19 @@ function connect(a: string, b: string) {
     ls.splice(i, 1);
   } else ls.push([a, b]);
 }
+// Number edits commit on change. Save status and other renders must leave
+// unfinished input alone, but switching objects or undoing must refresh it.
+const vStagedNumber: import("vue").ObjectDirective<HTMLInputElement, number> = {
+  mounted(el, { value }) {
+    el.value = String(value);
+  },
+  updated(el, { value, oldValue }) {
+    if (value !== oldValue || el !== document.activeElement) {
+      const next = String(value);
+      if (el.value !== next) el.value = next;
+    }
+  },
+};
 function num(e: Event, max = 9999) {
   const el = e.target as HTMLInputElement;
   const n = Math.max(1, Math.min(max, Math.round(+el.value || 1)));
@@ -1975,7 +1988,7 @@ function selectCard(p: Piece) {
           <label
             >起始金币<input
               type="number"
-              :value="startCoins(doc)"
+              v-staged-number="startCoins(doc)"
               @change="(currentSetup(doc) ?? doc).coins = num($event)"
           /></label>
           <p>每次支付 {{ doc.price }} 枚，无额外收入和借贷。</p>
@@ -1991,17 +2004,17 @@ function selectCard(p: Piece) {
             <label
               >牌库总数<input
                 type="number"
-                :value="deck"
+                v-staged-number="deck"
                 @change="oddsId=''; deck = num($event)" /></label
             ><label
               >目标牌<input
                 type="number"
-                :value="target"
+                v-staged-number="target"
                 @change="oddsId=''; target = num($event)" /></label
             ><label
               >抽取张数<input
                 type="number"
-                :value="draw"
+                v-staged-number="draw"
                 @change="oddsId=''; draw = num($event)"
             /></label>
           </div>
@@ -2314,14 +2327,14 @@ function selectCard(p: Piece) {
           ><label
             >制作数量<input data-guide="copies"
               type="number"
-              :value="current.n"
+              v-staged-number="current.n"
               @change="current.n = num($event, 99)"
           /></label>
           <label v-if="current.text.includes('{价格}')"
             >卡牌价格 · {{ current.price === null ? "跟随共享" : "仅此卡"
             }}<input
               type="number"
-              :value="current.price ?? doc.price"
+              v-staged-number="current.price ?? doc.price"
               @change="current.price = num($event)"
           /></label>
           <button v-if="current.price !== null" @click="current.price = null">
@@ -2395,7 +2408,7 @@ function selectCard(p: Piece) {
       <label
         >交易价格 · 金币<input
           type="number"
-          :value="doc.price"
+          v-staged-number="doc.price"
           @change="doc.price = num($event)"
       /></label>
       <p>修改后更新文档内引用 {价格} 的规则和卡牌，保留单卡特价。</p>

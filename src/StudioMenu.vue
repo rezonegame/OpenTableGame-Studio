@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { ref, computed, nextTick } from "vue";
+import { ref, shallowRef, computed, nextTick } from "vue";
 import {
   tools,
   imported, validateDraft,
@@ -24,6 +24,7 @@ const props = defineProps<{
   prefs: Prefs;
 }>();
 const emit = defineEmits<{
+  properties: []; help: []; review: []; objects: [];
   settings:[];assist:[];
   go: [n: number];
   open: [d: Draft];
@@ -115,7 +116,42 @@ function act(fn: () => void) {
 }
 let request = 0;
 const readFailed = ref(false);
-function show(tab = "命令") {
+type Action={title:string;tag:string;run:()=>void};
+const pageOnly=ref(false);
+const pageActions=shallowRef<Action[]>([]);
+function collectActions():Action[] {
+  const result:Action[]=[];
+  // Only opted-in controls in the mounted editor. Reuse their normal handlers.
+  for(const el of document.querySelectorAll<HTMLElement>(".workspace [data-studio]")) {
+    const title=el.dataset.studio;
+    if(!title || el.closest("dialog, [inert], [hidden], [style*='display: none']") ||
+      el.matches(":disabled") || result.some(a=>a.title===title))continue;
+    const field=el.matches("input,textarea,select");
+    result.push({title,tag:field?"定位":el.hasAttribute("data-copy")?"Ctrl / ⌘ D":"本页",run:()=>{
+      if(!el.isConnected || el.matches(":disabled"))return;
+      for(let parent=el.parentElement;parent;parent=parent.parentElement)
+        if(parent instanceof HTMLDetailsElement)parent.open=true;
+      if(!el.closest(".plane,aside"))el.scrollIntoView({block:"nearest"});
+      if(field)el.focus();
+      else el.click();
+    }});
+  }
+  result.push(
+    {title:"切换属性栏",tag:"F4",run:()=>emit("properties")},
+    {title:"设计对象",tag:"Ctrl ⇧ P",run:()=>emit("objects")},
+    {title:"设计检查",tag:"Ctrl ⇧ F",run:()=>emit("review")},
+    {title:"操作指南",tag:"F1",run:()=>emit("help")},
+  );
+  return result;
+}
+function setScope(local:boolean){
+  pageOnly.value=local;
+  cursor.value=0;
+  search.value?.focus();
+}
+function show(tab = "命令",local=false) {
+  pageOnly.value=local;
+  pageActions.value=props.d && tab==="命令" ? collectActions() : [];
   request++;
   readFailed.value = false;
   list.value = [];
@@ -205,7 +241,8 @@ const keywords: Record<string, string> = {
   机制编排: "阶段 回合 行动 推演",
 };
 const actions = computed(() => {
-  const out: { title: string; tag: string; run: () => void }[] = tools.map(
+  if (pageOnly.value && !query.value.trim()) return pageActions.value;
+  const out: Action[] = tools.map(
     (title, i) => ({
       title,
       tag: props.d
@@ -230,8 +267,9 @@ const actions = computed(() => {
       tag: "打开草稿",
       run: () => emit("open", d),
     });
+  if (!pageOnly.value) out.push(...pageActions.value);
   const terms = query.value.trim().toLowerCase().split(/\s+/);
-  return out.filter(v => {
+  return (pageOnly.value ? pageActions.value : out).filter(v => {
     const aliases = v.tag === "打开草稿" ? "" : keywords[v.title] ?? "";
     const text = (v.title + v.tag + " " + aliases).toLowerCase();
     return terms.every(term => text.includes(term));
@@ -262,12 +300,13 @@ function savePreset() {
 <template>
   <dialog
     ref="panel"
-    class="manager"
+    class="manager" aria-label="工作台命令与设置"
     @cancel="restoring && $event.preventDefault()"
     :inert="restoring"
     @close="
       request++;
       opened = false;
+      pageActions=[];
       list = [];
       cursor = 0;
     "
@@ -287,10 +326,14 @@ function savePreset() {
       </div>
       <p v-if="message" role="status">{{ message }}</p>
       <template v-if="screen === '命令'">
+        <div v-if="d" class="commandScope">
+          <button :aria-pressed="!pageOnly" @click="setScope(false)">全部命令</button>
+          <button :aria-pressed="pageOnly" @click="setScope(true)">{{tools[d.tool]}} · 本页</button>
+        </div>
         <input
           ref="search"
           type="search"
-          placeholder="查找组件、草稿或操作"
+          :placeholder="pageOnly ? '查找本页可用操作' : '查找组件、草稿或操作'"
           v-model="query"
           @input="cursor = 0"
           aria-label="搜索命令或草稿"
@@ -311,9 +354,10 @@ function savePreset() {
             <b>{{ a.title }}</b
             ><small>{{ a.tag }}</small>
           </button>
-          <p v-if="!actions.length">没有匹配项。试试「打印」「便签」「回合」或草稿名。</p>
+          <p v-if="!actions.length && pageOnly">当前没有匹配操作。<button @click="setScope(false)">搜索全部命令</button></p>
+          <p v-else-if="!actions.length">没有匹配项。试试「打印」「便签」「回合」或草稿名。</p>
         </div>
-        <small>↑ ↓ 选择　Enter 执行　Esc 关闭　Ctrl / ⌘ K 打开</small>
+        <small class="cmdHelp">↑ ↓ 选择　Enter 执行　Esc 关闭　{{pageOnly?'Ctrl / ⌘ + / 本页操作':'Ctrl / ⌘ K 全部命令'}}</small>
       </template>
       <template v-if="screen === '工作空间'">
         <button class="settingsLink" @click="act(()=>emit('settings'))">设置</button>

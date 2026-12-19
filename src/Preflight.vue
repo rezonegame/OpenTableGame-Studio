@@ -127,7 +127,7 @@ function locate(id: string) {
     <p>
       检查当前用牌的纸张适配、变量、卡面与卡背绘制，并试绘所有板块。印厂色差与设备对位仍需试印。
     </p>
-    <button :disabled="busy" @click="check">
+    <button data-studio="检查印件" :disabled="busy" @click="check">
       {{ busy ? "正在检查…" : "检查印件" }}
     </button>
     <p role="status" v-if="checked && !busy">

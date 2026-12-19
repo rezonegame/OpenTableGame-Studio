@@ -194,8 +194,8 @@ function link() {
 </script>
 <template>
   <div class="actions toolbar">
-    <button @click="deal">按人数铺设</button
-    ><button @click="download">导出开局图</button
+    <button data-studio="按人数铺设" @click="deal">按人数铺设</button
+    ><button data-studio="导出开局图" @click="download">导出开局图</button
     ><button @click="link">关联到规则书</button>
   </div>
   <div class="actions toolbar">
@@ -204,7 +204,7 @@ function link() {
         {{ v.name }} · {{ v.w }} × {{ +v.h.toFixed(2) }}
       </option></select
     ><button class="primary" @click="add(options[choice])">放上桌面</button>
-    <button
+    <button data-studio="适合窗口"
       @click="
         fitted = true;
         zoom = 100;
@@ -299,7 +299,7 @@ function link() {
       >
         居中到{{ o.name }}
       </button>
-      <button @click="add({ ...sel, x: sel.x + 10 })">复制摆件</button
+      <button data-copy data-studio="复制摆件" title="复制摆件 · Ctrl / ⌘ D" @click="add({ ...sel, x: sel.x + 10 })">复制摆件</button
       ><button
         @click="
           items.splice(active, 1);

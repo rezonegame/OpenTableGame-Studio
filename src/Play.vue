@@ -147,7 +147,7 @@ const tags = ["新回合", "规则疑问", "等待过久", "资源不足", "平�
       <b>{{selectedIssue(d).issueTitle ? '本局验证 · '+selectedIssue(d).issueTitle : '准备新一局'}}</b>
       <small>可直接开始，或填写本局验证目标。未选批次时使用当前开局配置。</small>
       <div class="actions">
-        <button v-if="suggestions.length" @click="useRecent">带入最近制作</button>
+        <button data-studio="带入最近制作" v-if="suggestions.length" @click="useRecent">带入最近制作</button>
         <button @click="emit('kit')">核对制作清单 ↗</button>
       </div>
       <input
@@ -188,7 +188,7 @@ const tags = ["新回合", "规则疑问", "等待过久", "资源不足", "平�
             : ""
         }}</strong>
       </div>
-      <button class="primary" @click="start">开始计时</button>
+      <button data-studio="开始计时" class="primary" @click="start">开始计时</button>
     </div>
     <section v-if="comparisons" class="roundCompare">
       <b>{{ comparisons.latest.issueTitle || '常规试玩' }} · 前后两局</b>
@@ -201,7 +201,7 @@ const tags = ["新回合", "规则疑问", "等待过久", "资源不足", "平�
     </section>
     <details v-if="d.sessions?.length">
       <summary>场次比较 · {{ d.sessions.length }}</summary>
-      <button :disabled="!d.plays.length" @click="report">导出试玩复盘</button><small role="status">{{reportStatus}}</small>
+      <button data-studio="导出试玩复盘" :disabled="!d.plays.length" @click="report">导出试玩复盘</button><small role="status">{{reportStatus}}</small>
       <p v-for="s in d.sessions" :key="s.start">
         {{ s.batches?.join(" / ") }} {{ s.title }} · {{ s.config }} · 价格
         {{ s.price }} · {{ s.end ? elapsed(s.end - s.start) : "计时中" }} ·

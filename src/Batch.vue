@@ -190,8 +190,8 @@ function restore(t: Target) {
     <select aria-label="新增配件类型" v-model="type">
       <option v-for="(n, k) in names" :key="k" :value="k">{{ n }}</option>
     </select>
-    <button class="primary" @click="add">＋ 新增行</button>
-    <button @click="file?.click()">导入 CSV</button
+    <button data-studio="新增行" class="primary" @click="add">＋ 新增行</button>
+    <button data-studio="导入 CSV" @click="file?.click()">导入 CSV</button
     ><input
       ref="file"
       hidden
@@ -199,7 +199,7 @@ function restore(t: Target) {
       accept=".csv,text/csv"
       @change="read"
     />
-    <button @click="download">
+    <button :data-studio="selection.length ? '导出选中 CSV' : '导出 CSV'" @click="download">
       {{ selection.length ? "导出选中 CSV" : "导出 CSV" }}
     </button>
     <button @click="$emit('kit')">制作清单 ↗</button>

@@ -24,6 +24,7 @@ const shortcuts: [string,number,string,string,RegExp][] = [
  ["起手抽到目标牌的概率",3,"odds","选择牌堆中的目标牌，带入实际数量。",/概率|几率|抽中/],
 ];
 const hits=computed(()=>query.value.trim()?shortcuts.filter(x=>x[4].test(query.value.trim()) || x[0].includes(query.value.trim())):[]);
+const showKeys=computed(()=>(!query.value.trim() && props.tool!==undefined) || /快捷|键盘|操作|命令|属性|撤销|侧栏/.test(query.value));
 const showTransfer=computed(()=>/转化|转换|采纳|修改预览|行动草案|改牌|变更|写入/.test(query.value));
 const showAI=computed(()=>props.enabled&&/ai|模型|密钥|助手|接入|润色|复盘/i.test(query.value));
 const topic = computed(() => guides[index.value]);
@@ -68,6 +69,13 @@ function choose(i: number) {
       placeholder="想做什么？试试「抽牌」「打印」「随机种子」"
     />
     <div class="guideBody">
+      <article class="topic" v-if="showKeys">
+        <b>各组件通用操作</b>
+        <p>点标签栏「本页操作」或按 Ctrl / ⌘ + /，查找当前可用操作。Ctrl / ⌘ K 可搜索全部组件和草稿。</p>
+        <p>F4 收放属性，F8 切换专注。宽屏拖动属性栏左边缘，双击恢复默认宽度。键盘聚焦分隔条后用左右键调整，Enter 复位。</p>
+        <p>选中画板对象、卡牌、板块、摆件或开局方案，离开输入框后按 Ctrl / ⌘ D 复制。试玩笔记中按 Ctrl / ⌘ Enter 记录本轮。</p>
+        <p>Alt + ← / → 返回或前进。Ctrl / ⌘ Z 撤销，Shift + Ctrl / ⌘ Z 重做。输入框内优先编辑文字，按 Esc 收起面板。</p>
+      </article>
       <article class="topic" v-if="showTransfer"><b>转化与预览</b>
         <p>选中画板对象或卡牌，点「转化与预览」。也可从试玩记录、规则选段、阶段行动和试算报告开始。取消时不改原稿。</p>
         <p>选「新增行动」后指定阶段、资源和变化。支付填负数，获得填正数。可在写入前试算两版，写入后可一次撤销。</p>
@@ -127,7 +135,7 @@ function choose(i: number) {
           查看{{ tools[i] }}步骤 ↗
         </button>
       </details>
-      <p v-if="!showTransfer && !showAI && !hits.length && !topics.length && !terms.length">
+      <p v-if="!showKeys && !showTransfer && !showAI && !hits.length && !topics.length && !terms.length">
         没找到这个说法。试试「卡牌」「金币」「开局」或「备份」。
       </p>
     </div>

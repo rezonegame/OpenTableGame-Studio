@@ -292,8 +292,8 @@ async function report() {
         建立资源和阶段，设置支付、收益与抽牌。每一步都可以撤回，确认流程后再同步到规则书。
       </p>
       <div class="actions">
-        <button class="primary" @click="init(true)">试用交易机制</button
-        ><button @click="init(false)">从空白编排</button>
+        <button data-studio="试用交易机制" class="primary" @click="init(true)">试用交易机制</button
+        ><button data-studio="从空白编排" @click="init(false)">从空白编排</button>
       </div>
     </section>
     <template v-else-if="c">
@@ -301,7 +301,7 @@ async function report() {
         <strong>{{ c.profile }} · {{ c.players }} 人</strong
         ><span>{{ s.phases.length }} 阶段　{{ s.resources.length }} 资源</span
         ><button @click="emit('go', 6)">调整开局</button
-        ><button v-if="d.setup" @click="emit('compare')">对照开局方案</button><button @click="link">
+        ><button data-studio="对照开局方案" v-if="d.setup" @click="emit('compare')">对照开局方案</button><button @click="link">
           {{
             d.rules.includes("[[流程]]") ? "查看关联规则" : "关联流程到规则书"
           }}
@@ -317,7 +317,7 @@ async function report() {
           ]"
           :key="i"
           :data-guide="i===2?'simulation':undefined"
-          :aria-pressed="tab === i"
+          :data-studio="name" :aria-pressed="tab === i"
           @click="tab = i; pendingGuide=''"
         >
           {{ name }}

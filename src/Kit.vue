@@ -84,7 +84,7 @@ function remove(i: number) {
     <div class="line">
       <h3>标记与替代件</h3>
       <Inventory />
-      <button @click="set.supplies.push(supply())">＋ 标记</button>
+      <button data-studio="新增标记" @click="set.supplies.push(supply())">＋ 标记</button>
     </div>
     <div
       v-for="({ s, need, gap, available, pending: missing }, i) in rows"
@@ -173,7 +173,7 @@ function remove(i: number) {
     <div v-if="total > 0">
       <p>直径 18 mm · A4 每页最多 108 枚 · 打印比例 100%</p>
       <div class="actions">
-        <button
+        <button data-studio="导出全部标记 PDF"
           class="primary"
           :disabled="busy || !!problem(set)"
           @click="emit('print', false)"

@@ -137,7 +137,7 @@ function remove() {
     <button
       v-for="(name, k) in shapes"
       :key="k"
-      :class="{ primary: !free && shape === k }"
+      :aria-pressed="!free && shape === k" :data-studio="name+'版图'"
       @click="
         free = false;
         shape = k;
@@ -145,10 +145,10 @@ function remove() {
       "
     >
       {{ name }}版图</button
-    ><button :class="{ primary: free }" @click="free = true">
+    ><button data-studio="自由版图与配件" :aria-pressed="free" @click="free = true">
       自由版图与配件</button
-    ><button v-if="!free" @click="add()">＋ 新建板块</button
-    ><button @click="emit('kit')">查看制作清单 ↗</button>
+    ><button data-studio="新建板块" v-if="!free" @click="add()">＋ 新建板块</button
+    ><button data-studio="查看制作清单" @click="emit('kit')">查看制作清单 ↗</button>
   </div>
   <FreeBoard
     v-if="free"
@@ -232,7 +232,7 @@ function remove() {
       <Teleport to="#tileInspector" defer
         ><div v-if="selected">
           <h3>板块属性</h3>
-          <button class="primary" @click="emit('layout', selected)">
+          <button data-studio="视觉排版" class="primary" @click="emit('layout', selected)">
             视觉排版
           </button>
           <canvas ref="preview" aria-label="印刷预览"></canvas>
@@ -262,7 +262,7 @@ function remove() {
             }}。
           </p>
           <div class="actions">
-            <button @click="add(true)">复制板块</button
+            <button data-copy data-studio="复制板块" title="复制板块 · Ctrl / ⌘ D" @click="add(true)">复制板块</button
             ><button
               v-if="
                 selected.sourceId &&

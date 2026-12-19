@@ -673,11 +673,11 @@ function center() {
         "
       >
         {{ selecting ? "完成多选" : "多选" }}</button
-      ><button @click="fit">全览</button
-      ><button @click="center">{{ Math.round(z * 100) }}% · 定位</button
-      ><button @click="createNote()" title="双击画板空白处也可新建便签">
+      ><button data-studio="全览画板" @click="fit">全览</button
+      ><button data-studio="定位选中对象" @click="center">{{ Math.round(z * 100) }}% · 定位</button
+      ><button data-studio="新增便签" @click="createNote()" title="双击画板空白处也可新建便签">
         ＋ 便签</button
-      ><button
+      ><button :data-studio="link ? '取消连线' : '开始连线'"
         :disabled="!selected"
         @click="
           selecting = false;
@@ -686,7 +686,7 @@ function center() {
       >
         {{ link ? "点选目标 · 再按取消" : "连线 / 取消连线" }}
       </button>
-      <button
+      <button data-studio="快速原型"
         class="primary"
         :disabled="!d.items.some((p) => p.kind === 'note')"
         @click="

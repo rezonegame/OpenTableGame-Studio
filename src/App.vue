@@ -163,6 +163,7 @@ import "./style.css";
 import "./compact.css";
 import "./onboarding.css";
 import "./polish.css";
+import "./studio.css";
 import Coach from "./Coach.vue";
 import { paths } from "./guide";
 const Guide = defineAsyncComponent(()=>import("./Guide.vue"));
@@ -615,11 +616,17 @@ function persist(d: Draft, data = before) {
     else if (!doc.value && !writing.size) status.value = "本地草稿";
   });
 }
-function journal() {
+function journal(navigatedFrom?:number) {
   const d = doc.value;
   if (!d) return;
   const s = JSON.stringify(toRaw(d));
   if (s !== before) {
+    // Navigation has its own back/forward stack. Preserve a real change
+    // made as part of a transfer, but don't fold navigation into the next edit.
+    if(navigatedFrom!==undefined && JSON.stringify({...toRaw(d),tool:navigatedFrom})===before){
+      before=s;
+      return;
+    }
     const now = Date.now();
     if (now - (last.get(d.id) ?? 0) >= 120000) {
       last.set(d.id, now);
@@ -661,8 +668,11 @@ function history(back: boolean) {
   if (!entry) return;
   (back ? redo : undo).push(before);
   before = entry;
-  doc.value = JSON.parse(entry);
-  persist(doc.value!);
+  const restored = JSON.parse(entry) as Draft;
+  doc.value = restored;
+  if (selected.value && !restored.items.some(p=>p.id===selected.value))
+    selected.value = restored.items.find(p=>restored.tool!==1 || p.kind==="card")?.id ?? "";
+  persist(restored);
 }
 const mac = navigator.platform.includes("Mac");
 const menu = ref<InstanceType<typeof StudioMenu>>();
@@ -811,6 +821,24 @@ function command(n: number) {
   if (doc.value) go(n);
   else open(create(n));
 }
+function submitPlay(e:KeyboardEvent) {
+  if (!e.isComposing && (e.ctrlKey || e.metaKey) && e.key==="Enter" && doc.value) {
+    e.preventDefault();
+    recordNote(doc.value);
+  }
+}
+function showProperties() {
+  if(compactUI.value) {
+    drawer.value = drawer.value==="props" ? "" : "props";
+  } else if(focus.value) {
+    focus.value = false;
+    hideProps.value = false;
+  } else hideProps.value = !hideProps.value;
+}
+function localCommands() {
+  drawer.value="";
+  menu.value?.show("命令",true);
+}
 function toggle() {
   focus.value = !focus.value;
 }
@@ -823,8 +851,19 @@ window.addEventListener("keydown", (e) => {
   if (e.key==="F1") {e.preventDefault();help();return;}
   const mod = e.ctrlKey || e.metaKey,
     k = e.key.toLowerCase();
+  if (doc.value && mod && k === "/") {
+    e.preventDefault();
+    localCommands();
+    return;
+  }
+  if (doc.value && !mod && !e.altKey && !e.shiftKey && e.key==="F4") {
+    e.preventDefault();
+    showProperties();
+    return;
+  }
   if (mod && k === "k") {
     e.preventDefault();
+    drawer.value="";
     menu.value?.show();
     return;
   }
@@ -889,6 +928,14 @@ window.addEventListener("keydown", (e) => {
     e.target.closest("input,textarea,select,[contenteditable]")
   )
     return;
+  if (k==="d" && !e.shiftKey && !e.altKey) {
+    const copy=document.querySelector<HTMLButtonElement>(".workspace button[data-copy]:enabled");
+    if(copy && !copy.closest("dialog,[hidden],[inert]")){
+      e.preventDefault();
+      copy.click();
+    }
+    return;
+  }
   if (k === "z" || k === "y") {
     e.preventDefault();
     history(k === "z" && !e.shiftKey);
@@ -914,30 +961,39 @@ window.addEventListener("pagehide", () => {
 });
 const inspect = ref(-1);
 const positions = new Map<string, number[]>();
+const defaultWidth=()=>Math.round(Math.max(232,Math.min(310,innerWidth*.21)));
+const panelWidth=ref(defaultWidth());
+function applyPanel(n:number,save=false){
+  panelWidth.value=Math.round(Math.max(210,Math.min(460,n)));
+  const px=panelWidth.value+"px";
+  document.documentElement.style.setProperty("--inspector",px);
+  if(save)try {localStorage.setItem("studio.panel",px)} catch {}
+}
+function resetPanel(){
+  document.documentElement.style.removeProperty("--inspector");
+  panelWidth.value=defaultWidth();
+  try {localStorage.removeItem("studio.panel")} catch {}
+}
+function adjustPanel(e:KeyboardEvent){
+  if(e.altKey||e.ctrlKey||e.metaKey||!["ArrowLeft","ArrowRight","Home","End","Enter"].includes(e.key))return;
+  e.preventDefault();
+  e.stopPropagation();
+  if(e.key==="Enter")return resetPanel();
+  const delta=(e.shiftKey?40:10)*(e.key==="ArrowLeft"?1:-1);
+  applyPanel(e.key==="Home"?210:e.key==="End"?460:panelWidth.value+delta,true);
+}
 function resizePanel(e: PointerEvent) {
-  const el = e.currentTarget as HTMLElement;
+  const el=e.currentTarget as HTMLElement;
   el.setPointerCapture(e.pointerId);
-  el.onpointermove = (v) => {
-    if (el.hasPointerCapture(v.pointerId))
-      document.documentElement.style.setProperty(
-        "--inspector",
-        Math.max(210, Math.min(460, window.innerWidth - v.clientX)) + "px",
-      );
-  };
-  el.onlostpointercapture = () => {
-    el.onpointermove = null;
-    try {
-      localStorage.setItem(
-        "studio.panel",
-        document.documentElement.style.getPropertyValue("--inspector"),
-      );
-    } catch {}
+  el.onpointermove=v=>{ if(el.hasPointerCapture(v.pointerId))applyPanel(innerWidth-v.clientX); };
+  el.onlostpointercapture=()=>{
+    el.onpointermove=null;
+    applyPanel(panelWidth.value,true);
   };
 }
 try {
-  const w = localStorage.getItem("studio.panel");
-  if (w && /^\d+px$/.test(w))
-    document.documentElement.style.setProperty("--inspector", w);
+  const w=localStorage.getItem("studio.panel");
+  if(w && /^\d+px$/.test(w))applyPanel(parseInt(w));
 } catch {}
 const targetMove = ref<{ stage: number; action: number }>();
 function editMove(stage: number, action: number) {
@@ -990,7 +1046,9 @@ function go(i: number, browsing = false) {
   const d = doc.value!;
   if ((i === 6 || i === 11) && !d.setup) d.setup = initial(d.coins);
   if (i === 7) d.atlas ??= blank();
+  const previousTool = d.tool;
   d.tool = i;
+  if (previousTool !== i) journal(previousTool);
   notice.value = "";
   if (i === 1 && current.value?.kind !== "card")
     selected.value = cards.value[0]?.p.id || "";
@@ -1188,7 +1246,7 @@ function testKit() {
   positions.delete(d.id + ":5");
   go(5);
 }
-function duplicateCard(p: Piece) {
+function duplicateObject(p: Piece) {
   cardQuery.value = "";
   pendingOnly.value = false;
   const c = JSON.parse(JSON.stringify(p)) as Piece;
@@ -1196,6 +1254,7 @@ function duplicateCard(p: Piece) {
   c.title += " · 副本";
   c.x += 30;
   c.y += 30;
+  if (p.kind==="note")delete c.issue;
   delete c.sourceId;
   delete c.reference;
   doc.value!.items.push(c);
@@ -1286,7 +1345,7 @@ function selectCard(p: Piece) {
     @close="resourcesOpen = false"
     @use="fromResource"
   />
-  <StudioMenu :enabled="enabled" @settings="showAssistant(true)" @assist="showAssistant()"
+  <StudioMenu @properties="showProperties" @review="review=true" @objects="shelf=true" @help="help" :enabled="enabled" @settings="showAssistant(true)" @assist="showAssistant()"
     ref="menu"
     :prefs="prefs"
     :docs="docs"
@@ -1396,6 +1455,9 @@ function selectCard(p: Piece) {
     >
       ＋
     </button>
+    <button class="pageCommands" aria-label="本页操作" aria-haspopup="dialog" title="本页操作 · Ctrl / ⌘ /" @click="localCommands">
+      {{compactUI ? '操作' : '本页操作'}}<span aria-hidden="true">⌄</span>
+    </button>
     <button class="guideButton" aria-label="操作指南" title="搜索操作和术语 · F1" @click="help">{{compactUI?'指南':'？ 操作指南'}}</button>
     <template v-if="!compactUI">
     <button
@@ -1410,10 +1472,11 @@ function selectCard(p: Piece) {
     </template>
     <button
       aria-label="显示属性"
-      :aria-pressed="compactUI ? drawer === 'props' : !hideProps"
-      @click="compactUI ? drawer = drawer === 'props' ? '' : 'props' : hideProps = !hideProps"
+      :aria-pressed="compactUI ? drawer === 'props' : !hideProps && !focus"
+      title="切换属性栏 · F4" aria-controls="studio-inspector"
+      @click="showProperties"
     >
-      {{ compactUI ? "属性" : hideProps ? "展开属性" : "收起属性" }}
+      {{ compactUI ? "属性" : hideProps || focus ? "展开属性" : "收起属性" }}
     </button>
     <button v-if="compactUI" @click="drawer = ''; more?.showModal()">更多</button>
     <dialog v-if="compactUI" class="toolMenu" ref="more">
@@ -1681,7 +1744,7 @@ function selectCard(p: Piece) {
       @select="(p) => (selected = p.id)"
       @connect="connect"
       @add="add"
-    ><button v-if="current" @click="fromObject(current)">转化与预览</button><AssistantHint v-if="showHints" :tool="0" :active="assistance==='主动辅助'" @start="showAssistant(false,true)"/></Board>
+    ><button data-studio="转化与预览" v-if="current" @click="fromObject(current)">转化与预览</button><AssistantHint v-if="showHints" :tool="0" :active="assistance==='主动辅助'" @start="showAssistant(false,true)"/></Board>
     <main v-else :class="{ galleryPage: doc.tool === 1 }">
       <div class="line">
         <h2 class="toolTitle">
@@ -1690,9 +1753,9 @@ function selectCard(p: Piece) {
           />{{ tools[doc.tool] }}
         </h2>
         <AssistantHint v-if="showHints" :tool="doc.tool" :active="assistance==='主动辅助'" @start="showAssistant(false,true)"/>
-        <button v-if="doc.tool === 1" class="primary" @click="add()">
+        <button data-studio="新增卡牌" v-if="doc.tool === 1" class="primary" @click="add()">
           ＋ 新卡牌</button
-        ><button v-if="doc.tool === 2" @click="exportDoc('md')">
+        ><button data-studio="导出 Markdown" v-if="doc.tool === 2" @click="exportDoc('md')">
           导出 Markdown
         </button>
       </div>
@@ -1706,10 +1769,10 @@ function selectCard(p: Piece) {
         v-if="doc.tool === 1"
         ><p v-if="!cards.length">新建卡牌，或在画板中选择便签转为卡牌。</p>
         <div class="actions" v-if="current?.kind === 'card'">
-          <button @click="fromObject(current)">转化与预览</button>
-          <button @click="duplicateCard(current)">复制当前卡牌</button
+          <button data-studio="转化与预览" @click="fromObject(current)">转化与预览</button>
+          <button data-copy data-studio="复制当前卡牌" title="复制当前卡牌 · Ctrl / ⌘ D" @click="duplicateObject(current)">复制当前卡牌</button
           ><button @click="go(8)">批量调整</button
-          ><button @click="go(4)">检查与制作</button>
+          ><button data-studio="检查与制作" @click="go(4)">检查与制作</button>
         </div>
         <div v-if="cardStats" class="cardStats">
           <b>{{ cardStats.name }}</b
@@ -1865,7 +1928,7 @@ function selectCard(p: Piece) {
       >
       <template v-if="doc.tool === 2">
         <div class="seg">
-          <button
+          <button :data-studio="v + '规则'"
             v-for="(v, i) in ['编写', '对照', '阅读']"
             :key="i"
             :aria-pressed="ruleMode === i"
@@ -1883,11 +1946,11 @@ function selectCard(p: Piece) {
             回合流程</button
           ><button @click="insertRule('{{桌面}}')">开局图</button>
         </div>
-        <button v-if="doc.rules.trim()" @click="fromText('来自规则书 · 可选取所需段落',ruleInput?.value.substring(ruleInput.selectionStart,ruleInput.selectionEnd).trim()||doc.rules,'新增便签')">转化选段或全文</button>
+        <button data-studio="转化选段或全文" v-if="doc.rules.trim()" @click="fromText('来自规则书 · 可选取所需段落',ruleInput?.value.substring(ruleInput.selectionStart,ruleInput.selectionEnd).trim()||doc.rules,'新增便签')">转化选段或全文</button>
         <div :class="{ compareRules: ruleMode === 1 }">
           <div v-show="ruleMode !== 2">
             <textarea
-              ref="ruleInput"
+              data-studio="编辑规则正文" ref="ruleInput"
               aria-label="规则正文"
               class="rules"
               v-model="doc.rules"
@@ -2004,7 +2067,7 @@ function selectCard(p: Piece) {
           "
           class="actions"
         >
-          <button data-guide="pdf" class="primary" :disabled="busy" @click="exportDoc('pdf')">
+          <button data-studio="导出全部卡牌 PDF" data-guide="pdf" class="primary" :disabled="busy" @click="exportDoc('pdf')">
             全部 PDF · 仅卡牌</button
           ><button :disabled="busy || !pending" @click="exportDoc('pdf', true)">
             仅补打 {{ pending }} 张</button
@@ -2043,11 +2106,12 @@ function selectCard(p: Piece) {
         </div>
         <Play :key="doc.id" :d="doc" :use-kit="useKit === doc.id" @loaded="useKit=''" @kit="go(4)" />
         <textarea
-          data-guide="play" aria-label="试玩笔记"
+          data-studio="撰写试玩笔记" data-guide="play" aria-label="试玩笔记"
+          @keydown="submitPlay"
           v-model="doc.playDraft"
           placeholder="哪一步卡住了？下次准备试什么？"
         ></textarea
-        ><button
+        ><button title="记录本轮 · Ctrl / ⌘ Enter" data-studio="记录本轮"
           @click="recordNote(doc)"
           class="primary"
           :disabled="!doc.playDraft?.trim()"
@@ -2097,11 +2161,19 @@ function selectCard(p: Piece) {
       @promote="promote"
       @print="(batch, shape) => exportDoc('pdf', false, false, batch, shape)"
     />
-    <aside>
-      <button v-if="compactUI" class="closeProps" @click="drawer = ''">完成</button>
+    <aside id="studio-inspector" :aria-label="tools[doc.tool]+'属性'">
+      <div class="inspectorName">
+        <Glyph :i="doc.tool === 11 ? 15 : doc.tool === 10 ? 11 : doc.tool"/>
+        <div><strong>{{tools[doc.tool]}} · 属性</strong><small v-if="current && doc.tool<2">{{ current.title || '未命名' }}</small></div>
+        <button v-if="compactUI" class="closeProps" @click="drawer = ''">完成</button>
+        <button v-else aria-label="折叠属性栏" title="收起属性 · F4" @click="showProperties">›</button>
+      </div>
       <div
         class="resizePanel"
-        title="拖动调整属性栏宽度"
+        role="separator" tabindex="0" aria-orientation="vertical" aria-label="属性栏宽度"
+        aria-valuemin="210" aria-valuemax="460" :aria-valuenow="panelWidth"
+        title="拖动或用左右方向键调整，双击恢复默认宽度"
+        @dblclick="resetPanel" @keydown="adjustPanel"
         @pointerdown.prevent="resizePanel"
       ></div>
       <div id="tableInspector"></div>
@@ -2115,12 +2187,6 @@ function selectCard(p: Piece) {
         </p>
         <hr
       /></template>
-      <div class="inspectorName">
-        <Glyph :i="doc.tool === 11 ? 15 : doc.tool === 10 ? 11 : doc.tool" />{{
-          tools[doc.tool]
-        }}
-        · 属性
-      </div>
       <div id="batchLibrary"></div>
       <div id="tileInspector"></div>
       <Layers
@@ -2141,7 +2207,7 @@ function selectCard(p: Piece) {
         >
           当前卡牌已不在筛选结果内
         </p>
-        <button
+        <button data-studio="视觉排版"
           v-if="current.kind === 'card'"
           class="primary"
           @click="editing = current"
@@ -2294,6 +2360,7 @@ function selectCard(p: Piece) {
             分析资源收支 ↗
           </button></template
         >
+        <button v-if="doc.tool===0" data-copy data-studio="复制当前对象" title="复制当前对象 · Ctrl / ⌘ D" @click="duplicateObject(current)">复制当前对象</button>
         <button class="danger" @click="remove">移除对象</button>
         <hr
       /></template>

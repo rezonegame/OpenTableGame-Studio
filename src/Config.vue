@@ -41,8 +41,8 @@ function remove() {
         @click="selectProfile(doc, i)"
       >
         {{ p.name || "未命名方案" }}</button
-      ><button @click="duplicate">＋ 复制方案</button>
-      <button class="compareLink" @click="emit('compare')">对照开局方案</button>
+      ><button data-copy data-studio="复制方案" title="复制方案 · Ctrl / ⌘ D" @click="duplicate">＋ 复制方案</button>
+      <button data-studio="对照开局方案" class="compareLink" @click="emit('compare')">对照开局方案</button>
     </div>
     <section class="paper">
       <div class="line">
@@ -93,9 +93,9 @@ function remove() {
       </div>
       <p v-if="!cards.length">添加卡牌后，可在这里分别设置各方案的用量。</p>
     </section>
-    <button class="primary" @click="emit('list')">准备配件与打印 →</button>
+    <button data-studio="准备配件与打印" class="primary" @click="emit('list')">准备配件与打印 →</button>
   </template>
-  <button v-else class="primary" @click="doc.setup = initial(doc.coins)">
+  <button data-studio="建立开局方案" v-else class="primary" @click="doc.setup = initial(doc.coins)">
     建立开局方案
   </button>
 </template>

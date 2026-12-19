@@ -175,14 +175,14 @@ async function print() {
     <small>{{results.length ? "下方配件引用和数量使用本页结果，牌库仍包含全部卡牌。" : "没有匹配配件，请换一个关键词。"}}</small>
   </div>
   <div class="actions">
-    <button @click="print">规则 PDF</button
-    ><button
+    <button data-studio="导出规则 PDF" @click="print">规则 PDF</button
+    ><button data-studio="添加章节"
       @click="
         (d.chapters ??= []).push({ name: '新章节', body: '', players: 0 })
       "
     >
       添加章节</button
-    ><button @click="(d.terms ??= []).push({ name: '', meaning: '' })">
+    ><button data-studio="添加术语" @click="(d.terms ??= []).push({ name: '', meaning: '' })">
       添加术语
     </button>
     <select

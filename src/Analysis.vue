@@ -153,10 +153,10 @@ function freeze() {
   <details class="studioBox">
     <summary>专项分析 · 骰子、牌库、路线与行动</summary>
     <div class="actions">
-      <button
+      <button :data-studio="v"
         v-for="(v, i) in tabs"
         :key="v"
-        :class="{ primary: active === i }"
+        :aria-pressed="active===i"
         @click="active = i"
       >
         {{ v }}
@@ -261,7 +261,7 @@ function freeze() {
       aria-label="试算名称"
       placeholder="命名这次试算"
       v-model="title"
-    /><button :disabled="invalid" @click="freeze">保存试算快照</button>
+    /><button data-studio="保存试算快照" :disabled="invalid" @click="freeze">保存试算快照</button>
     <p v-for="v in d.studies" :key="v.at">
       <button
         v-if="v.trial"

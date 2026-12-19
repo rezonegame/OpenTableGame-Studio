@@ -99,9 +99,9 @@ function create() {
 <template>
   <Resources v-if="browsing" @use="take" @close="browsing = false" />
   <div class="actions">
-    <button :class="{ primary: !mode }" @click="mode = 0">头脑风暴</button
-    ><button :class="{ primary: mode === 1 }" @click="mode = 1">引导练习</button
-    ><button @click="browsing = true">机制资料库</button
+    <button data-studio="头脑风暴" :aria-pressed="!mode" @click="mode = 0">头脑风暴</button
+    ><button data-studio="引导练习" :aria-pressed="mode===1" @click="mode = 1">引导练习</button
+    ><button data-studio="机制资料库" @click="browsing = true">机制资料库</button
     ><button @click="emit('lab')">设计实验室 ↗</button>
   </div>
   <Practice
@@ -139,14 +139,14 @@ function create() {
         <button :disabled="prompts.length >= 12" @click="prompts.push('')">
           ＋ 步骤
         </button>
-        <button @click="exportMethods">导出方法包</button>
+        <button data-studio="导出方法包" @click="exportMethods">导出方法包</button>
         <button :disabled="!draft.name || !draft.prompts.length" @click="save">
           保存方法副本
         </button>
         <button
           class="primary"
           :disabled="!draft.name || !draft.prompts.length"
-          @click="create"
+          data-studio="生成画板便签" @click="create"
         >
           生成画板便签
         </button>

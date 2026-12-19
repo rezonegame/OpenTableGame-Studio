@@ -59,9 +59,8 @@ export function browserWrite(id: string, data: string) {
   revisions.set(id, data);
 }
 let queue = Promise.resolve();
-export function save(d: Draft) {
-  const data = JSON.stringify(d),
-    id = d.id;
+export function save(d: Draft, data = JSON.stringify(d)) {
+  const id = d.id;
   queue = queue
     .catch(() => {})
     .then(async () => {

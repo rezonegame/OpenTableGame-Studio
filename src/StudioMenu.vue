@@ -172,6 +172,20 @@ const tabs = computed(() =>
     ? ["命令", "工作空间", "跨文档引用", "版本历史"]
     : ["命令", "工作空间"],
 );
+const keywords: Record<string, string> = {
+  构思画板: "便签 连线 无限画板 头脑风暴",
+  卡牌设计: "卡片 排版 牌背 牌组",
+  规则书: "说明书 章节 写规则",
+  设计实验室: "概率 骰子 抽牌 分析",
+  制作清单: "打印 补打 裁切 PDF",
+  试玩记录: "测试 反馈 复盘",
+  开局配置: "人数 初始资源 方案",
+  板块与版图: "地图 地块 拼图",
+  批量设计: "表格 CSV 导入",
+  设计方法: "模板 灵感",
+  虚拟桌面: "摆放 模拟",
+  机制编排: "阶段 回合 行动 推演",
+};
 const actions = computed(() => {
   const out: { title: string; tag: string; run: () => void }[] = tools.map(
     (title, i) => ({
@@ -198,9 +212,12 @@ const actions = computed(() => {
       tag: "打开草稿",
       run: () => emit("open", d),
     });
-  return out.filter((v) =>
-    (v.title + v.tag).toLowerCase().includes(query.value.trim().toLowerCase()),
-  );
+  const terms = query.value.trim().toLowerCase().split(/\s+/);
+  return out.filter(v => {
+    const aliases = v.tag === "打开草稿" ? "" : keywords[v.title] ?? "";
+    const text = (v.title + v.tag + " " + aliases).toLowerCase();
+    return terms.every(term => text.includes(term));
+  });
 });
 const cursor = ref(0);
 function jump(n: number) {
@@ -257,10 +274,11 @@ function savePreset() {
           placeholder="查找组件、草稿或操作"
           v-model="query"
           @input="cursor = 0"
-          @keydown.down.prevent="jump(1)"
-          @keydown.up.prevent="jump(-1)"
-          @keydown.enter.prevent="
-            !$event.isComposing && actions[cursor] && act(actions[cursor].run)
+          aria-label="搜索命令或草稿"
+          @keydown.down="!$event.isComposing && ($event.preventDefault(), jump(1))"
+          @keydown.up="!$event.isComposing && ($event.preventDefault(), jump(-1))"
+          @keydown.enter="
+            !$event.isComposing && actions[cursor] && ($event.preventDefault(), act(actions[cursor].run))
           "
         />
         <div class="results">
@@ -274,7 +292,7 @@ function savePreset() {
             <b>{{ a.title }}</b
             ><small>{{ a.tag }}</small>
           </button>
-          <p v-if="!actions.length">没有匹配项</p>
+          <p v-if="!actions.length">没有匹配项。试试「打印」「便签」「回合」或草稿名。</p>
         </div>
         <small>↑ ↓ 选择　Enter 执行　Esc 关闭　Ctrl / ⌘ K 打开</small>
       </template>

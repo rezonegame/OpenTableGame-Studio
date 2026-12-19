@@ -134,6 +134,7 @@ function transfer(ids: string[], target: number) {
 }
 
 import {
+  toRaw, shallowReactive,
   nextTick,
   ref,
   watch,
@@ -176,6 +177,7 @@ import { flushWrites } from "./io";
 import "./style.css";
 import "./compact.css";
 import "./onboarding.css";
+import "./polish.css";
 import Coach from "./Coach.vue";
 import { paths } from "./guide";
 const Guide = defineAsyncComponent(()=>import("./Guide.vue"));
@@ -272,12 +274,15 @@ if (desktop)
     win.onCloseRequested(async (event) => {
       event.preventDefault();
       try {
-        if (doc.value) {
-          journal();
-          await save(doc.value);
-        }
-        await flushWrites();
+        if (status.value === "待保存") immediate();
+        try { await flushWrites(); }
+        catch (e) { if (!failures.size) throw e; }
         await flushVersions();
+        if (status.value === "待保存" || writing.size) return;
+        if (unprotected.value) {
+          showRescue();
+          return;
+        }
         await win.destroy();
       } catch (e) {
         err(e);
@@ -544,8 +549,8 @@ const chance = computed(() => {
     miss *= Math.max(0, deck.value - target.value - i) / (deck.value - i);
   return ((1 - miss) * 100).toFixed(2) + "%";
 });
-let undo: string[] = [],
-  redo: string[] = [];
+const stack = () => shallowReactive<string[]>([]);
+let undo = stack(), redo = stack();
 let before = "",
   timer = 0,
   revision = 0;
@@ -564,23 +569,61 @@ onMounted(async () => {
     err(e);
   }
 });
-function persist(d: Draft) {
-  clearTimeout(timer);
+type Failure = { d: Draft; data: string; reason: string; exported?: boolean };
+const failures = shallowReactive(new Map<string, Failure>());
+const writing = shallowReactive(new Map<string, number>());
+const rescue = ref<HTMLDialogElement>();
+const rescueMessage = ref("");
+const unprotected = computed(() => [...failures.values()].some(f => !f.exported));
+function showRescue() {
+  rescueMessage.value = "";
+  if (status.value === "待保存") immediate();
+  rescue.value?.showModal();
+}
+async function rescueCopy(f: Failure) {
+  try {
+    if (await output(f.d.title + "-救援", "json", f.data)) {
+      if (failures.get(f.d.id) === f)
+        failures.set(f.d.id, { ...f, exported: true });
+      rescueMessage.value = desktop ? "此文档的救援副本已导出。" : "已请求下载，请确认 JSON 文件已保存再关闭。";
+    }
+  } catch (e) { rescueMessage.value = String(e); }
+}
+function retry(f: Failure) {
+  if (doc.value?.id === f.d.id) {
+    journal();
+    persist(doc.value);
+  } else persist(f.d, f.data);
+}
+function persist(d: Draft, data = before) {
+  const id = d.id;
   const v = ++revision;
-  status.value = "正在保存";
-  save(d)
-    .then(() => {
-      if (v === revision) status.value = "已自动保存";
-    })
-    .catch((e) => {
-      status.value = "保存失败，请导出 JSON";
-      err(String(e).includes("Quota") ? "存储空间不足。请先导出 JSON 或整库备份，再关闭窗口。" : e);
-    });
+  writing.set(id, v);
+  if (doc.value?.id === id) {
+    clearTimeout(timer);
+    status.value = "正在保存";
+  }
+  return save(d, data).then(() => {
+    if (writing.get(id) !== v) return;
+    failures.delete(id);
+    if (!failures.size) rescue.value?.close();
+  }, e => {
+    if (writing.get(id) !== v) return;
+    rescueMessage.value = "";
+    const reason = String(e).includes("Quota") ? "存储空间不足，请导出副本再清理空间。" : String(e);
+    failures.set(id, { d, data, reason });
+  }).finally(() => {
+    if (writing.get(id) !== v) return;
+    writing.delete(id);
+    if (doc.value?.id === id && status.value === "正在保存")
+      status.value = failures.has(id) ? "保存失败" : "已自动保存";
+    else if (!doc.value && !writing.size) status.value = "本地草稿";
+  });
 }
 function journal() {
   const d = doc.value;
   if (!d) return;
-  const s = JSON.stringify(d);
+  const s = JSON.stringify(toRaw(d));
   if (s !== before) {
     const now = Date.now();
     if (now - (last.get(d.id) ?? 0) >= 120000) {
@@ -603,7 +646,7 @@ function journal() {
 watch(
   doc,
   (value, previous) => {
-    if (!doc.value || (value !== previous && JSON.stringify(value) === before))
+    if (!doc.value || (value !== previous && JSON.stringify(toRaw(value)) === before))
       return;
     status.value = "待保存";
     clearTimeout(timer);
@@ -617,6 +660,7 @@ watch(
   { deep: true },
 );
 function history(back: boolean) {
+  if (!doc.value) return;
   journal();
   const entry = (back ? undo : redo).pop();
   if (!entry) return;
@@ -649,8 +693,9 @@ const last = new Map<string, number>();
 function remember() {
   const d = doc.value;
   if (!d) return;
+  const previous = before;
   journal();
-  persist(d);
+  if (previous !== before || status.value === "待保存") persist(d);
   docs.value = [d, ...docs.value.filter((x) => x.id !== d.id)];
   tabs.value = tabs.value.map((x) => (x.id === d.id ? d : x));
   sessions.set(d.id, { undo, redo, selection: selected.value });
@@ -671,8 +716,8 @@ function open(d: Draft) {
   ruleMode.value = 0;
   const sync = synchronize(d, docs.value);
   const session = sessions.get(d.id);
-  undo = session?.undo ?? [];
-  redo = session?.redo ?? [];
+  undo = session?.undo ?? stack();
+  redo = session?.redo ?? stack();
   if (d.tool === 7) d.atlas ??= blank();
   tileId.value = "";
   focusBoard.value = false;
@@ -684,7 +729,7 @@ function open(d: Draft) {
       .querySelector(".tabStrip .selected")
       ?.scrollIntoView({ block: "nearest", inline: "nearest" }),
   );
-  before = JSON.stringify(d);
+  before = JSON.stringify(toRaw(d));
   selected.value =
     session?.selection ??
     ((d.tool === 1 ? d.items.find((p) => p.kind === "card") : d.items[0])?.id ||
@@ -692,6 +737,19 @@ function open(d: Draft) {
   notice.value = sync.length ? "更新关联 · " + sync.join("、") : "";
   persist(d);
   clearImages();
+}
+function switchTab(e: KeyboardEvent) {
+  if (e.altKey || e.ctrlKey || e.metaKey || e.isComposing) return;
+  const keys = ["ArrowLeft", "ArrowRight", "Home", "End"];
+  const key = keys.indexOf(e.key);
+  if (key < 0) return;
+  e.preventDefault();
+  e.stopPropagation();
+  const rows = tabs.value;
+  const i = rows.findIndex(t => t.id === doc.value?.id);
+  const index = [(i + rows.length - 1) % rows.length, (i + 1) % rows.length, 0, rows.length - 1][key];
+  open(rows[index]);
+  nextTick(() => document.querySelector<HTMLButtonElement>(".tabStrip button[aria-current]")?.focus());
 }
 function closeTab(id: string) {
   const i = tabs.value.findIndex((t) => t.id === id);
@@ -710,6 +768,7 @@ function home() {
   if (!doc.value) return;
   remember();
   doc.value = undefined;
+  status.value = writing.size ? "正在保存" : "本地草稿";
   focus.value = false;
   clearImages();
   notice.value = "";
@@ -719,14 +778,14 @@ function restore(d: Draft) {
   d.date = Date.now();
   doc.value = d;
   selected.value = d.items[0]?.id ?? "";
-  before = JSON.stringify(d);
-  undo = [];
-  redo = [];
+  before = JSON.stringify(toRaw(d));
+  undo = stack();
+  redo = stack();
   persist(d);
   notice.value = "已恢复，原内容保存在版本历史中";
 }
 function immediate() {
-  if (!doc.value) return;
+  if (!doc.value || !["待保存", "保存失败"].includes(status.value)) return;
   journal();
   persist(doc.value);
 }
@@ -821,6 +880,12 @@ document.addEventListener("visibilitychange", () => {
   if (!desktop && document.hidden && doc.value && status.value === "待保存") {
     journal();
     persist(doc.value);
+  }
+});
+if (!desktop) window.addEventListener("beforeunload", e => {
+  if (writing.size || unprotected.value || status.value === "待保存") {
+    e.preventDefault();
+    e.returnValue = true;
   }
 });
 window.addEventListener("pagehide", () => {
@@ -1052,7 +1117,7 @@ async function exportDoc(
             ? doc.value
             : (docs.value.find((v) => v.id === original.id) ?? original);
         (live.runs ??= []).unshift(run);
-        if (doc.value !== live) await save(live);
+        if (doc.value !== live) await persist(live, JSON.stringify(toRaw(live)));
       }
       notice.value = "已提交导出 · " + ext.toUpperCase();
     }
@@ -1135,13 +1200,13 @@ function selectCard(p: Piece) {
     <template v-if="doc">
       <input class="name" aria-label="文档名" v-model="doc.title" />
       <div class="historyTools">
-        <button title="撤销 · Ctrl / ⌘ Z" @click="history(true)">撤销</button
-        ><button title="重做 · Ctrl / ⌘ Shift Z" @click="history(false)">
+        <button :disabled="!undo.length && status !== '待保存'" title="撤销 · Ctrl / ⌘ Z" @click="history(true)">撤销</button
+        ><button :disabled="!redo.length || status === '待保存'" title="重做 · Ctrl / ⌘ Shift Z" @click="history(false)">
           重做
         </button>
       </div>
     </template>
-    <span class="status">{{ desktop ? "本机" : "浏览器" }} · {{ status }}</span>
+    <span class="status" :data-state="status" :title="status">{{ desktop ? "本机" : "浏览器" }} · {{ status }}</span>
     <button
       class="quick"
       @click="menu?.show()"
@@ -1185,6 +1250,22 @@ function selectCard(p: Piece) {
     <Updates v-if="desktop" :home="!doc" />
     <PortableUpdates v-else :home="!doc" :docs="docs" />
   </header>
+  <button v-if="failures.size" class="saveAlert" @click="showRescue">
+    {{ failures.size }} 份草稿保存失败 · 查看
+  </button>
+  <dialog ref="rescue" class="rescue" aria-label="保存与恢复">
+    <div class="line"><strong>保存与恢复</strong><button @click="rescue?.close()">关闭</button></div>
+    <p>以下更改还没有写入草稿库。若另一窗口修改过原稿，请先导出 JSON，稍后作为独立文档打开。</p>
+    <section v-for="[id,f] in failures" :key="id">
+      <strong>{{ f.d.title || '未命名' }}</strong>
+      <p>{{ f.reason }}</p>
+      <div class="actions">
+        <button :disabled="writing.has(id)" @click="retry(f)">重试保存</button>
+        <button class="primary" :disabled="writing.has(id)" @click="rescueCopy(f)">导出救援副本</button>
+      </div>
+    </section>
+    <p role="status">{{ rescueMessage }}</p>
+  </dialog>
   <Resources
     v-if="resourcesOpen"
     @close="resourcesOpen = false"
@@ -1279,9 +1360,9 @@ function selectCard(p: Piece) {
         →
       </button>
     </div>
-    <div class="tabStrip">
+    <div class="tabStrip" aria-label="已打开的文档" role="group" @keydown="switchTab">
       <div v-for="d in tabs" :key="d.id" :class="{ selected: d.id === doc.id }">
-        <button :title="d.title" @click="open(d)">
+        <button :aria-current="d.id===doc.id ? 'page' : undefined" :title="d.title" @click="open(d)">
           <Glyph
             :i="d.tool === 11 ? 15 : d.tool === 10 ? 11 : d.tool"
           /><span>{{
@@ -1320,7 +1401,12 @@ function selectCard(p: Piece) {
     </button>
     <button v-if="compactUI" @click="drawer = ''; more?.showModal()">更多</button>
     <dialog v-if="compactUI" class="toolMenu" ref="more">
-      <div class="line"><strong>文档工具</strong><button @click="more?.close()">关闭</button></div>
+      <div class="line"><strong>文档工具</strong><small>{{status}}</small><button @click="more?.close()">关闭</button></div>
+      <label v-if="tabs.length > 1" class="tabChoice">切换文档
+        <select :value="doc.id" @change="more?.close();open(tabs.find(t=>t.id===($event.target as HTMLSelectElement).value)!)">
+          <option v-for="t in tabs" :key="t.id" :value="t.id">{{ t.id === doc.id ? doc.title : t.title || '未命名' }} · {{ tools[t.tool] }}</option>
+        </select>
+      </label>
       <div class="toolGrid" @click.capture="($event.target as Element).closest('button') && more?.close()">
         <button @click="review = true">设计检查</button>
         <button @click="shelf = true">设计对象</button>

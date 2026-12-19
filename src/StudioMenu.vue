@@ -110,6 +110,15 @@ function refresh(entry: (typeof refs.value)[number]) {
 function close() {
   panel.value?.close();
 }
+function onClosed() {
+  // WebView can deliver a queued close event after the next showModal().
+  if (panel.value?.open) return;
+  request++;
+  opened.value = false;
+  pageActions.value = [];
+  list.value = [];
+  cursor.value = 0;
+}
 function act(fn: () => void) {
   close();
   fn();
@@ -303,13 +312,7 @@ function savePreset() {
     class="manager" aria-label="工作台命令与设置"
     @cancel="restoring && $event.preventDefault()"
     :inert="restoring"
-    @close="
-      request++;
-      opened = false;
-      pageActions=[];
-      list = [];
-      cursor = 0;
-    "
+    @close="onClosed"
   >
     <template v-if="opened"
       ><div class="tabs">

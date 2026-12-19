@@ -40,6 +40,16 @@ def check(p,tag):
         d=json.loads((root/"examples/frost-rail.json").read_bytes())
         d["title"]=ident
         p.locator(".intro input[type=file]").set_input_files(dict(name="islands.json",mimeType="application/json",buffer=json.dumps(d).encode()))
+        # Close and reopen within a frame. An asynchronous close event from
+        # the previous dialog must not empty the newly opened menu.
+        hit(btn("本页操作"))
+        p.locator("dialog.manager[open]").evaluate("""el=>{
+            el.close()
+            window.dispatchEvent(new KeyboardEvent("keydown",{key:"k",ctrlKey:true}))
+        }""")
+        p.evaluate("()=>new Promise(done=>requestAnimationFrame(()=>requestAnimationFrame(()=>done(true))))")
+        expect(p.locator(".manager[open] .cmd").first).to_be_visible()
+        p.keyboard.press("Escape")
         for i,(tool,name) in enumerate(actions):
             if i:go(tool)
             p.locator('[data-studio="'+name+'"]').first.wait_for(state="attached")

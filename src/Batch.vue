@@ -15,7 +15,9 @@ import {
   type Kind,
 } from "./batch";
 import type { Target } from "./layout";
-import type { Draft } from "./model";
+import { runCount } from "./setup";
+import { countResult } from "./variables";
+import type { Draft, Piece } from "./model";
 import { output } from "./io";
 import Library from "./Library.vue";
 const props = defineProps<{ d: Draft }>();
@@ -48,6 +50,27 @@ const shown = computed(() =>
 );
 const chosen = ref(new Set<string>()),
   selection = computed(() => all.value.filter((t) => chosen.value.has(t.id)));
+const formula=ref("");
+const replaceLinks=ref(false);
+const countPlan=computed(()=>{
+  const n=countResult(props.d,formula.value.trim());
+  const cards=selection.value.filter((t):t is Piece=>!("shape" in t));
+  const rows=cards.filter(p=>replaceLinks.value || !p.countLink);
+  return {n,rows,skipped:cards.length-rows.length,
+    old:rows.reduce((sum,p)=>sum+runCount(props.d,p),0),
+    next:n===undefined?0:rows.reduce((sum,p)=>sum+runCount(props.d,{...p,n}),0)};
+});
+function bindSelected(){
+  const {n,rows}=countPlan.value;
+  if(n===undefined||!rows.length)return;
+  for(const p of rows){
+    p.countLink={formula:formula.value.trim()};
+    p.n=n;
+  }
+  notice.value="已绑定 "+rows.length+" 种卡牌，原排版不变";
+  replaceLinks.value=false;
+  formula.value="";
+}
 const tplIdx = ref(0),
   tpl = computed(() => props.d.templates?.[tplIdx.value]);
 const notice = ref(""),
@@ -80,6 +103,7 @@ function numeric(e: Event, t: Target, price = false) {
   else {
     const n = Math.round(+el.value);
     if (price) t.price = Math.max(1, Math.min(9999, n));
+    else if ("countLink" in t && t.countLink) { t.countLink.override = true; t.n = Math.max(1, Math.min(99,n)); }
     else t.n = Math.max(kind(t) === "card" ? 1 : 0, Math.min(99, n));
   }
   el.value = String(price ? (t.price ?? "") : t.n);
@@ -97,6 +121,7 @@ function fields(i:number){
  add("名称",old.title,r.values.title);
  add("内容",old.text,r.values.text);
  add("数量",String(old.n),String(r.values.n));
+ if("countLink" in old && old.countLink && old.n!==r.values.n)diff.push("保留公式 "+old.countLink.formula+"，改为局部覆盖");
  add("价格",old.price??"共享价格",r.values.price??"共享价格");
  if(!("shape" in old))add("牌堆",old.pile||"主牌堆",r.values.pile||"主牌堆");
  return diff;
@@ -209,7 +234,7 @@ function restore(t: Target) {
     <p>
       UTF-8
       表头可用「类型,名称,内容,数量,价格,ID,牌堆」，仅名称必填。类型可填卡牌、方形板块或六角板块。ID
-      匹配时仅更新文件提供的列，其他行新增。卡牌可选填牌堆，省略整列保留原归属。价格留空跟随共享值。数量为每套基础数量，开局方案可另行指定用牌数。
+      匹配时仅更新文件提供的列，其他行新增。卡牌可选填牌堆，省略整列保留原归属。价格留空跟随共享值。数量为每套基础数量，开局方案可另行指定用牌数。改动已绑定的数量会成为局部例外，公式保留在 JSON 中。
     </p>
   </details>
   <div class="actions">
@@ -230,6 +255,17 @@ function restore(t: Target) {
       /><button @click="assignGroup">选中卡牌归堆</button></template
     >
   </div>
+  <details v-if="selection.some(t=>!('shape' in t))">
+    <summary>批量绑定制作张数</summary>
+    <div class="actions">
+      <label>批量张数公式<input maxlength="64" v-model="formula" placeholder="如 人数*2+1" /></label>
+      <label><input type="checkbox" v-model="replaceLinks" />替换已有公式和局部例外</label>
+    </div>
+    <p>选择中可更新 {{countPlan.rows.length}} 种卡牌，保护 {{countPlan.skipped}} 种已绑定卡牌。跳过板块，不改排版。</p>
+    <p v-if="countPlan.n!==undefined">每种 {{countPlan.n}} 张 · 这些卡牌的制作总量 {{countPlan.old}} → {{countPlan.next}} 张</p>
+    <p v-else>使用已有变量或人数，结果为 1 至 99。开局单独设置优先。</p>
+    <button class="primary" :disabled="countPlan.n===undefined || !countPlan.rows.length" @click="bindSelected">确认批量绑定</button>
+  </details>
   <section class="actions group">
     <select
       v-model="tplIdx"
@@ -293,9 +329,11 @@ function restore(t: Target) {
             <input
               type="number"
               aria-label="基础数量"
+              :title="'countLink' in t && t.countLink ? '改数值将局部覆盖 ' + t.countLink.formula : undefined"
               :value="t.n"
               @change="numeric($event, t)"
             />
+            <small v-if="'countLink' in t && t.countLink">{{ t.countLink.formula }} · {{ t.countLink.override ? '单独设置' : countResult(d,t.countLink.formula)===undefined ? '超界，保留旧值' : '跟随' }}</small>
           </td>
           <td>
             <input

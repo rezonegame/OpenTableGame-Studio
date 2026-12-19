@@ -13,6 +13,14 @@ fn folder(app: &tauri::AppHandle) -> Result<PathBuf, String> {
     fs::create_dir_all(&p).map_err(|e| e.to_string())?;
     Ok(p)
 }
+// Serialize revision checks and atomic replacement across Studio processes.
+// The OS releases this lock even when a process exits unexpectedly.
+fn disk_lock(app: &tauri::AppHandle) -> Result<fs::File, String> {
+    let lock = fs::OpenOptions::new().read(true).write(true).create(true)
+        .truncate(false).open(folder(app)?.join(".studio.lock")).map_err(|e| e.to_string())?;
+    lock.lock().map_err(|e| e.to_string())?;
+    Ok(lock)
+}
 static DRAFT_LOCK: std::sync::Mutex<()> = std::sync::Mutex::new(());
 fn digest(data: &str) -> String {
     hex::encode(ring::digest::digest(&ring::digest::SHA256, data.as_bytes()).as_ref())
@@ -20,6 +28,7 @@ fn digest(data: &str) -> String {
 #[tauri::command]
 async fn read_drafts(app: tauri::AppHandle) -> Result<Vec<(String, String, String)>, String> {
     let _guard = DRAFT_LOCK.lock().map_err(|_| "draft lock")?;
+    let _disk = disk_lock(&app)?;
     let mut list = Vec::new();
     for entry in fs::read_dir(folder(&app)?).map_err(|e| e.to_string())? {
         let p = entry.map_err(|e| e.to_string())?.path();
@@ -67,9 +76,18 @@ fn create_group(dir: &std::path::Path, rows: Vec<String>) -> Result<(), String> 
 #[tauri::command]
 async fn write_group(app: tauri::AppHandle, rows: Vec<String>) -> Result<Vec<String>, String> {
     let _guard = DRAFT_LOCK.lock().map_err(|_| "draft lock")?;
+    let _disk = disk_lock(&app)?;
     let hashes = rows.iter().map(|s| digest(s)).collect();
     create_group(&folder(&app)?, rows)?;
     Ok(hashes)
+}
+#[tauri::command]
+async fn read_current(app: tauri::AppHandle, id: String) -> Result<(String,String),String> {
+    let _guard = DRAFT_LOCK.lock().map_err(|_| "draft lock")?;
+    let _disk = disk_lock(&app)?;
+    let path = draft_path(&folder(&app)?, &serde_json::json!({"id":id}).to_string())?;
+    let data = fs::read_to_string(path).map_err(|e| e.to_string())?;
+    Ok((digest(&data),data))
 }
 #[tauri::command]
 async fn write_draft(
@@ -78,6 +96,7 @@ async fn write_draft(
     expected: Option<String>,
 ) -> Result<String, String> {
     let _guard = DRAFT_LOCK.lock().map_err(|_| "draft lock")?;
+    let _disk = disk_lock(&app)?;
     let path = draft_path(&folder(&app)?, &data)?;
     let now = match fs::read_to_string(&path) {
         Ok(s) => Some(digest(&s)),
@@ -247,6 +266,7 @@ fn main() {
             assistant::list_models,
             assistant::suggest,
             read_drafts,
+            read_current,
             write_draft,
             write_group,
             export_file,

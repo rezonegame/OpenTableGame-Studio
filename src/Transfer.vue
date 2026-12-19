@@ -158,10 +158,14 @@ const copy = computed(() => form.to === "新增卡牌" || form.to === "新增板
                 placeholder="保留需要的段落，可在这里改写"
               />
             </label>
+            <label v-if="form.to === '新增卡牌'">绑定张数公式（可选）
+              <input v-model="form.formula" maxlength="64" placeholder="如 人数*2 或 产量+1" />
+            </label>
             <div v-if="copy" class="row">
               <label
                 >基础数量<input
                   type="number"
+                  :disabled="form.to === '新增卡牌' && !!form.formula?.trim()"
                   v-model.number="form.quantity"
                   min="1"
                   max="99"

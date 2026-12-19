@@ -1,5 +1,6 @@
 <script setup lang="ts">
-import { damaged, browserWrite } from "./io";
+import { reconcile } from "./reconcile";
+import { mergeBase, readLatest, saveGroup, damaged, browserWrite } from "./io";
 
 import { confirmLatest, snapshot, pendingRun } from "./production";
 import KitCards from "./KitCards.vue";
@@ -101,6 +102,8 @@ function prepareSequence(){
 }
 const Preflight = defineAsyncComponent(() => import("./Preflight.vue"));
 const Extensions = defineAsyncComponent(() => import("./Extensions.vue"));
+import { editCount, refreshCounts, countResult } from "./variables";
+import CountBinding from "./CountBinding.vue";
 import Variables from "./Variables.vue";
 import { amountOf, render } from "./variables";
 import { printable } from "./stage";
@@ -118,7 +121,7 @@ function transfer(ids: string[], target: number) {
 }
 
 import {
-  toRaw, shallowReactive,
+  toRaw, shallowReactive, shallowRef,
   nextTick,
   ref,
   watch,
@@ -571,7 +574,58 @@ const writing = shallowReactive(new Map<string, number>());
 const rescue = ref<HTMLDialogElement>();
 const rescueMessage = ref("");
 const unprotected = computed(() => [...failures.values()].some(f => !f.exported));
+const reviewing=ref(false);
+const comparison=shallowRef<{failure: Failure; latest: Awaited<ReturnType<typeof readLatest>>; plan?: ReturnType<typeof reconcile>}>();
+async function compareConflict(f:Failure){
+  comparison.value=undefined;
+  rescueMessage.value="";
+  reviewing.value=true;
+  try{
+    const latest=await readLatest(f.d.id);
+    const base=mergeBase(f.d.id);
+    if(failures.get(f.d.id)===f)
+      comparison.value={failure:f,latest,plan:base?reconcile(base,JSON.parse(f.data),latest.draft):undefined};
+  }catch(e){rescueMessage.value="无法读取外部版本，请先导出救援副本。"+String(e)}
+  finally{reviewing.value=false}
+}
+async function keepConflict(f:Failure,merge:boolean){
+  const view=comparison.value;
+  const id=f.d.id;
+  if(view?.failure!==f || failures.get(id)!==f || writing.has(id))return;
+  reviewing.value=true;
+  rescueMessage.value="";
+  try{
+    const latest=await readLatest(id);
+    if(latest.rev!==view.latest.rev){
+      comparison.value=undefined;
+      rescueMessage.value="原稿又有变化，请重新对照。";
+      return;
+    }
+    const data=merge ? JSON.stringify(view.plan!.draft) : f.data;
+    const copy=validateDraft(JSON.parse(data),true);
+    copy.id=crypto.randomUUID();
+    copy.date=Date.now();
+    copy.title+=(merge?" · 合并副本":" · 本地副本");
+    await saveGroup([copy]);
+    docs.value.unshift(copy);
+    if(failures.get(id)!==f || writing.has(id) || (doc.value?.id===id && status.value==="待保存")){
+      rescueMessage.value="副本已写入，仍有其他更新，请重新检查。";
+      return;
+    }
+    if(doc.value?.id===id)home();
+    closeTab(id);
+    docs.value=[latest.draft,...docs.value.filter(x=>x.id!==id)];
+    latest.accept();
+    failures.delete(id);
+    comparison.value=undefined;
+    rescue.value?.close();
+    open(copy);
+    notice.value="已打开副本，外部原稿保留在草稿库中。";
+  }catch(e){rescueMessage.value="未能完成另存，请保留当前窗口并导出救援副本。"+String(e)}
+  finally{reviewing.value=false}
+}
 function showRescue() {
+  comparison.value=undefined;
   rescueMessage.value = "";
   if (status.value === "待保存") immediate();
   rescue.value?.showModal();
@@ -606,7 +660,7 @@ function persist(d: Draft, data = before) {
   }, e => {
     if (writing.get(id) !== v) return;
     rescueMessage.value = "";
-    const reason = String(e).includes("Quota") ? "存储空间不足，请导出副本再清理空间。" : String(e);
+    const reason = String(e).includes("外部更改") ? "原稿已在外部更改。本窗口的修改尚未保存。" : String(e).includes("Quota") ? "存储空间不足，请导出副本再清理空间。" : String(e);
     failures.set(id, { d, data, reason });
   }).finally(() => {
     if (writing.get(id) !== v) return;
@@ -619,6 +673,7 @@ function persist(d: Draft, data = before) {
 function journal(navigatedFrom?:number) {
   const d = doc.value;
   if (!d) return;
+  refreshCounts(d);
   const s = JSON.stringify(toRaw(d));
   if (s !== before) {
     // Navigation has its own back/forward stack. Preserve a real change
@@ -650,6 +705,7 @@ watch(
   (value, previous) => {
     if (!doc.value || (value !== previous && JSON.stringify(toRaw(value)) === before))
       return;
+    refreshCounts(doc.value);
     status.value = "待保存";
     clearTimeout(timer);
     timer = window.setTimeout(() => {
@@ -735,6 +791,7 @@ function open(d: Draft) {
   clearFilters();
   ruleMode.value = 0;
   const sync = synchronize(d, docs.value);
+  refreshCounts(d);
   const session = sessions.get(d.id);
   undo = session?.undo ?? stack();
   redo = session?.redo ?? stack();
@@ -954,7 +1011,7 @@ if (!desktop) window.addEventListener("beforeunload", e => {
   }
 });
 window.addEventListener("pagehide", () => {
-  if (doc.value && !desktop && status.value !== "已自动保存") {
+  if (doc.value && !desktop && !navigator.locks && status.value !== "已自动保存") {
     try { browserWrite(doc.value.id, JSON.stringify(doc.value)); }
     catch (e) { err(e); }
   }
@@ -1340,15 +1397,31 @@ function selectCard(p: Piece) {
   <button v-if="failures.size" class="saveAlert" @click="showRescue">
     {{ failures.size }} 份草稿保存失败 · 查看
   </button>
-  <dialog ref="rescue" class="rescue" aria-label="保存与恢复">
-    <div class="line"><strong>保存与恢复</strong><button @click="rescue?.close()">关闭</button></div>
-    <p>以下更改还没有写入草稿库。若另一窗口修改过原稿，请先导出 JSON，稍后作为独立文档打开。</p>
+  <dialog ref="rescue" class="rescue" aria-label="保存与恢复" @cancel="reviewing && $event.preventDefault()" @close="comparison=undefined">
+    <div class="line"><strong>保存与恢复</strong><button :disabled="reviewing" @click="rescue?.close()">关闭</button></div>
+    <p>以下更改还没有写入草稿库。外部修改可对照后另存，空间不足时请先导出 JSON。</p>
     <section v-for="[id,f] in failures" :key="id">
       <strong>{{ f.d.title || '未命名' }}</strong>
       <p>{{ f.reason }}</p>
+      <button v-if="f.reason.includes('外部更改')" :disabled="reviewing || writing.has(id)" @click="compareConflict(f)">对照两份修改</button>
+      <div v-if="comparison?.failure===f" class="compareSave">
+        <p>外部原稿「{{comparison.latest.draft.title}}」不会被覆盖。另存后将打开新副本。</p>
+        <template v-if="comparison.plan">
+          <p>外部有 {{comparison.plan.changes.length}} 项差异，其中 {{comparison.plan.changes.filter(c=>c.conflict).length}} 项双方都改过。合并时冲突处采用本窗口的值，排版等整体设置不拆分。</p>
+          <div class="compareList">
+            <p v-for="(c,i) in comparison.plan.changes" :key="i">
+              <b :class="{conflict:c.conflict}">{{c.field}} · {{c.conflict?'保留本地':'采用外部'}}</b><br>
+              本地 {{c.mine}}<br>外部 {{c.other}}
+            </p>
+          </div>
+          <button class="primary" :disabled="reviewing || writing.has(id)" @click="keepConflict(f,true)">合并到新草稿</button>
+        </template>
+        <p v-else>没有可用的共同版本，仅能另存本地稿。</p>
+        <button :disabled="reviewing || writing.has(id)" @click="keepConflict(f,false)">仅另存本地稿</button>
+      </div>
       <div class="actions">
-        <button :disabled="writing.has(id)" @click="retry(f)">重试保存</button>
-        <button class="primary" :disabled="writing.has(id)" @click="rescueCopy(f)">导出救援副本</button>
+        <button :disabled="reviewing || writing.has(id)" @click="retry(f)">重试保存</button>
+        <button class="primary" :disabled="reviewing || writing.has(id)" @click="rescueCopy(f)">导出救援副本</button>
       </div>
     </section>
     <p role="status">{{ rescueMessage }}</p>
@@ -2328,8 +2401,9 @@ function selectCard(p: Piece) {
             >制作数量<input data-guide="copies"
               type="number"
               v-staged-number="current.n"
-              @change="current.n = num($event, 99)"
+              @change="editCount(current, num($event, 99))"
           /></label>
+          <CountBinding :d="doc" :p="current" />
           <label v-if="current.text.includes('{价格}')"
             >卡牌价格 · {{ current.price === null ? "跟随共享" : "仅此卡"
             }}<input
@@ -2405,6 +2479,7 @@ function selectCard(p: Piece) {
       </div>
       <Links v-if="doc.project" :d="doc" :docs="docs" />
       <h3>共享变量</h3>
+      <p role="alert" v-if="doc.items.some(p=>p.countLink && !p.countLink.override && countResult(doc!,p.countLink.formula)===undefined)">有张数公式超出 1 至 99 或缺少开局配置，暂用上次有效值。请在批量设计中检查。</p>
       <label
         >交易价格 · 金币<input
           type="number"
@@ -2413,7 +2488,7 @@ function selectCard(p: Piece) {
       /></label>
       <p>修改后更新文档内引用 {价格} 的规则和卡牌，保留单卡特价。</p>
       <Variables
-        :key="doc.tool + '-' + selected"
+        :key="doc.id + '-' + doc.tool + '-' + selected"
         :d="doc"
         :p="doc.tool < 2 ? current : undefined"
       />

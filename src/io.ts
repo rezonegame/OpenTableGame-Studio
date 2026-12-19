@@ -5,6 +5,38 @@ export const desktop = isTauri();
 const prefix = "otgs.v1:";
 import { validateDraft } from "./model";
 export const damaged: string[] = [];
+// Reuse serialized data already supplied by the journal. Limit additional
+// retained history for large native and IndexedDB documents.
+const bases = new Map<string,string>();
+function record(id:string,rev:string,data:string){
+  revisions.set(id,rev);
+  bases.delete(id);
+  if (rev===data)return;
+  bases.set(id,data);
+  let budget=12000000;
+  for(const [key,value] of [...bases].reverse()){
+    budget-=value.length;
+    if(budget<0)bases.delete(key);
+  }
+}
+export function mergeBase(id:string){
+  const rev=revisions.get(id);
+  const data=desktop || rev?.startsWith(marker) ? bases.get(id) : rev;
+  return data ? JSON.parse(data) as Draft : undefined;
+}
+export async function readLatest(id:string){
+  let data:string,rev:string;
+  if(desktop){
+    const row=await invoke<[string,string]>("read_current",{id});
+    [rev,data]=row;
+  }else{
+    const raw=localStorage.getItem(prefix+id);
+    if(!raw)throw Error("原稿已移动或删除，请导出救援副本。");
+    rev=raw;
+    data=rev.startsWith(marker)?await blobStore(rev):rev;
+  }
+  return {draft:decode(id,data),rev,accept:()=>record(id,rev,data)};
+}
 const revisions = new Map<string, string>();
 function decode(id: string, data: string) {
   const d = JSON.parse(data) as Draft;
@@ -38,13 +70,9 @@ export async function drafts() {
   const list: Draft[] = [];
   for (const [id, rev, data] of rows) {
     try {
-      list.push(
-        decode(
-          id,
-          !desktop && data.startsWith(marker) ? await blobStore(data) : data,
-        ),
-      );
-      revisions.set(id, rev);
+      const raw=!desktop && data.startsWith(marker) ? await blobStore(data) : data;
+      list.push(decode(id,raw));
+      record(id,rev,raw);
     } catch {
       damaged.push(id);
     }
@@ -65,17 +93,17 @@ export function save(d: Draft, data = JSON.stringify(d)) {
     .catch(() => {})
     .then(async () => {
       if (desktop)
-        revisions.set(
+        record(
           id,
           await invoke<string>("write_draft", {
             data,
             expected: revisions.get(id) ?? null,
-          }),
+          }),data,
         );
       else
-        revisions.set(
+        record(
           id,
-          await storeDraft(prefix + id, data, revisions.get(id)),
+          await storeDraft(prefix + id, data, revisions.get(id)),data,
         );
     });
   return queue;
@@ -123,7 +151,7 @@ export function saveGroup(group: Draft[]) {
     .then(async () => {
       if (desktop) {
         const hashes = await invoke<string[]>("write_group", { rows });
-        group.forEach((d, i) => revisions.set(d.id, hashes[i]));
+        group.forEach((d, i) => record(d.id, hashes[i],rows[i]));
         return;
       }
       const created = new Map<string, string>();
@@ -133,7 +161,7 @@ export function saveGroup(group: Draft[]) {
           if (localStorage.getItem(key) !== null) throw Error("草稿标识重复");
           created.set(d.id, await storeDraft(key, rows[i], undefined));
         }
-        created.forEach((value, id) => revisions.set(id, value));
+        group.forEach((d,i)=>record(d.id,created.get(d.id)!,rows[i]));
       } catch (e) {
         for (const [id, value] of created) {
           if (localStorage.getItem(prefix + id) !== value) continue;

@@ -32,7 +32,12 @@ export function blobStore(key: string, data?: string | null): Promise<string> {
     };
   });
 }
-export async function storeDraft(
+export function storeDraft(key:string,data:string,previous:string|undefined){
+  const write=()=>commitDraft(key,data,previous);
+  return typeof globalThis.navigator?.locks?.request === "function"
+    ? navigator.locks.request("otgs.write."+key,write) : write();
+}
+async function commitDraft(
   key: string,
   data: string,
   previous: string | undefined,

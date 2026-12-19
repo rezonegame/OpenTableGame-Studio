@@ -94,3 +94,32 @@ export function syncCopy(
   for (const f of diffCopy(t, next)) if (!f.edited) t[f.key] = f.value;
   t.baseline = { title: next.title, text: next.text };
 }
+
+// Keep the last printable value for older readers and unavailable profiles.
+export type CountLink = { formula: string; override?: boolean };
+export function countResult(d: Draft, formula: string) {
+  if (!formula || formula.length > 64) return;
+  const n = evaluate(d, formula);
+  return n !== undefined && n >= 1 && n <= 99 ? n : undefined;
+}
+export function validCount(p: Piece, d: Draft) {
+  const c = p.countLink;
+  if (c === undefined) return true;
+  if (!c || p.kind !== "card" || typeof c.formula !== "string" ||
+      (c.override !== undefined && typeof c.override !== "boolean")) return false;
+  const name = pattern.exec(c.formula)?.[1];
+  return c.formula.length <= 64 && !!name && (
+    ["价格","人数","起始金币"].includes(name) || !!d.variables?.some(v=>v.name===name)
+  );
+}
+export function refreshCounts(d: Draft) {
+  for (const p of d.items) {
+    if (!p.countLink || p.countLink.override) continue;
+    const n = countResult(d,p.countLink.formula);
+    if (n !== undefined && p.n !== n) p.n = n;
+  }
+}
+export function editCount(p: Piece, n: number) {
+  if (p.countLink) p.countLink.override = true;
+  p.n = n;
+}

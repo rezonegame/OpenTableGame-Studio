@@ -1,3 +1,4 @@
+import { countResult } from "./variables.ts";
 import { piece, manifest, type Draft, type Piece } from "./model.ts";
 import { blank, tile, plan, type Shape } from "./atlas.ts";
 import {
@@ -35,6 +36,7 @@ export type Proposal = {
   text: string;
   target: string;
   quantity: number;
+  formula?: string;
   pile: string;
   shape: Shape;
   stage: number;
@@ -102,7 +104,12 @@ export function propose(d: Draft, s: Source, v: Proposal) {
   ensure(destinations.includes(to), "请选择转化目标");
   if (to !== "更新牌文" && to !== "追加规则") ensure(title, "请先填写名称");
   if (to !== "新增行动") ensure(text, "请填写要写入的内容");
-  if (to === "新增卡牌" || to === "新增板块")
+  const formula = to === "新增卡牌" ? v.formula?.trim() : "";
+  if (formula) {
+    const n = countResult(d,formula);
+    ensure(n !== undefined, "张数公式需引用已有变量，结果为 1 至 99 的整数");
+    impacts.push("绑定基础张数 · " + formula + " → " + n + " 张，开局方案中的单独设置优先");
+  } else if (to === "新增卡牌" || to === "新增板块")
     ensure(
       Number.isInteger(v.quantity) && v.quantity >= 1 && v.quantity <= 99,
       "数量应为 1 至 99 的整数",
@@ -239,7 +246,8 @@ export function propose(d: Draft, s: Source, v: Proposal) {
     result.after = title + "\n" + text;
     if (to === "待验证问题") item.issue = "待验证";
     if (to === "新增卡牌" || to === "新增板块") {
-      item.n = v.quantity;
+      item.n = formula ? countResult(d,formula)! : v.quantity;
+      if (formula) item.countLink = { formula };
       if (s.object?.kind === "note") {
         item.sourceId = s.object.id;
         item.price = s.object.price;

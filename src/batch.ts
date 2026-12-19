@@ -194,6 +194,10 @@ export function preview(d: Draft, src: string) {
 export function commit(d: Draft, rows: ReturnType<typeof preview>) {
   let index =
     4 * Math.ceil(d.items.reduce((m, p) => Math.max(m, p.y + 180), 0) / 180);
+  for (const r of rows) {
+    if (r.changed && r.old && "countLink" in r.old && r.old.countLink && r.old.n !== r.values.n)
+      r.old.countLink.override = true;
+  }
   return rows.map((r) =>
     !r.changed && r.old
       ? r.old

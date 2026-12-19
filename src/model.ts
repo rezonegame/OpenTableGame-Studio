@@ -9,7 +9,7 @@ import {
   render,
   validVariables,
   validBase,
-  validFlow,
+  validFlow, validCount, refreshCounts,
   type Variable,
   type Baseline,
 } from "./variables.ts";
@@ -53,6 +53,7 @@ export type Flow = {
 };
 export type Method = { name: string; prompts: string[] };
 export type Piece = {
+  countLink?: import("./variables.ts").CountLink;
   pile?: string;
   category?: string;
   back?: Layout;
@@ -319,6 +320,7 @@ export function validateDraft(d: any, local = false): Draft {
             p.flow.amount === 0 ||
             num(p.flow.amount)
           ))) ||
+      !validCount(p,d) ||
       !num(p.n) ||
       p.n > 99 ||
       !Number.isFinite(p.x) ||
@@ -352,6 +354,7 @@ export function validateDraft(d: any, local = false): Draft {
     )
   )
     throw Error("开局布局无效");
+  refreshCounts(d);
   if (local) return d;
   delete d.project;
   if (d.runs) for (const r of d.runs) r.archive = true;

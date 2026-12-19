@@ -45,13 +45,19 @@ const paper=computed(()=>{
  <p v-for="v in paper.missing" :key="v.s.id">需自备「{{v.s.name}}」{{v.gap}} 件 · 未勾选打印</p>
  <details v-for="b in paper.boards" :key="b.id">
   <summary>{{b.width}} × {{b.height}} mm 版图 · 每份 {{b.pages.length}} 页 × {{b.total}} 份 · 查看拼接</summary>
-  <small>深色区域为摆件占位，空页可保留作拼接定位。相邻页重叠 6 mm。</small>
+  <small>色块为摆件占位，虚线是拼接中线，空页可保留作拼接定位。按 R 行、C 列拼放，TOP 朝上。相邻页重叠 6 mm，短线标在重叠区中间，对齐短线后再粘合。</small>
   <div class="mapGrid" :style="{gridTemplateColumns:'repeat('+b.pages[0].nx+',minmax(66px,1fr))'}">
    <div v-for="(p,i) in b.pages" :key="i">
     <svg :viewBox="[p.x,p.y,p.w,p.h].join(' ')" width="100%" style="background:#fff;overflow:hidden">
-      <rect v-for="(o,j) in b.objects" :key="j" :x="o.x" :y="o.y" :width="o.w" :height="o.h" fill="#508379" stroke="white"/>
+      <rect v-for="(o,j) in b.objects" :key="j" :x="o.x" :y="o.y" :width="o.w" :height="o.h"  :fill="b.cells[j]?.color==='#ffffff'?'#508379':b.cells[j]?.color" stroke="white"/>
+      <g stroke="#8e3b17" stroke-dasharray="2 1" stroke-width="0.75">
+        <line v-if="p.col" :x1="p.x+3" :x2="p.x+3" :y1="p.y" :y2="p.y+p.h"/>
+        <line v-if="p.col+1<p.nx" :x1="p.x+p.w-3" :x2="p.x+p.w-3" :y1="p.y" :y2="p.y+p.h"/>
+        <line v-if="p.row" :x1="p.x" :x2="p.x+p.w" :y1="p.y+3" :y2="p.y+3"/>
+        <line v-if="p.row+1<p.ny" :x1="p.x" :x2="p.x+p.w" :y1="p.y+p.h-3" :y2="p.y+p.h-3"/>
+      </g>
     </svg>
-    第 {{i+1}} 页 {{b.objects.some(o=>o.x<p.x+p.w&&o.y<p.y+p.h&&o.x+o.w>p.x&&o.y+o.h>p.y)?'':'· 仅标记'}}
+    第 {{i+1}} 页 · R{{p.row+1}} C{{p.col+1}} {{b.objects.some(o=>o.x<p.x+p.w&&o.y<p.y+p.h&&o.x+o.w>p.x&&o.y+o.h>p.y)?'':'· 仅标记'}}
    </div>
   </div>
  </details>

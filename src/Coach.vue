@@ -46,6 +46,22 @@ function end(n: number, text: string): Tip {
 const tip = computed<Tip>(() => {
   const d = props.d,
     t = d.tool;
+  if(props.lesson===3){
+    const a=d.atlas;
+    if(d.runs?.some(r=>r.kind==="tileMade"))
+      return end(3,"打开 PDF，按 100% 打印。让 R1 C1 与 R1 C2 的 6 mm 重叠区对齐，粘成一张版图。");
+    if(!a || a.tiles.length<2)return end(0,"练习材料已更改。可从操作指南重新开始，当前作品会保留。");
+    if(!a.square.includes(a.tiles[0].id)){
+      if(t!==7)return go(0,"先回到方形版图。","回到版图",7);
+      return show(0,"选「港口」，点一个空格。浅黄色格子是玩家的出发点。","找到首格","port");
+    }
+    if(!a.square.includes(a.tiles[1].id)||a.square.some(id=>!id)){
+      if(t!==7)return go(1,"回版图补齐海面。","回到版图",7);
+      return show(1,"选「海面」，再点「填充空格」。若已经铺满，点击任一多余的港口改成海面。","找到海面","sea");
+    }
+    if(t!==4)return go(2,"到制作清单展开「查看拼接」，核对行列和重叠位置。","去制作清单",4);
+    return show(3,"展开「查看拼接」，按从左到右的次序核对，再点「板块与版图 PDF」。","找到版图 PDF","atlas-pdf");
+  }
   if (props.lesson === 0) {
     const p = d.items[0];
     if (!p)

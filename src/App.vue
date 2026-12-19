@@ -183,9 +183,15 @@ function help(){
 }
 function learn(i:number){
   guideOpen.value=false;
-  const d=i===0 ? create(0) : beacons();
+  const d=i===3 ? create(7) : i===0 ? create(0) : beacons();
   d.title="练习 · "+paths[i].name;
-  d.tool=[0,2,6][i];
+  d.tool=[0,2,6,7][i];
+  if(i===3){
+    const harbor=tile("square"),sea=tile("square");
+    Object.assign(harbor,{title:"港口",color:"#ffe5b6",n:0});
+    Object.assign(sea,{title:"海面",color:"#d1e6f4",n:0});
+    d.atlas={...blank(),grids:{square:{cols:6,rows:4,size:40}},tiles:[harbor,sea]};
+  }
   open(d);
   lesson.value=i;
   try{localStorage.setItem("otgs.lesson."+d.id,String(i))}catch{}
@@ -316,6 +322,13 @@ function promote(batch: Piece[], shape: Shape) {
 }
 const Resources = defineAsyncComponent(() => import("./Resources.vue"));
 const resourcesOpen = ref(false);
+function fromChecklist(text:string){
+  const d=create(2);
+  d.title="桌游设计检查清单";
+  d.rules=text;
+  resourcesOpen.value=false;
+  open(d);
+}
 function fromResource(m: import("./model").Method) {
   const d = create(9);
   d.title = m.name + " · 构思";
@@ -780,7 +793,7 @@ function open(d: Draft) {
   lesson.value=-1;
   try{
     const saved=localStorage.getItem("otgs.lesson."+d.id);
-    if(saved && /^[012]$/.test(saved)) lesson.value=Number(saved);
+    if(saved && /^[0123]$/.test(saved)) lesson.value=Number(saved);
   }catch{}
   drawer.value = "";
   inspect.value = -1;
@@ -1430,6 +1443,7 @@ function selectCard(p: Piece) {
     v-if="resourcesOpen"
     @close="resourcesOpen = false"
     @use="fromResource"
+    @collect="fromChecklist"
   />
   <StudioMenu @properties="showProperties" @review="review=true" @objects="shelf=true" @help="help" :enabled="enabled" @settings="showAssistant(true)" @assist="showAssistant()"
     ref="menu"
@@ -2095,7 +2109,7 @@ function selectCard(p: Piece) {
           <strong>{{ chance }}</strong>
         </article></template
       >
-      <Methods
+      <Methods @collect="fromChecklist"
         @issue="locate"
         v-if="doc.tool === 9"
         :d="doc"

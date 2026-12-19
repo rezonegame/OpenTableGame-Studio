@@ -7,7 +7,7 @@ import Resources from "./Resources.vue";
 import { methods, insert } from "./methods";
 import type { Draft, Method, Piece } from "./model";
 const props = defineProps<{ d: Draft }>();
-const emit = defineEmits<{ board: [p: Piece]; issue: [p: Piece]; lab: [] }>();
+const emit = defineEmits<{ collect:[text:string]; board: [p: Piece]; issue: [p: Piece]; lab: [] }>();
 const browsing = ref(false),
   mode = ref(props.d.exercises?.length ? 1 : 0),
   name = ref(""),
@@ -97,7 +97,7 @@ function create() {
 }
 </script>
 <template>
-  <Resources v-if="browsing" @use="take" @close="browsing = false" />
+  <Resources v-if="browsing" @collect="text=>emit('collect',text)" @use="take" @close="browsing = false" />
   <div class="actions">
     <button data-studio="头脑风暴" :aria-pressed="!mode" @click="mode = 0">头脑风暴</button
     ><button data-studio="引导练习" :aria-pressed="mode===1" @click="mode = 1">引导练习</button

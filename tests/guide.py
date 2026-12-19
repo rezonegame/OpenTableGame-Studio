@@ -3,7 +3,7 @@ from pathlib import Path
 from playwright.sync_api import sync_playwright, expect
 import sys
 root = Path(__file__).resolve().parents[1]
-out = root/"output/0.9.7"
+out = root/"output/0.9.8"
 out.mkdir(parents=True,exist_ok=True)
 html=Path(sys.argv[1]) if len(sys.argv)>1 else root/"portable/index.html"
 with sync_playwright() as pw:

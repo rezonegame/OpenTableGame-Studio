@@ -18,7 +18,7 @@ const pack = parsePack(
   ),
 );
 test("Offline catalog, search, star filtering and independent method copies", () => {
-  assert.equal(parsePack(JSON.stringify(core)).entries.length, 38);
+  assert.equal(parsePack(JSON.stringify(core)).entries.length, 50);
   const s = install(empty(), pack);
   const [e] = find(catalog(s), "节奏 等待", "诊断", pack.id);
   assert.equal(e.name, "回合空档观察");

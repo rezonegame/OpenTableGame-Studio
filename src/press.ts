@@ -5,7 +5,10 @@ export const flips = {
   long: "双面 · 长边翻转",
   short: "双面 · 短边翻转",
 };
-export type Press = { flip: keyof typeof flips; bleed: number; marks: boolean };
+export type Press = { flip: keyof typeof flips; bleed: number; marks: boolean;
+  // Measured back error in mm, viewed through the front of the sheet.
+  offset?: { x:number; y:number; flip:"long"|"short" };
+};
 export function defaults(): Press {
   return { flip: "single", bleed: 0, marks: false };
 }
@@ -18,7 +21,10 @@ export function validPress(p?: Press) {
       Number.isInteger(p.bleed) &&
       p.bleed >= 0 &&
       p.bleed <= 5 &&
-      typeof p.marks === "boolean")
+      typeof p.marks === "boolean" &&
+      (p.offset === undefined || (!!p.offset &&
+        (p.offset.flip === "long" || p.offset.flip === "short") &&
+        [p.offset.x,p.offset.y].every(v=>Number.isFinite(v) && Math.abs(v)<=3))))
   );
 }
 export function baseBack(): Layout {
@@ -111,4 +117,23 @@ export function pageCount(
     index += n;
   }
   return sheets;
+}
+
+// A long-edge turn mirrors X, a short-edge turn mirrors Y. Compensate in
+// front-view coordinates first, then map the correction to the printed back.
+export function compensate(pos:{x:number;y:number},settings:Press){
+  const o=settings.offset;
+  if(!o || settings.flip!==o.flip)return pos;
+  const sign=settings.flip==="long"?1:-1;
+  return {x:pos.x+sign*o.x,y:pos.y-sign*o.y};
+}
+export function selectPages(input:string,total:number){
+  const selected=new Set<number>();
+  for(const item of input.trim().split(/[,，]/)){
+    const match=/^\s*(\d+)(?:\s*[-–]\s*(\d+))?\s*$/.exec(item);
+    const start=Number(match?.[1]), end=Number(match?.[2]??start);
+    if(!match||start<1||end<start||end>total)throw Error("页码应在 1 至 "+total+" 之间，例如 1,3-4");
+    for(let i=start;i<=end;i++)selected.add(i-1);
+  }
+  return [...selected].sort((a,b)=>a-b);
 }

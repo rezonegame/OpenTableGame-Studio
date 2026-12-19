@@ -130,6 +130,7 @@ watchEffect(() => {
         <span v-if="capacity"> · 每面最多 {{ capacity }} 张</span>
         <p v-if="error" role="alert">{{ error }}</p>
         <p>
+          <span v-if="settings.offset && settings.offset.flip===settings.flip">背面已按水平 {{settings.offset.x}}、垂直 {{settings.offset.y}} mm 偏差修正。换打印机请先在「试印与校准」中清除或重测。</span>
           正反页交替输出。请按所选翻边方式双面打印，先试印一张检查对位。可在卡牌设计中编辑牌背。
         </p>
       </div>

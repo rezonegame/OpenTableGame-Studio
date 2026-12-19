@@ -174,7 +174,8 @@ function remove() {
         v-for="t in list"
         :key="t.id"
         :style="{ background: t.color }"
-        :class="{ active: selected === t && !erase }"
+        :data-guide="t===list[1]?'sea':undefined"
+          :class="{ active: selected === t && !erase }"
         @click="
           id = t.id;
           erase = false;
@@ -197,6 +198,7 @@ function remove() {
             v-for="(v, i) in cells"
             :key="i"
             :style="style(i)"
+            :data-guide="i===0?'port':undefined"
             :aria-label="'格位 ' + (i + 1)"
             @click="cells[i] = erase ? '' : selected?.id || ''"
             @mouseenter="

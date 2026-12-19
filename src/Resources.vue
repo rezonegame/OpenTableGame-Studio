@@ -3,7 +3,7 @@ import { ref, onMounted, computed, watch } from "vue";
 import { invoke } from "@tauri-apps/api/core";
 import { desktop, output } from "./io";
 import {
-  core,
+  checklist, core,
   empty,
   parsePack,
   install,
@@ -17,7 +17,7 @@ import {
 } from "./resources";
 import type { Method } from "./model";
 defineProps<{ pairing?: boolean }>();
-const emit = defineEmits<{ close: []; use: [m: Method] }>();
+const emit = defineEmits<{ close: []; collect:[text:string]; use: [m: Method] }>();
 const dialog = ref<HTMLDialogElement>(),
   input = ref<HTMLInputElement>();
 const shelf = ref(empty()),
@@ -45,6 +45,25 @@ const hits = computed(() =>
 const current = computed(
   () => hits.value.find((x) => x.key === selected.value) ?? hits.value[0],
 );
+const picks=ref<string[]>([]);
+const chosen=computed(()=>{
+  const map=new Map(all.value.map(e=>[e.key,e]));
+  return picks.value.flatMap(k=>map.get(k)??[]);
+});
+const listText=computed(()=>checklist(chosen.value));
+const related=computed(()=>{
+  const active=current.value;
+  if(!active)return [];
+  return all.value.filter(e=>e.key!==active.key && e.tags.some(t=>active.tags.includes(t))).slice(0,4);
+});
+function topic(tag:string){
+  clear();q.value=tag;
+}
+async function downloadList(){
+  try{
+    if(await output("桌游设计检查清单","md",listText.value))notice.value="已提交清单导出。";
+  }catch(e){notice.value=String(e)}
+}
 const storage = "otgs.resources";
 onMounted(async () => {
   dialog.value!.showModal();
@@ -220,6 +239,19 @@ function take() {
       </div>
     </section>
     <template v-else>
+      <div class="topics">
+        <button v-for="tag in ['纸样','新手','试玩','资源','版图']" :key="tag" @click="topic(tag)">{{tag}}</button>
+        <button @click="clear">全部资料</button>
+      </div>
+      <details class="bundle" v-if="chosen.length">
+        <summary>本次清单 · {{chosen.length}} 项 · 查看与导出</summary>
+        <p>关闭资料库前，请保存为文档或导出。资料包停用后已创建的文档仍可编辑。</p>
+        <button v-for="e in chosen" :key="e.key" @click="picks=toggle(picks,e.key)" :aria-label="'从清单移除'+e.name">{{e.name}} ×</button>
+        <div class="topics">
+          <button v-if="!pairing" class="primary" @click="emit('collect',listText)">新建检查文档</button>
+          <button @click="downloadList">导出清单 Markdown</button>
+        </div>
+      </details>
       <div class="filters">
         <input
           type="search"
@@ -257,7 +289,7 @@ function take() {
             @click="selected = e.key"
           >
             <span>{{ e.kind }}</span
-            >{{ e.name }}{{ shelf.stars.includes(e.key) ? " ★" : "" }}
+            >{{ e.name }}{{ picks.includes(e.key) ? " ✓" : "" }}{{ shelf.stars.includes(e.key) ? " ★" : "" }}
           </button>
           <button v-if="limit < hits.length" @click="limit += 60">
             显示更多
@@ -297,10 +329,13 @@ function take() {
             </h4>
             <p>{{ p }}</p>
           </div>
+          <button @click="picks=toggle(picks,current.key)">{{picks.includes(current.key)?"移出本次清单":"加入本次清单"}}</button>
           <button class="primary" @click="take">
             {{ pairing ? "与此资料组合" : "用作构思模板" }}
           </button>
           <small>创建可编辑副本，后续修改不会影响资料库。</small>
+          <h4 v-if="related.length">相关资料</h4>
+          <button class="tag" v-for="e in related" :key="e.key" @click="clear(); $nextTick(()=>selected=e.key)">{{e.name}}</button>
         </section>
         <section v-else class="detail">
           <p>没有匹配的资料。</p>
@@ -360,7 +395,7 @@ select {
   display: grid;
   grid-template-columns: minmax(190px, 32%) 1fr;
   gap: 20px;
-  height: calc(100% - 110px);
+  height: calc(100% - 188px);
   min-height: 260px;
 }
 section {
@@ -429,5 +464,19 @@ small {
   padding: 14px;
   border-radius: 12px;
   background: #e3f4ed;
+}
+.topics{display:flex;flex-wrap:wrap;gap:5px;margin:10px 0}
+.topics button,.bundle button{font-size:13px;padding:7px 10px;white-space:normal}
+.bundle{background:#e9f3ee;padding:10px;border-radius:10px}
+.bundle summary{cursor:pointer;color:#105745;font-weight:600}
+@media(max-width:680px){
+.resources{padding:12px}
+.split{display:block;height:auto}
+.results{border:0;max-height:24dvh;padding-right:0;margin-bottom:10px}
+.detail{padding:12px}
+.detail button{white-space:normal;max-width:100%}
+.filters input{flex-basis:100%}
+.filters select{max-width:46%}
+.topics button{min-height:36px}
 }
 </style>

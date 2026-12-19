@@ -47,7 +47,7 @@ function done() {
       v-if="result.rows.some((r) => r.total) && !(d.setup && problem(d.setup))"
       class="actions"
     >
-      <button :disabled="busy" @click="$emit('print', false)">
+      <button data-guide="atlas-pdf" :disabled="busy" @click="$emit('print', false)">
         板块与版图 PDF</button
       ><button
         class="primary"

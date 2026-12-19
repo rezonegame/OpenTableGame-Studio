@@ -17,7 +17,7 @@
 }
 .firstSteps {
   display: grid;
-  grid-template-columns: auto repeat(3, minmax(0, 1fr));
+  grid-template-columns: auto repeat(4, minmax(0, 1fr));
   align-items: center;
   gap: 12px;
   margin: 15px 0;
@@ -60,7 +60,7 @@
     top: calc(var(--top) + var(--coach, 0px));
   }
   .firstSteps {
-    grid-template-columns: repeat(3, minmax(0, 1fr));
+    grid-template-columns: repeat(2, minmax(0, 1fr));
     gap: 7px;
     padding: 10px;
   }

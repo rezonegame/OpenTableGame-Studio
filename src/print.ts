@@ -1,8 +1,8 @@
-import { backFace, defaults, sheetGrid, slot } from "./press";
+import { compensate, selectPages, type Press, backFace, defaults, sheetGrid, slot } from "./press";
 import { expand } from "./layout";
 import { draw, ready } from "./draw";
 import { tokenPlan, problem } from "./setup";
-import { PDFDocument, type PDFImage, type PDFPage } from "pdf-lib";
+import { rgb, PDFDocument, type PDFImage, type PDFPage } from "pdf-lib";
 import { manifest, resolved, type Draft } from "./model";
 const mm = 72 / 25.4;
 // Reflect the outer artwork into the bleed without scaling the trimmed face.
@@ -61,13 +61,13 @@ function place(
       line(u, v + j * (b + 0.4), 0, j * 1.8);
     }
 }
-export async function sheet(d: Draft, only: boolean) {
+export async function sheet(d: Draft, only: boolean, proof=false) {
   if (d.setup && problem(d.setup)) throw Error(problem(d.setup));
   const pdf = await PDFDocument.create();
   const rows = manifest(d);
   const total = rows.reduce((s, r) => s + (only ? r.n : r.total), 0);
   if (!total) throw Error("没有要打印的卡牌");
-  if (total > 1200) throw Error("单次最多输出 1200 张，请分批制作");
+  if (!proof && total > 1200) throw Error("单次最多输出 1200 张，请分批制作");
   const settings = d.press ?? defaults(),
     duplex = settings.flip !== "single",
     border = !settings.marks && !settings.bleed;
@@ -78,9 +78,10 @@ export async function sheet(d: Draft, only: boolean) {
     last = "";
   const c = document.createElement("canvas");
   let rendered = 0;
-  for (const { p, n, total: count } of rows) {
+  cards: for (const { p, n, total: count } of rows) {
     const copies = only ? n : count;
     if (!copies) continue;
+    if(proof && last && last !== (p.layout?.width??63)+"x"+(p.layout?.height??88))break;
     if (rendered++ % 4 === 0) await new Promise((r) => setTimeout(r, 0));
     const layout = expand(d, p);
     const { width: w, height: h } = layout ?? { width: 63, height: 88 };
@@ -158,13 +159,14 @@ export async function sheet(d: Draft, only: boolean) {
         place(
           reverse!,
           back,
-          slot(box, index, settings.flip),
+          compensate(slot(box, index, settings.flip),settings),
           w,
           h,
           settings.bleed,
           settings.marks,
         );
       index++;
+      if(proof && index===box.per)break cards;
     }
   }
   return pdf.save({ objectsPerTick: 30 });
@@ -245,6 +247,17 @@ export async function atlasPdf(d: Draft, only: boolean) {
     boards.flatMap((r) => Array<typeof r>(count(r)).fill(r)),
   );
 }
+export async function boardProof(d:Draft,id:string,range:string){
+  const board=plan(d).boards.find(b=>b.id===id);
+  if(!board)throw Error("版图已更改，请重新选择");
+  const pages=selectPages(range,board.pages.length).map(i=>board.pages[i]);
+  return compose(d,[],[{...board,pages}]);
+}
+export async function partProof(d:Draft,id:string){
+  const t=d.atlas?.tiles.find(t=>t.id===id);
+  if(!t)throw Error("请重新选择配件");
+  return compose(d,[t],[]);
+}
 async function compose(
   d: Draft,
   list: Tile[],
@@ -295,7 +308,18 @@ async function compose(
       const p = page(),
         left = (210 - s.w) / 2,
         bottom = (297 - s.h) / 2;
-      if (b.pages.length > 1) {
+      if (s.nx*s.ny > 1) {
+        // Edge ticks at the center of each shared 6 mm strip, outside artwork.
+        const tick=(x:number,y:number,dx:number,dy:number)=>p.drawLine({
+          start:{x:(left+x)*mm,y:(bottom+y)*mm},
+          end:{x:(left+x+dx)*mm,y:(bottom+y+dy)*mm},thickness:0.6});
+        for(const x of [...(s.col?[3]:[]),...(s.col+1<s.nx?[s.w-3]:[])]){
+          tick(x,0,0,-3);tick(x,s.h,0,3);
+        }
+        for(const y of [...(s.row?[s.h-3]:[]),...(s.row+1<s.ny?[3]:[])]){
+          tick(0,y,-3,0);tick(s.w,y,3,0);
+        }
+        p.drawText("R"+(s.row+1)+" C"+(s.col+1)+"    "+(s.row*s.nx+s.col+1)+"/"+(s.nx*s.ny)+"    TOP", {x:16*mm,y:290*mm,size:8});
         p.drawText(
           s.row +
             1 +
@@ -347,6 +371,62 @@ async function compose(
       }
       p.pushOperators(popGraphicsState());
     }
+  }
+  return pdf.save();
+}
+
+// Calibration targets use the same flip and correction as actual card backs.
+export async function calibration(settings:Press){
+  const pdf=await PDFDocument.create();
+  for(const back of settings.flip==="single"?[false]:[false,true]){
+    const p=pdf.addPage([210*mm,297*mm]);
+    const line=(x:number,y:number,u:number,v:number,thickness=0.45)=>p.drawLine({
+      start:{x:x*mm,y:(297-y)*mm},end:{x:u*mm,y:(297-v)*mm},thickness});
+    const label=(text:string,x:number,y:number,size=10)=>p.drawText(text,{x:x*mm,y:(297-y)*mm,size});
+    label("OpenTableGame Studio    /    A4   100%    /    "+(back?"BACK":"FRONT")+"    /    "+settings.flip,20,20,13);
+    const strip=document.createElement("canvas");
+    strip.width=1800;strip.height=220;
+    const ctx=strip.getContext("2d")!;
+    ctx.fillStyle="#17463d";
+    ctx.font="bold 43px sans-serif";
+    const mode=settings.flip==="long"?"长边翻转":settings.flip==="short"?"短边翻转":"单面";
+    ctx.fillText((back?"背面":"正面")+"  /  "+mode+"  ·  "+(back?"透光时从正面观察":"实际大小 100%"),12,52);
+    ctx.font="34px sans-serif";
+    ctx.fillText(back?"把纸翻回正面，先确认小方块落在左上角空框内。":"先量中间方框的宽高，均应为 100 mm。尺寸错误请关闭页面缩放。",12,123);
+    ctx.fillText(back?"若落在对角，请检查翻边方向。四角偏差不同请检查进纸。":
+      settings.flip==="single"?"沿上边与左边核对刻度，每小格 1 mm。":"透光读背面圆心相对十字的偏差，每格 1 mm。向右、向下为正。",12,184);
+    p.drawImage(await pdf.embedPng(strip.toDataURL()),{x:24*mm,y:208*mm,width:162*mm,height:19.8*mm});
+    if(settings.flip!=="single"){
+      const orient=back?compensate({x:settings.flip==="long"?151:59,y:settings.flip==="short"?255:42},settings):{x:59,y:42};
+      const r=back?1.5:5;
+      p.drawRectangle({x:(orient.x-r)*mm,y:(297-orient.y-r)*mm,width:2*r*mm,height:2*r*mm,
+        ...(back?{color:rgb(0,0,0)}:{borderColor:rgb(0,0,0),borderWidth:.5})});
+    }
+    if(!back){
+      label("100 mm",94,93);
+      label("100 mm",36,150);
+      for(let i=0;i<=100;i++){
+        const r=i%10===0?3:i%5===0?2:1;
+        line(55+i,98.5,55+i,98.5-r);
+        line(55,98.5+i,55-r,98.5+i);
+      }
+      p.drawRectangle({x:55*mm,y:98.5*mm,width:100*mm,height:100*mm,borderColor:rgb(0,0,0),borderWidth:0.5});
+      label("X  + right      Y  + down",81,218);
+      label("Measure from FRONT.  +  front cross     O  back ring",55,227);
+    }
+    for(const x of [32,178])for(const y of [42,255]){
+      if(back){
+        const center=compensate({x:settings.flip==="long"?210-x:x,y:settings.flip==="short"?297-y:y},settings);
+        p.drawCircle({x:center.x*mm,y:(297-center.y)*mm,size:2*mm,borderColor:rgb(0,0,0),borderWidth:1});
+      }else{
+        line(x-6,y,x+6,y);line(x,y-6,x,y+6);
+        for(let i=-5;i<=5;i++){
+          line(x+i,y-.55,x+i,y+.55);line(x-.55,y+i,x+.55,y+i);
+        }
+      }
+    }
+    const o=settings.offset;
+    label(o && o.flip===settings.flip?"Correction active (measured mm): X "+o.x+"   Y "+o.y:"No correction",20,278);
   }
   return pdf.save();
 }

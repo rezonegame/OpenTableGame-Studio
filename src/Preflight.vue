@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import Proof from "./Proof.vue";
 import PaperPlan from "./PaperPlan.vue";
 import { ref, computed } from "vue";
 import { manifest, resolved, type Draft, type Piece } from "./model";
@@ -120,6 +121,7 @@ function locate(id: string) {
 </script>
 <template>
   <PaperPlan :d="d"/>
+  <Proof :key="d.id" :d="d"/>
   <details class="studioBox">
     <summary>
       印前检查 {{ checked && checked !== key ? "· 已过期" : "" }}

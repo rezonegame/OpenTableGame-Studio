@@ -53,19 +53,10 @@ export function readRelease(
     typeof release.body === "string"
       ? release.body.split("## 更新说明").at(-1)!.trim()
       : "";
-  const next = /^(\d+\.\d+\.\d+)\b/.exec(notes)?.[1];
-  if (build > 0) {
-    if (latest <= build) return null;
-  } else {
-    // Local builds have no Actions run number.
-    if (!next) throw invalid;
-    const current = version.split(".").map(Number);
-    const delta = next
-      .split(".")
-      .map((n, i) => Number(n) - current[i])
-      .find((v) => v !== 0);
-    if (!delta || delta < 0) return null;
-  }
+  const next = notes.split(/\s+/,1)[0];
+  const order = releaseOrder(next,version);
+  if(order===undefined)throw invalid;
+  if(order<0 || (order===0 && (!build || latest<=build)))return null;
   return {
     build: latest,
     version: next,
@@ -96,4 +87,18 @@ export async function checkPortable(
   } finally {
     clearTimeout(timer);
   }
+}
+
+// Match the published Studio version formats. Never drop a pre-release suffix.
+export function releaseOrder(candidate:string,installed:string){
+  const parse=(s:string)=>{
+    const m=/^(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)(?:-(alpha|beta|rc)\.(0|[1-9]\d*))?$/.exec(s);
+    if(!m)return;
+    const fields=[Number(m[1]),Number(m[2]),Number(m[3]),
+      ["alpha","beta","rc",undefined].indexOf(m[4]),Number(m[5]??0)];
+    if(fields.every(Number.isSafeInteger))return fields;
+  };
+  const a=parse(candidate),b=parse(installed);
+  if(!a||!b)return;
+  return a.map((x,i)=>x-b[i]).find(n=>n!==0)??0;
 }

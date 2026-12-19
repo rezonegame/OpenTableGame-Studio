@@ -44,3 +44,15 @@ test("Ignore drafts, missing assets and links that leave the expected repository
     );
   }
 });
+
+test("Preserve RC labels, order candidates numerically and never offer a downgrade",()=>{
+  const read=(value,installed,build=0)=>readRelease({...release,body:"## 更新说明\n"+value+" · notes"},channel,build,installed);
+  const rc="1.0.0-rc.1";
+  assert.equal(read(rc,"0.9.9",41).version,rc);
+  assert.equal(read(rc,rc),null);
+  assert.equal(read("1.0.0-rc.10","1.0.0-rc.2").version,"1.0.0-rc.10");
+  assert.equal(read("1.0.0",rc).version,"1.0.0");
+  assert.equal(read(rc,"1.0.0",41),null);
+  assert.equal(read("0.9.9",rc,1),null);
+  for(const invalid of ["1.0.0-rc","1.0.0-rc.01","1.0.0-test.1","unknown"])assert.throws(()=>read(invalid,rc,10));
+});

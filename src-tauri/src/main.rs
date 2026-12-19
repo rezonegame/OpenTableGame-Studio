@@ -146,7 +146,7 @@ async fn export_file(
         if let Some(data) = archive {
             updates::atomic(&path, data.as_bytes())?;
         } else {
-            fs::write(path, bytes).map_err(|e| e.to_string())?;
+            updates::atomic(&path, &bytes)?;
         }
         return Ok(true);
     }
@@ -173,6 +173,7 @@ async fn read_stock(app: tauri::AppHandle) -> Result<String, String> {
 #[tauri::command]
 async fn write_stock(app: tauri::AppHandle, data: String) -> Result<(), String> {
     let _: Vec<serde_json::Value> = serde_json::from_str(&data).map_err(|e| e.to_string())?;
+    let _disk = disk_lock(&app)?;
     updates::atomic(&stock_path(&app)?, data.as_bytes())
 }
 fn library_path(app: &tauri::AppHandle) -> Result<PathBuf, String> {
@@ -196,6 +197,7 @@ async fn read_library(app: tauri::AppHandle) -> Result<String, String> {
 #[tauri::command]
 async fn write_library(app: tauri::AppHandle, data: String) -> Result<(), String> {
     let _: Vec<serde_json::Value> = serde_json::from_str(&data).map_err(|e| e.to_string())?;
+    let _disk = disk_lock(&app)?;
     updates::atomic(&library_path(&app)?, data.as_bytes())
 }
 fn resources_path(app: &tauri::AppHandle) -> Result<PathBuf, String> {
@@ -219,6 +221,7 @@ async fn read_resources(app: tauri::AppHandle) -> Result<String, String> {
 async fn write_resources(app: tauri::AppHandle, data: String) -> Result<(), String> {
     let _: serde_json::Map<String, serde_json::Value> =
         serde_json::from_str(&data).map_err(|e| e.to_string())?;
+    let _disk = disk_lock(&app)?;
     updates::atomic(&resources_path(&app)?, data.as_bytes())
 }
 
@@ -245,9 +248,19 @@ async fn read_versions(app: tauri::AppHandle, id: String) -> Result<String, Stri
 }
 
 #[tauri::command]
-async fn write_versions(app: tauri::AppHandle, id: String, data: String) -> Result<(), String> {
+async fn write_versions(app: tauri::AppHandle, id: String, data: String, expected: String) -> Result<(), String> {
+    let _disk = disk_lock(&app)?;
+    let path = versions_path(&app, &id)?;
+    let prior = match fs::read_to_string(&path) {
+        Ok(s) => s,
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => "[]".into(),
+        Err(e) => return Err(e.to_string()),
+    };
+    if expected != prior {
+        return Err("另一窗口更新了版本历史，请重新打开后再试".into());
+    }
     let _: Vec<serde_json::Value> = serde_json::from_str(&data).map_err(|e| e.to_string())?;
-    updates::atomic(&versions_path(&app, &id)?, data.as_bytes())
+    updates::atomic(&path, data.as_bytes())
 }
 fn main() {
     if updates::redirect() {

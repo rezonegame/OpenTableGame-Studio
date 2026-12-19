@@ -5,7 +5,7 @@ import { output } from "./io";
 import { bundle } from "./project";
 import { checkPortable, endpoints, type readRelease } from "./portableUpdate";
 
-const props = defineProps<{ home: boolean; docs: Draft[] }>();
+const props = defineProps<{ home: boolean; docs: Draft[]; blocked:string }>();
 const channel = import.meta.env.VITE_PORTABLE_CHANNEL;
 const build = Number(import.meta.env.VITE_PORTABLE_BUILD);
 const version = import.meta.env.VITE_APP_VERSION;
@@ -50,6 +50,18 @@ async function check() {
   } finally {
     busy.value = false;
   }
+}
+async function fullBackup(){
+  if(busy.value || props.blocked)return;
+  busy.value=true;
+  backupMessage.value="";
+  try{
+    const raw=await (await import("./backup")).backup(props.docs);
+    if(await output("Studio-"+new Date().toISOString().slice(0,10)+".archive","json",raw))
+      backupMessage.value="已请求下载整库备份。请确认文件保存成功，换版后在「备份与恢复」中恢复为副本。";
+  }catch(e){
+    backupMessage.value="整库导出未完成，请保留当前 HTML 和浏览器数据。"+String(e);
+  }finally{busy.value=false}
 }
 async function backup() {
   try {
@@ -101,6 +113,7 @@ async function backup() {
     </article>
     <section>
       <strong>更换 HTML 前，请先备份草稿</strong>
+      <p v-if="blocked" role="alert">{{blocked}}</p>
       <p>
         草稿保存在当前浏览器里。新文件可能无法直接读取旧草稿。建议先到启动台「备份与恢复」导出整库，换版后从同一入口恢复。请保留旧文件。如使用下方的简易项目包，请通过「项目与素材
         → 导入项目包」恢复。
@@ -110,7 +123,8 @@ async function backup() {
         {{ docs.length }} 份草稿合并为一个项目，不含版本历史和个人偏好。
       </p>
       <div class="actions">
-        <button v-if="docs.length" @click="backup">导出全部草稿</button>
+        <button class="primary" :disabled="busy || !!blocked" @click="fullBackup">导出整库备份</button>
+        <button v-if="docs.length" :disabled="busy" @click="backup">导出全部草稿</button>
         <a
           v-if="found"
           :href="links.download"

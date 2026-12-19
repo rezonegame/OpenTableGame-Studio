@@ -8,6 +8,7 @@ export function blobStore(key: string, data?: string | null): Promise<string> {
     request.onerror = () => reject(request.error);
     request.onsuccess = () => {
       const db = request.result;
+      try {
       const tx = db.transaction(
         "drafts",
         data === undefined ? "readonly" : "readwrite",
@@ -27,8 +28,9 @@ export function blobStore(key: string, data?: string | null): Promise<string> {
       };
       tx.onabort = () => {
         db.close();
-        reject(tx.error);
+        reject(tx.error??Error("大型草稿写入中断"));
       };
+      } catch(e) { db.close(); reject(e); }
     };
   });
 }

@@ -12,10 +12,13 @@ const importFile=ref<File>();
 import { ruleIssue, synchronize } from "./design";
 const Links = defineAsyncComponent(() => import("./Links.vue"));
 const Tabletop = defineAsyncComponent(() => import("./Tabletop.vue"));
-const folded = ref(localStorage.getItem("otgs.rail") === "1"),
+function preference(key:string){
+  try{return localStorage.getItem(key)}catch{return null}
+}
+const folded = ref(preference("otgs.rail") === "1"),
   hideProps = ref(false),
   queryDraft = ref("");
-watch(folded, (v) => localStorage.setItem("otgs.rail", v ? "1" : "0"));
+watch(folded, (v) => {try{localStorage.setItem("otgs.rail",v?"1":"0")}catch{}});
 const Play = defineAsyncComponent(() => import("./Play.vue"));
 const Rules = defineAsyncComponent(() => import("./Rules.vue"));
 const Analysis = defineAsyncComponent(() => import("./Analysis.vue"));
@@ -173,7 +176,7 @@ import { paths } from "./guide";
 const Guide = defineAsyncComponent(()=>import("./Guide.vue"));
 const ProfileAudit = defineAsyncComponent(()=>import("./ProfileAudit.vue"));
 const guideOpen=ref(false), compareOpen=ref(false), lesson=ref(-1);
-const muted=ref(localStorage.getItem("otgs.hideHints")==="1");
+const muted=ref(preference("otgs.hideHints")==="1");
 function setMuted(value:boolean){
   muted.value=value;
   try{localStorage.setItem("otgs.hideHints",value?"1":"0")}catch{}
@@ -601,8 +604,9 @@ onMounted(async () => {
     if (!doc.value && !writing.size) status.value = "本地草稿";
     if (desktop) await invoke("update_ready");
   } catch (e) {
+    storageIssue.value=true;
     status.value = "读取异常";
-    err(e);
+    err(desktop?e:"无法读取浏览器存储。请允许本地存储并重新打开 HTML。仍可编辑，请用「导出 JSON」保存作品。");
   }
 });
 type Failure = { d: Draft; data: string; reason: string; exported?: boolean };
@@ -610,6 +614,13 @@ const failures = shallowReactive(new Map<string, Failure>());
 const writing = shallowReactive(new Map<string, number>());
 const rescue = ref<HTMLDialogElement>();
 const rescueMessage = ref("");
+const storageIssue=ref(false);
+const updateBlock=computed(()=>{
+  if(storageIssue.value || damaged.length)return "草稿库读取异常，请先检查受影响的草稿并备份。";
+  if(failures.size)return "有未保存的草稿，请先在「保存与恢复」处理，避免换版丢失内容。";
+  if(writing.size || status.value==="待保存" || status.value==="正在读取")return "请等待草稿读取和保存完成。";
+  return "";
+});
 const unprotected = computed(() => [...failures.values()].some(f => !f.exported));
 const reviewing=ref(false);
 const comparison=shallowRef<{failure: Failure; latest: Awaited<ReturnType<typeof readLatest>>; plan?: ReturnType<typeof reconcile>}>();
@@ -697,7 +708,7 @@ function persist(d: Draft, data = before) {
   }, e => {
     if (writing.get(id) !== v) return;
     rescueMessage.value = "";
-    const reason = String(e).includes("外部更改") ? "原稿已在外部更改。本窗口的修改尚未保存。" : String(e).includes("Quota") ? "存储空间不足，请导出副本再清理空间。" : String(e);
+    const reason = !desktop && (storageIssue.value || String(e).includes("SecurityError")) ? "浏览器无法保存草稿，请导出救援副本并检查本地存储权限。" : String(e).includes("外部更改") ? "原稿已在外部更改。本窗口的修改尚未保存。" : String(e).includes("Quota") ? "存储空间不足，请导出副本再清理空间。" : String(e);
     failures.set(id, { d, data, reason });
   }).finally(() => {
     if (writing.get(id) !== v) return;
@@ -769,7 +780,7 @@ function history(back: boolean) {
 }
 const mac = navigator.platform.includes("Mac");
 const menu = ref<InstanceType<typeof StudioMenu>>();
-const prefs = ref(preferences(localStorage.getItem("otgs.space")));
+const prefs = ref(preferences(preference("otgs.space")));
 watch(
   prefs,
   (v) => {
@@ -1105,7 +1116,7 @@ function resizePanel(e: PointerEvent) {
   };
 }
 try {
-  const w=localStorage.getItem("studio.panel");
+  const w=preference("studio.panel");
   if(w && /^\d+px$/.test(w))applyPanel(parseInt(w));
 } catch {}
 const targetMove = ref<{ stage: number; action: number }>();
@@ -1449,8 +1460,8 @@ function selectCard(p: Piece) {
       </button>
       <button class="primary" @click="exportDoc('json')">导出 JSON</button>
     </template>
-    <Updates v-if="desktop" :home="!doc" />
-    <PortableUpdates v-else :home="!doc" :docs="docs" />
+    <Updates v-if="desktop" :home="!doc" :blocked="updateBlock" />
+    <PortableUpdates v-else :home="!doc" :docs="docs" :blocked="updateBlock" />
   </header>
   <button v-if="failures.size" class="saveAlert" @click="showRescue">
     {{ failures.size }} 份草稿保存失败 · 查看

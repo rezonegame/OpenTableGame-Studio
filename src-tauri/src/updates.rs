@@ -42,10 +42,20 @@ fn root() -> PathBuf {
         .join("versions")
 }
 pub(crate) fn atomic(path: &Path, data: &[u8]) -> Result<()> {
-    fs::create_dir_all(path.parent().unwrap()).map_err(err)?;
-    let tmp = path.with_extension(format!("{}.tmp", now()));
-    fs::write(&tmp, data).map_err(err)?;
-    fs::rename(tmp, path).map_err(err)
+    use std::io::Write;
+    static SEQ: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
+    let parent = path.parent().ok_or("缺少文件目录")?;
+    fs::create_dir_all(parent).map_err(err)?;
+    let tmp = parent.join(format!(".studio-{}-{}-{}.tmp", std::process::id(), now(),
+        SEQ.fetch_add(1, Ordering::Relaxed)));
+    let mut file = fs::OpenOptions::new().create_new(true).write(true).open(&tmp).map_err(err)?;
+    let result = file.write_all(data).and_then(|_| file.sync_all());
+    drop(file);
+    if let Err(e) = result.and_then(|_| fs::rename(&tmp, path)) {
+        let _ = fs::remove_file(&tmp);
+        return Err(err(e));
+    }
+    Ok(())
 }
 fn hash(data: &[u8]) -> String {
     hex::encode(digest::digest(&digest::SHA256, data))
@@ -359,36 +369,48 @@ pub async fn update_check(
     *FOUND.lock().unwrap() = Some((m.clone(), source));
     Ok(Some(m))
 }
-fn backup(app: &tauri::AppHandle) -> Result<()> {
-    let dest = root()
-        .join("backups")
-        .join(format!("{}-{}", build(), now()));
-    fs::create_dir_all(&dest).map_err(err)?;
-    let stock = crate::stock_path(app)?;
-    if stock.try_exists().map_err(err)? {
-        let bytes = fs::read(stock).map_err(err)?;
-        let path = dest.join("inventory.json");
-        fs::write(&path, &bytes).map_err(err)?;
-        if fs::read(path).map_err(err)? != bytes {
-            return Err("配件库备份校验失败".into());
-        }
-    }
-    for entry in fs::read_dir(crate::folder(app)?).map_err(err)? {
-        let path = entry.map_err(err)?.path();
-        if path.extension().and_then(|e| e.to_str()) == Some("json") {
-            let data = fs::read(&path).map_err(err)?;
+fn backup_files(base: &Path, dest: &Path) -> Result<()> {
+    fn copy_checked(src: &Path, path: &Path, draft: bool) -> Result<()> {
+        let data = fs::read(src).map_err(err)?;
+        if draft {
             let value: serde_json::Value = serde_json::from_slice(&data).map_err(err)?;
             if value["version"] != 1 {
                 return Err("存在不兼容的草稿，升级已暂停".into());
             }
-            let p = dest.join(path.file_name().unwrap());
-            fs::write(&p, &data).map_err(err)?;
-            if fs::read(p).map_err(err)? != data {
-                return Err("草稿备份校验失败".into());
+        }
+        atomic(path, &data)?;
+        if fs::read(path).map_err(err)? != data {
+            return Err("备份复核失败，已取消版本切换".into());
+        }
+        Ok(())
+    }
+    fs::create_dir_all(dest).map_err(err)?;
+    for name in ["inventory.json", "personal-library.json", "design-resources.json"] {
+        let src = base.join(name);
+        if src.try_exists().map_err(err)? {
+            copy_checked(&src, &dest.join(name), false)?;
+        }
+    }
+    for name in ["drafts","draft-history"] {
+        let from = base.join(name);
+        if !from.try_exists().map_err(err)? { continue; }
+        let draft = name == "drafts";
+        let to = if draft { dest.to_path_buf() } else { dest.join(name) };
+        for entry in fs::read_dir(from).map_err(err)? {
+            let entry = entry.map_err(err)?;
+            if entry.path().extension().and_then(|e| e.to_str()) == Some("json") {
+                copy_checked(&entry.path(), &to.join(entry.file_name()), draft)?;
             }
         }
     }
-    Ok(())
+    // Only mark a snapshot complete once every file has been read back.
+    atomic(&dest.join("COMPLETE"), VERSION.as_bytes())
+}
+fn backup(app: &tauri::AppHandle) -> Result<()> {
+    let _disk = crate::disk_lock(app)?;
+    let dir = crate::folder(app)?;
+    let dest = root().join("backups").join(format!("{}-{}-{}",build(),now(),std::process::id()));
+    backup_files(dir.parent().ok_or("无法定位本机资料")?, &dest)
 }
 async fn install(app: &tauri::AppHandle, expected: Option<Meta>) -> Result<()> {
     let n = if let Some(want) = expected {
@@ -508,5 +530,31 @@ mod tests {
         assert!(check_bytes(&m, b"edit").is_err());
         m.target = "wrong".into();
         assert!(verify(sign(&m).as_bytes(), &key).is_err());
+    }
+}
+
+#[cfg(test)]
+mod backup_checks {
+    use super::*;
+    #[test]
+    fn checked_backup_includes_history_and_excludes_incomplete_files() {
+        let root = std::env::temp_dir().join(format!("studio-backup-{}-{}",std::process::id(),now()));
+        let base = root.join("data");
+        let dest = root.join("snapshot");
+        atomic(&base.join("drafts/test.json"),br#"{"version":1}"#).unwrap();
+        for name in ["inventory.json","personal-library.json","design-resources.json","draft-history/test.json"] {
+            atomic(&base.join(name),b"[]").unwrap();
+        }
+        atomic(&base.join("drafts/unfinished.tmp"),b"partial").unwrap();
+        backup_files(&base,&dest).unwrap();
+        for name in ["inventory.json","personal-library.json","design-resources.json","draft-history/test.json","test.json","COMPLETE"] {
+            assert!(dest.join(name).is_file());
+        }
+        assert!(!dest.join("unfinished.tmp").exists());
+        atomic(&base.join("drafts/test.json"),b"broken").unwrap();
+        assert!(backup_files(&base,&root.join("failed")).is_err());
+        assert!(!root.join("failed/COMPLETE").exists());
+        assert_eq!(fs::read(dest.join("test.json")).unwrap(),br#"{"version":1}"#);
+        fs::remove_dir_all(root).unwrap();
     }
 }

@@ -51,7 +51,7 @@ with sync_playwright() as pw, tempfile.TemporaryDirectory() as folder, Threading
         window.__TAURI_INTERNALS__ = {
           metadata:{currentWindow:{label:"main"}}, transformCallback:()=>1,
           invoke:async(cmd,args)=>{
-            if(cmd==="update_info")return {version:"0.9.9",build:45,channel:"nightly"};
+            if(cmd==="update_info")return {version:"1.0.0-rc.1",build:46,channel:"nightly"};
             if(cmd==="read_drafts")return [];
             window.files ??= {};
             const key=cmd.slice(cmd.indexOf("_")+1)+(args?.id||"");

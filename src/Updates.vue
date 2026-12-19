@@ -2,7 +2,8 @@
 import { ref, onMounted, watch } from "vue";
 import { invoke } from "@tauri-apps/api/core";
 import { flushWrites } from "./io";
-defineProps<{ home: boolean }>();
+import { flushVersions } from "./versions";
+const props=defineProps<{ home: boolean; blocked:string }>();
 type Meta = {
   version: string;
   channel: string;
@@ -16,8 +17,10 @@ const info = ref<{
   rollback: boolean;
   channel: string;
 }>();
-const channel = ref(localStorage.getItem("studio.channel") || "");
-const auto = ref(localStorage.getItem("studio.auto") === "yes");
+function setting(key:string){try{return localStorage.getItem(key)}catch{return null}}
+function remember(key:string,value:string){try{localStorage.setItem(key,value)}catch{message.value="更新偏好无法保存。"}}
+const channel = ref(setting("studio.channel") || "");
+const auto = ref(setting("studio.auto") === "yes");
 const dialog = ref<HTMLDialogElement>();
 const message = ref(""),
   busy = ref(false),
@@ -29,11 +32,11 @@ onMounted(async () => {
   if (auto.value) await check(false);
 });
 watch(channel, (v) => {
-  localStorage.setItem("studio.channel", v);
+  remember("studio.channel", v);
   found.value = null;
   message.value = "";
 });
-watch(auto, (v) => localStorage.setItem("studio.auto", v ? "yes" : "no"));
+watch(auto, (v) => remember("studio.auto", v ? "yes" : "no"));
 async function check(offline: boolean) {
   if (busy.value) return;
   busy.value = true;
@@ -52,6 +55,7 @@ async function check(offline: boolean) {
   }
 }
 async function apply(rollback = false) {
+  if(props.blocked || applying.value)return;
   if (
     !confirm(
       rollback
@@ -68,6 +72,8 @@ async function apply(rollback = false) {
   message.value = "正在校验更新、备份草稿并启动，请保持窗口打开。";
   try {
     await flushWrites();
+    await flushVersions();
+    if(props.blocked)throw Error(props.blocked);
     await invoke("update_apply", { expected: rollback ? null : found.value });
   } catch (e) {
     message.value = "未完成切换。" + String(e);
@@ -108,21 +114,22 @@ async function apply(rollback = false) {
       ><button :disabled="busy" @click="check(true)">导入离线包</button>
     </div>
     <p role="status">{{ message }}</p>
+    <p v-if="blocked" role="alert">{{ blocked }}</p>
     <article v-if="found">
       <b
         >{{ found.version }} · {{ found.channel }} #{{ found.build }} ·
         {{ (found.size / 1048576).toFixed(1) }} MB</b
       >
       <p>{{ found.notes }}</p>
-      <button :disabled="busy" class="primary" @click="apply()">
+      <button :disabled="busy || !!blocked" class="primary" @click="apply()">
         确认升级并重启
       </button>
     </article>
     <hr />
     <p>
-      启动成功后仅保留当前和上一版更新。请保留原始启动入口。回退不会还原草稿。离线包独立校验，不受所选通道限制。
+      切换前自动备份草稿、历史、库存、个人素材与设计资料。请先关闭其他工作台窗口并另存整库备份。启动成功后仅保留当前和上一版更新。请保留原始启动入口。回退不会还原草稿。离线包独立校验，不受所选通道限制。
     </p>
-    <button v-if="info?.rollback" :disabled="busy" @click="apply(true)">
+    <button v-if="info?.rollback" :disabled="busy || !!blocked" @click="apply(true)">
       回到上一版本
     </button>
   </dialog>

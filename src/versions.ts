@@ -2,24 +2,33 @@ import { invoke } from "@tauri-apps/api/core";
 import { desktop } from "./io";
 import { retain, type Snapshot } from "./workspace";
 let queue: Promise<unknown> = Promise.resolve();
-function browser(id: string, data?: Snapshot[]): Promise<Snapshot[]> {
-  return new Promise((resolve, reject) => {
-    const req = indexedDB.open("otgs.history", 1);
-    req.onupgradeneeded = () => req.result.createObjectStore("versions");
-    req.onerror = () => reject(req.error);
-    req.onsuccess = () => {
-      const db = req.result,
-        tx = db.transaction("versions", data ? "readwrite" : "readonly"),
-        s = tx.objectStore("versions");
-      const op = data ? s.put(data, id) : s.get(id);
-      tx.oncomplete = () => {
-        db.close();
-        resolve(data ?? op.result ?? []);
-      };
-      tx.onabort = () => {
-        db.close();
-        reject(tx.error);
-      };
+type Change = (rows: Snapshot[]) => Snapshot[];
+// Read, check and update in one transaction so two tabs cannot both replace
+// the same history with independent copies of an earlier list.
+function browser(id: string, change?:Change): Promise<Snapshot[]> {
+  return new Promise((resolve,reject)=>{
+    const req=indexedDB.open("otgs.history",1);
+    req.onupgradeneeded=()=>req.result.createObjectStore("versions");
+    req.onerror=()=>reject(req.error);
+    req.onsuccess=()=>{
+      const db=req.result;
+      try{
+        const tx=db.transaction("versions",change?"readwrite":"readonly");
+        const store=tx.objectStore("versions");
+        const op=store.get(id);
+        let result:Snapshot[];
+        op.onsuccess=()=>{
+          try{
+            result=op.result??[];
+            if(change){
+              result=change(checked(result));
+              store.put(result,id);
+            }
+          }catch(e){ reject(e); tx.abort() }
+        };
+        tx.oncomplete=()=>{db.close();resolve(result)};
+        tx.onabort=()=>{db.close();reject(tx.error??Error("版本历史写入中断"))};
+      }catch(e){db.close();reject(e)}
     };
   });
 }
@@ -39,19 +48,18 @@ export async function recoveryList(id:string) {
   const valid=rows.filter(isRow);
   return {valid,skipped:rows.length-valid.length};
 }
-async function read(id:string): Promise<Snapshot[]> {
-  const rows=await raw(id);
-  if (!rows.every(isRow)) throw Error("历史文件异常，已停止写入");
+function checked(rows:unknown):Snapshot[]{
+  if (!Array.isArray(rows) || !rows.every(isRow)) throw Error("历史文件异常，已停止写入");
   return rows;
 }
-function enqueue(id: string, update?: (list: Snapshot[]) => Snapshot[]) {
+function enqueue(id: string, update?: Change) {
   const job = queue.then(async () => {
-    const list = await read(id);
-    if (!update) return list;
-    const next = update(list);
-    if (desktop)
-      await invoke("write_versions", { id, data: JSON.stringify(next) });
-    else await browser(id, next);
+    if(!desktop)return checked(await browser(id,update));
+    const expected=await invoke<string>("read_versions",{id});
+    const rows=checked(JSON.parse(expected));
+    if(!update)return rows;
+    const next=update(rows);
+    await invoke("write_versions",{id,data:JSON.stringify(next),expected});
     return next;
   });
   queue = job.catch(() => {});

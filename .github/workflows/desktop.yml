@@ -84,6 +84,7 @@ jobs:
           path: payload
       - name: Verify all payloads before signing
         run: |
+          node scripts/check-version.mjs
           for f in windows-x86_64 Studio-Portable.html; do
             test -s "payload/$f" || exit 1
           done
@@ -98,7 +99,8 @@ jobs:
           set -eu
           node scripts/release-page.mjs > "$RUNNER_TEMP/release-page.md"
           tag="studio-$STUDIO_CHANNEL"
-          title="OpenTableGame Studio $STUDIO_CHANNEL · build $STUDIO_BUILD"
+          version=$(node -p "require('./package.json').version")
+          title="OpenTableGame Studio $version · $STUDIO_CHANNEL · build $STUDIO_BUILD"
           if ! gh release view "$tag" >/dev/null 2>&1; then
             gh release create "$tag" --target "$GITHUB_SHA" --title "$title" --draft --notes-file "$RUNNER_TEMP/release-page.md"
           fi

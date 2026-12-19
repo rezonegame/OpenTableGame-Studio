@@ -82,8 +82,8 @@ function fromObject(p?:Piece){
  conversion.value={label:"来自"+(p.kind==="note"?"便签":"卡牌")+" · "+p.title,title:p.title,text:p.text||p.title,
    object:p,to:p.kind==="note"?"新增卡牌":"追加规则"};
 }
-function fromText(label:string,text:string,to:Destination){
- conversion.value={label,text,to};
+function fromText(label:string,text:string,to:Destination,origin?:Draft["plays"][number]){
+ conversion.value={label,text,to,issueId:origin?.issueId,issueTitle:origin?.issueTitle};
 }
 function commitTransfer(plan:Preview){
  const d=doc.value;
@@ -1136,6 +1136,13 @@ function made() {
     cards.value.map(({ p, key, total }) => [p.id, { key, n: total }]),
   );
 }
+const filterIssue = ref(false);
+watch(() => doc.value?.id, () => { filterIssue.value = false; });
+const shownPlays = computed(() => {
+  const d = doc.value;
+  return d && filterIssue.value && d.playIssue ? d.plays.filter(v=>v.issueId===d.playIssue) : d?.plays ?? [];
+});
+const issueSteps = ["待验证","需调整","已解决"] as const;
 const issues = computed(() => doc.value?.items.filter((p) => p.issue) ?? []);
 const linkedIssue = (id?: string) =>
   id ? doc.value?.items.find((p) => p.id === id) : undefined;
@@ -1147,31 +1154,14 @@ function issueStatus(e: Event) {
     if (doc.value!.playIssue === selected.value) delete doc.value!.playIssue;
   }
 }
-function play() {
+import { matchingRuns, recordNote } from "./trialLog";
+const readyRuns = computed(() => doc.value ? matchingRuns(doc.value) : []);
+const useKit = ref("");
+function testKit() {
   const d = doc.value!;
-  if (d.playDraft?.trim()) {
-    const issue = linkedIssue(d.playIssue);
-    const current = d.sessions?.[0],
-      session = current && !current.end ? current : undefined;
-    const note =
-      (session
-        ? session.title +
-          " · 第 " +
-          session.events.filter((e) => e.name === "新回合").length +
-          " 回合 · "
-        : "") + d.playDraft.trim();
-    session?.events.push({ at: Date.now(), name: note });
-    d.plays.unshift({
-      issueId: issue?.id,
-      issueTitle: issue?.title,
-      date: Date.now(),
-      text: note,
-      price: session?.price ?? d.price,
-      configuration:
-        session?.config ?? (d.setup ? describe(d.setup) : undefined),
-    });
-    d.playDraft = "";
-  }
+  useKit.value = d.id;
+  positions.delete(d.id + ":5");
+  go(5);
 }
 function duplicateCard(p: Piece) {
   cardQuery.value = "";
@@ -1959,9 +1949,11 @@ function selectCard(p: Piece) {
           @edit="editTile"
           @print="(only) => exportDoc('pdf', only, false, undefined, 'atlas')"
         />
-        <Runs
-          :d="doc"
-        />
+        <Runs :d="doc" />
+        <div v-if="readyRuns.length" class="trialStart">
+          <div><b>准备试玩</b><small>与当前配置和价格一致的已制作批次，每类取最近一次导出。请核实实物和补打情况。</small></div>
+          <button @click="testKit">{{ doc.sessions?.[0] && !doc.sessions[0].end ? '继续当前试玩' : '带入试玩 · ' + readyRuns.length + ' 类配件' }}</button>
+        </div>
         <h3>卡牌</h3>
         <PrintOptions :d="doc" :rows="cards" />
         <p>默认 63 × 88 mm　·　按尺寸分批拼版　·　打印比例 100%</p>
@@ -2001,14 +1993,15 @@ function selectCard(p: Piece) {
         </div>
         <p>
           快捷确认按最近待确认的卡牌批次登记。没有待确认批次时可手动登记当前清单。
+          <button v-if="readyRuns.length" @click="testKit">前往试玩核对批次 →</button>
         </p></template
       >
       <template v-if="doc.tool === 5"
-        ><Play :d="doc" />
-        <p v-if="doc.setup">{{ describe(doc.setup) }}</p>
+        ><p v-if="doc.setup">{{ describe(doc.setup) }}</p>
         <label v-if="issues.length"
           >关联试玩问题<select
             class="issuePick"
+            :disabled="!!doc.sessions?.[0] && !doc.sessions[0].end"
             :value="doc.playIssue ?? ''"
             @change="doc.playIssue = ($event.target as HTMLSelectElement).value"
           >
@@ -2018,25 +2011,36 @@ function selectCard(p: Piece) {
             </option>
           </select></label
         >
+        <div v-if="linkedIssue(doc.playIssue)?.issue" class="issueProgress">
+          <span>验证进度</span>
+          <button v-for="step in issueSteps" :key="step"
+            :aria-pressed="linkedIssue(doc.playIssue)?.issue === step"
+            @click="linkedIssue(doc.playIssue)!.issue = step">{{ step }}</button>
+        </div>
+        <Play :key="doc.id" :d="doc" :use-kit="useKit === doc.id" @loaded="useKit=''" @kit="go(4)" />
         <textarea
           data-guide="play" aria-label="试玩笔记"
           v-model="doc.playDraft"
           placeholder="哪一步卡住了？下次准备试什么？"
         ></textarea
         ><button
-          @click="play"
+          @click="recordNote(doc)"
           class="primary"
           :disabled="!doc.playDraft?.trim()"
         >
           记录本轮
         </button>
-        <article v-for="v in doc.plays" :key="v.date">
+        <div v-if="doc.plays.length" class="trialFilter">
+          <b>记录 · {{ shownPlays.length }}</b>
+          <button v-if="doc.playIssue" :aria-pressed="filterIssue" @click="filterIssue=!filterIssue">只看当前问题</button>
+        </div>
+        <article v-for="v in shownPlays" :key="v.date">
           <small
             >{{ fmt(v.date) }}　·　当时共享价格 {{ v.price }}
             {{ v.configuration }}</small
           >
           <p style="white-space:pre-wrap">{{ v.text }}</p>
-          <button @click="fromText('来自试玩记录 · '+fmt(v.date),v.text,'待验证问题')">转化与预览</button>
+          <button @click="fromText('来自试玩记录 · '+fmt(v.date),v.text,'待验证问题',v)">转化与预览</button>
           <button
             v-if="linkedIssue(v.issueId)"
             @click="locate(linkedIssue(v.issueId))"

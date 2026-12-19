@@ -1,0 +1,467 @@
+{
+  "id": "f341b044-c6d4-4301-aae3-555c0b8bb5df",
+  "version": 1,
+  "title": "霜轨救援",
+  "date": 0,
+  "tool": 0,
+  "coins": 6,
+  "setup": {
+    "profiles": [
+      {
+        "name": "双队探路",
+        "players": 2,
+        "tables": 2,
+        "coins": 6,
+        "bank": 20,
+        "fixed": false,
+        "cards": {}
+      },
+      {
+        "name": "四队驰援",
+        "players": 4,
+        "tables": 1,
+        "coins": 6,
+        "bank": 32,
+        "fixed": true,
+        "cards": {}
+      }
+    ],
+    "selected": 1,
+    "mode": "single",
+    "supplies": [
+      {
+        "id": "gold",
+        "name": "金币",
+        "per": 0,
+        "extra": 0,
+        "own": 0,
+        "borrow": 0,
+        "other": 0,
+        "print": true
+      },
+      {
+        "id": "fuel",
+        "name": "燃料",
+        "per": 3,
+        "extra": 2,
+        "own": 0,
+        "borrow": 0,
+        "other": 0,
+        "print": true
+      }
+    ]
+  },
+  "price": 2,
+  "items": [
+    {
+      "id": "b587cff3-eb2c-4a6f-9046-a333e655a650",
+      "title": "购油",
+      "text": "支付 {价格} 金币，取得 1 份燃料。",
+      "n": 6,
+      "x": 100,
+      "y": 100,
+      "kind": "card",
+      "price": null,
+      "pile": "行动牌",
+      "layout": {
+        "width": 63,
+        "height": 88,
+        "layers": [
+          {
+            "kind": "box",
+            "x": 37,
+            "y": 13,
+            "w": 26,
+            "h": 2,
+            "text": "",
+            "color": "#31806a",
+            "size": 6
+          },
+          {
+            "kind": "text",
+            "x": 16,
+            "y": 19,
+            "w": 68,
+            "h": 19,
+            "text": "{名称}",
+            "color": "#193f37",
+            "size": 8
+          },
+          {
+            "kind": "text",
+            "x": 10,
+            "y": 40,
+            "w": 80,
+            "h": 43,
+            "text": "{内容}",
+            "color": "#193f37",
+            "size": 5
+          }
+        ]
+      }
+    },
+    {
+      "id": "961f1d6c-e3b3-4324-9824-f0da99e9f2ed",
+      "title": "筹资",
+      "text": "取得 2 金币。",
+      "n": 6,
+      "x": 102,
+      "y": 92,
+      "kind": "card",
+      "price": null,
+      "pile": "行动牌"
+    },
+    {
+      "id": "193dbc4f-dc95-4f3f-82db-7b57fddabf02",
+      "title": "救援列车",
+      "text": "交出 1 份燃料，获得 3 声望。",
+      "n": 6,
+      "x": 114,
+      "y": 104,
+      "kind": "card",
+      "price": null,
+      "pile": "行动牌"
+    },
+    {
+      "id": "b1d28666-3dd2-4dc4-a872-7dec8b2a0b19",
+      "title": "晴空",
+      "text": "全桌供热增加 1。",
+      "n": 4,
+      "x": 126,
+      "y": 116,
+      "kind": "card",
+      "price": null,
+      "pile": "天气"
+    },
+    {
+      "id": "02b98617-ce33-4eea-9415-2af126b9b8de",
+      "title": "暴雪",
+      "text": "全桌供热减少 2。",
+      "n": 6,
+      "x": 138,
+      "y": 128,
+      "kind": "card",
+      "price": null,
+      "pile": "天气"
+    }
+  ],
+  "links": [],
+  "rules": "# 霜轨救援\n2 或 4 支救援队，5 轮。公共供热从 7 开始，每队 6 金币、3 张行动牌。每队拿一张调度板，燃料置于公共池。另备纸笔记录供热和声望。\n## 回合\n每轮轮换先手。先手翻一张天气牌，全桌结算一次。供热低于 1 立即共同失败。\n按顺序各队可出一张行动牌调度，购油支付 {价格} 金币得 1 燃料，筹资获得 2 金币。之后按顺序可打出救援列车，消耗 1 燃料，得 3 声望。\n打出行动牌后补一张，上限 3 张，行动牌堆用完重洗弃牌。天气牌不回收。\n## 结局\n存活到第五轮末，声望最高者胜出，并列共享胜利。",
+  "plays": [],
+  "made": {},
+  "sequence": {
+    "rounds": 5,
+    "goal": 0,
+    "rotate": true,
+    "resources": [
+      {
+        "id": "2be0915d-6176-4c80-807b-3ddaa70a8176",
+        "name": "金币",
+        "start": 0,
+        "coins": true,
+        "shared": false,
+        "weight": 0,
+        "limit": 0
+      },
+      {
+        "id": "dcde1386-9242-40ab-99a1-1f8cfaf10b22",
+        "name": "燃料",
+        "start": 0,
+        "coins": false,
+        "shared": false,
+        "weight": 0,
+        "limit": 0
+      },
+      {
+        "id": "3710d62b-13ab-44fc-a2b8-db7da37bd88f",
+        "name": "声望",
+        "start": 0,
+        "coins": false,
+        "shared": false,
+        "weight": 1,
+        "limit": 0
+      },
+      {
+        "id": "498d7ee4-add7-44f6-a518-2b384f793269",
+        "name": "供热",
+        "start": 7,
+        "coins": false,
+        "shared": true,
+        "weight": 0,
+        "limit": 0
+      }
+    ],
+    "phases": [
+      {
+        "name": "天气通报",
+        "once": true,
+        "moves": [
+          {
+            "name": "翻开天气",
+            "effects": [],
+            "draw": "天气",
+            "amount": 1
+          }
+        ],
+        "required": true
+      },
+      {
+        "name": "调度",
+        "once": false,
+        "moves": [
+          {
+            "name": "购油",
+            "effects": [
+              {
+                "id": "2be0915d-6176-4c80-807b-3ddaa70a8176",
+                "min": 0,
+                "delta": -1,
+                "price": true
+              },
+              {
+                "id": "dcde1386-9242-40ab-99a1-1f8cfaf10b22",
+                "min": 0,
+                "delta": 1
+              }
+            ],
+            "draw": "行动牌",
+            "amount": 1,
+            "play": "b587cff3-eb2c-4a6f-9046-a333e655a650"
+          },
+          {
+            "name": "筹资",
+            "effects": [
+              {
+                "id": "2be0915d-6176-4c80-807b-3ddaa70a8176",
+                "min": 0,
+                "delta": 2
+              }
+            ],
+            "draw": "行动牌",
+            "amount": 1,
+            "play": "961f1d6c-e3b3-4324-9824-f0da99e9f2ed"
+          }
+        ]
+      },
+      {
+        "name": "救援",
+        "once": false,
+        "moves": [
+          {
+            "name": "救援列车",
+            "effects": [
+              {
+                "id": "dcde1386-9242-40ab-99a1-1f8cfaf10b22",
+                "min": 0,
+                "delta": -1
+              },
+              {
+                "id": "3710d62b-13ab-44fc-a2b8-db7da37bd88f",
+                "min": 0,
+                "delta": 3
+              }
+            ],
+            "draw": "行动牌",
+            "amount": 1,
+            "play": "193dbc4f-dc95-4f3f-82db-7b57fddabf02"
+          }
+        ]
+      }
+    ],
+    "floors": [
+      {
+        "id": "498d7ee4-add7-44f6-a518-2b384f793269",
+        "min": 1,
+        "immediate": true
+      }
+    ],
+    "hand": {
+      "pile": "行动牌",
+      "start": 3,
+      "limit": 3
+    },
+    "triggers": [
+      {
+        "card": "b1d28666-3dd2-4dc4-a872-7dec8b2a0b19",
+        "id": "498d7ee4-add7-44f6-a518-2b384f793269",
+        "delta": 1
+      },
+      {
+        "card": "02b98617-ce33-4eea-9415-2af126b9b8de",
+        "id": "498d7ee4-add7-44f6-a518-2b384f793269",
+        "delta": -2
+      }
+    ],
+    "recycle": [
+      "行动牌"
+    ]
+  },
+  "atlas": {
+    "tiles": [
+      {
+        "id": "0e5001cf-bbfc-4d06-bb83-ebe47ac703a2",
+        "shape": "square",
+        "title": "救援队调度板",
+        "text": "每轮先揭天气，再调度和救援。供热降至 0 时全体失败。",
+        "color": "#ffffff",
+        "n": 1,
+        "part": "panel",
+        "perPlayer": true,
+        "cut": false,
+        "layout": {
+          "width": 150,
+          "height": 95,
+          "layers": [
+            {
+              "kind": "box",
+              "x": 0,
+              "y": 0,
+              "w": 100,
+              "h": 100,
+              "text": "",
+              "color": "#e4f1e9",
+              "size": 6
+            },
+            {
+              "kind": "text",
+              "x": 5,
+              "y": 3,
+              "w": 90,
+              "h": 15,
+              "text": "{名称}",
+              "color": "#193f37",
+              "size": 8
+            },
+            {
+              "kind": "box",
+              "x": 5,
+              "y": 22,
+              "w": 28,
+              "h": 50,
+              "text": "",
+              "color": "#ffffff",
+              "size": 6
+            },
+            {
+              "kind": "text",
+              "x": 5,
+              "y": 24,
+              "w": 28,
+              "h": 12,
+              "text": "行动",
+              "color": "#193f37",
+              "size": 5
+            },
+            {
+              "kind": "box",
+              "x": 36,
+              "y": 22,
+              "w": 28,
+              "h": 50,
+              "text": "",
+              "color": "#ffffff",
+              "size": 6
+            },
+            {
+              "kind": "text",
+              "x": 36,
+              "y": 24,
+              "w": 28,
+              "h": 12,
+              "text": "资源",
+              "color": "#193f37",
+              "size": 5
+            },
+            {
+              "kind": "box",
+              "x": 67,
+              "y": 22,
+              "w": 28,
+              "h": 50,
+              "text": "",
+              "color": "#ffffff",
+              "size": 6
+            },
+            {
+              "kind": "text",
+              "x": 67,
+              "y": 24,
+              "w": 28,
+              "h": 12,
+              "text": "得分",
+              "color": "#193f37",
+              "size": 5
+            },
+            {
+              "kind": "text",
+              "x": 5,
+              "y": 75,
+              "w": 90,
+              "h": 22,
+              "text": "{内容}",
+              "color": "#193f37",
+              "size": 4
+            }
+          ]
+        }
+      }
+    ],
+    "square": [
+      "",
+      "",
+      "",
+      "",
+      "",
+      "",
+      "",
+      "",
+      "",
+      "",
+      "",
+      "",
+      "",
+      "",
+      "",
+      "",
+      "",
+      "",
+      "",
+      "",
+      "",
+      "",
+      "",
+      ""
+    ],
+    "hex": [
+      "",
+      "",
+      "",
+      "",
+      "",
+      "",
+      "",
+      "",
+      "",
+      "",
+      "",
+      "",
+      "",
+      "",
+      "",
+      "",
+      "",
+      "",
+      "",
+      "",
+      "",
+      "",
+      "",
+      ""
+    ],
+    "free": {
+      "width": 320,
+      "height": 240,
+      "objects": []
+    }
+  }
+}

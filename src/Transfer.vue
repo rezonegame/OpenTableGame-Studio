@@ -78,9 +78,25 @@ async function test() {
     if (id === ticket) busy.value = false;
   }
 }
+const retain = ref(false);
 function submit() {
   if (busy.value || !preview.value.plan) return;
-  emit("accept", preview.value.plan);
+  const plan = preview.value.plan;
+  const pair = scores.value;
+  if (action.value && pair && retain.value) {
+    const { issueId, issueTitle } = props.source;
+    const text = [
+      "行动试算 · " + stage.value?.name + " / " + form.title,
+      "原版 → 草案 · 各 100 局 · 随机行动 · 种子 42",
+      "无可用行动（含可跳过阶段） " + pair[0].rate + " → " + pair[1].rate,
+      ...pair.map((r,i) => (i ? "草案" : "原版") + " · 共同失败 " + r.failed + " 局 · 必做阶段卡住 " + r.stalled + " 局 · " + r.detail),
+      "试算只用于发现问题，仍需真人试玩。",
+    ].join("\n");
+    const entry = { date:Date.now(), configuration:pair[0].name, price:props.d.price, text, issueId, issueTitle };
+    emit("accept", { ...plan, patch: { ...plan.patch, plays:[entry, ...props.d.plays] } });
+    return;
+  }
+  emit("accept", plan);
 }
 function addEffect() {
   const r = props.d.sequence?.resources.find(
@@ -294,6 +310,7 @@ const copy = computed(() => form.to === "新增卡牌" || form.to === "新增板
                   >包含可跳过阶段。结果只用于发现问题，仍需真人试玩。</small
                 >
               </div>
+              <label v-if="scores"><input type="checkbox" v-model="retain" />确认写入时将对照结果存入试玩记录</label>
               <p v-if="error" class="caution">{{ error }}</p>
             </template>
           </template>

@@ -63,3 +63,31 @@
 #app .manager .results .cmd { min-height: 44px; gap: 10px }
 #app .manager .results .cmd b { overflow-wrap: anywhere; text-align: left }
 #app .manager .results .cmd small { flex: none }
+
+.trialStart,.trialFilter,.issueProgress {
+  display:flex; gap:8px; align-items:center; justify-content:space-between; flex-wrap:wrap;
+  margin:12px 0;
+}
+.trialStart { padding:14px; background:#e5f2eb; border-radius:12px }
+.trialStart div { flex:1 1 190px }
+.trialStart small,.playSession small { display:block; color:#47665d; margin-block:4px }
+.issueProgress { justify-content:flex-start }
+.issueProgress button,.trialFilter button { padding:7px 10px; min-height:40px }
+:is(.issueProgress,.trialFilter) button[aria-pressed=true] { background:var(--green);color:white }
+.playSession { overflow-wrap:anywhere }
+.playSession .sessionSetup { display:grid; grid-template-columns:minmax(0,1fr);gap:8px }
+.playSession .actions { flex-wrap:wrap }
+.playSession :is(select,input:not([type=checkbox])) { width:100%; min-width:0; min-height:44px }
+.playSession button { min-height:42px }
+.playSession details { margin-block:12px }
+.playSession summary { padding-block:6px; cursor:pointer }
+.playSession :is(.batchSummary,.roundCompare) {
+  display:grid;gap:5px; padding:12px; border-radius:10px; background:var(--paper);font-size:13px
+}
+.batchSummary strong,.roundCompare small:nth-child(3) { color:#89410e }
+.playSession .roundCompare { margin-top:14px }
+.roundCompare div { display:flex;justify-content:space-between; border-bottom:1px solid var(--line);padding:4px }
+
+.playSession + textarea { margin-top:10px }
+#app .playSession .sessionSetup > button.primary { min-height:44px }
+#app .issuePick { min-height:42px; width:100%; max-width:100% }

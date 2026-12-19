@@ -18,6 +18,8 @@ export type Table = { players?: number; w: number; h: number; objects: Zone[] };
 export type Chapter = { name: string; body: string; players: number };
 export type Term = { name: string; meaning: string };
 export type Session = {
+  issueId?: string;
+  issueTitle?: string;
   title: string;
   start: number;
   end?: number;
@@ -130,6 +132,8 @@ export function validDesign(d: Design) {
         str(v.title) &&
         num(v.start) &&
         (v.end === undefined || num(v.end)) &&
+        (v.issueId === undefined || str(v.issueId)) &&
+        (v.issueTitle === undefined || str(v.issueTitle)) &&
         str(v.batch) &&
         list(v.batches, str) &&
         (v.scores === undefined ||

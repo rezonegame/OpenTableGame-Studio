@@ -21,6 +21,8 @@ export const destinations = [
 ] as const;
 export type Destination = (typeof destinations)[number];
 export type Source = {
+  issueId?: string;
+  issueTitle?: string;
   label: string;
   text: string;
   title?: string;

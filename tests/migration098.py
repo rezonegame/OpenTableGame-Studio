@@ -55,5 +55,5 @@ with sync_playwright() as pw, tempfile.TemporaryDirectory() as folder:
         assert doc["press"]["offset"]["x"]==1.5
         for key in ["items","atlas","rules","setup","sequence","media","variables"]:
             assert doc.get(key)==source.get(key),key
-    print("PASS real offline backups 0.9.7 to 0.9.8 to 0.9.7 including binding, atlas and retained offset")
+    print("PASS real offline backup round trip including binding, atlas and retained offset")
     b.close()

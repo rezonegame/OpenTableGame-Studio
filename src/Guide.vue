@@ -25,7 +25,7 @@ const shortcuts: [string,number,string,string,RegExp][] = [
 ];
 const hits=computed(()=>query.value.trim()?shortcuts.filter(x=>x[4].test(query.value.trim()) || x[0].includes(query.value.trim())):[]);
 const showKeys=computed(()=>(!query.value.trim() && props.tool!==undefined) || /快捷|键盘|操作|命令|属性|撤销|侧栏/.test(query.value));
-const showPrint=computed(()=>/试印|补页|补打|拼接|双面|校准|纸样|资料库|清单/.test(query.value));
+const showPrint=computed(()=>/试印|分批|批次|1200|1,200|补页|补打|拼接|双面|校准|纸样|资料库|清单/.test(query.value));
 const showBindings=computed(()=>/张数|公式|绑定|变量|批量|例外/.test(query.value));
 const showConflict=computed(()=>/冲突|合并|外部|恢复|保存失败|窗口/.test(query.value));
 const showTransfer=computed(()=>/转化|转换|采纳|修改预览|行动草案|改牌|变更|写入/.test(query.value));
@@ -80,6 +80,7 @@ function choose(i: number) {
         <p>Alt + ← / → 返回或前进。Ctrl / ⌘ Z 撤销，Shift + Ctrl / ⌘ Z 重做。输入框内优先编辑文字，按 Esc 收起面板。</p>
       </article>
       <article class="topic" v-if="showPrint"><b>从试样到正式制作</b>
+        <p>大牌库可在「分批导出卡牌」中逐份导出。在打样批次中按实际制作结果逐批确认。选「按待制作分批」时，确认后剩余牌会重新分组。</p>
         <p>在制作清单打开「试印与校准」，先导出 100 mm 校准方框，再试印首张卡纸或一个配件。补打版图页码可填 1,3-4。试样和补页不记入批次。</p>
         <p>在启动台的设计资源库点「纸样」，把需要的步骤加入本次清单，再展开清单创建独立检查文档或导出 Markdown。</p>
         <button @click="emit('start',3)">跟着拼一张版图</button>

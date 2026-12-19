@@ -16,6 +16,7 @@ import {
   type Snapshot,
 } from "./workspace";
 import { versions, pin, checkpoint } from "./versions";
+import { guides, nextTools } from "./guide";
 import Glyph from "./Glyph.vue";
 const props = defineProps<{
   enabled:boolean;
@@ -24,7 +25,7 @@ const props = defineProps<{
   prefs: Prefs;
 }>();
 const emit = defineEmits<{
-  properties: []; help: []; review: []; objects: [];
+  revealControl: [el:HTMLElement]; properties: []; help: []; review: []; objects: [];
   settings:[];assist:[];
   go: [n: number];
   open: [d: Draft];
@@ -125,7 +126,7 @@ function act(fn: () => void) {
 }
 let request = 0;
 const readFailed = ref(false);
-type Action={title:string;tag:string;run:()=>void};
+type Action={title:string;tag:string;run:()=>void;control?:HTMLElement};
 const pageOnly=ref(false);
 const pageActions=shallowRef<Action[]>([]);
 function collectActions():Action[] {
@@ -136,7 +137,7 @@ function collectActions():Action[] {
     if(!title || el.closest("dialog, [inert], [hidden], [style*='display: none']") ||
       el.matches(":disabled") || result.some(a=>a.title===title))continue;
     const field=el.matches("input,textarea,select");
-    result.push({title,tag:field?"定位":el.hasAttribute("data-copy")?"Ctrl / ⌘ D":"本页",run:()=>{
+    result.push({title,control:el,tag:field?"填写":el.hasAttribute("data-copy")?"Ctrl / ⌘ D":"本页",run:()=>{
       if(!el.isConnected || el.matches(":disabled"))return;
       for(let parent=el.parentElement;parent;parent=parent.parentElement)
         if(parent instanceof HTMLDetailsElement)parent.open=true;
@@ -153,9 +154,14 @@ function collectActions():Action[] {
   );
   return result;
 }
+function revealControl(a:Action){
+  const el=a.control;
+  if(el)act(()=>emit("revealControl",el));
+}
+const nextStep=computed(()=>props.d && nextTools[props.d.tool]);
 function setScope(local:boolean){
   pageOnly.value=local;
-  cursor.value=0;
+  restartSearch();
   search.value?.focus();
 }
 function show(tab = "命令",local=false) {
@@ -240,51 +246,60 @@ const keywords: Record<string, string> = {
   卡牌设计: "卡片 排版 牌背 牌组",
   规则书: "说明书 章节 写规则",
   设计实验室: "概率 骰子 抽牌 分析",
-  制作清单: "打印 补打 裁切 PDF",
+  制作清单: "打印 补打 裁切 PDF 试印 校准 分批 纸样",
   试玩记录: "测试 反馈 复盘",
   开局配置: "人数 初始资源 方案",
   板块与版图: "地图 地块 拼图",
   批量设计: "表格 CSV 导入",
-  设计方法: "模板 灵感",
+  设计方法: "模板 灵感 资料库",
   虚拟桌面: "摆放 模拟",
   机制编排: "阶段 回合 行动 推演",
 };
 const actions = computed(() => {
   if (pageOnly.value && !query.value.trim()) return pageActions.value;
-  const out: Action[] = tools.map(
-    (title, i) => ({
-      title,
-      tag: props.d
-        ? props.prefs.active.includes(i)
-          ? "切换组件"
-          : "临时打开"
-        : "新建文档",
-      run: () => emit("go", i),
-    }),
-  );
-  if (props.d)
-    out.unshift(
-      { title: "回到启动台", tag: "", run: () => emit("home") },
-      { title: "专注模式", tag: "F8", run: () => emit("focus") },
-      { title: "立即保存", tag: "Ctrl / ⌘ S", run: () => emit("save") },
-    );
-  out.push({title:"设置",tag:"工作台",run:()=>emit("settings")});
-  if(props.enabled&&props.d)out.push({title:"设计助手",tag:"AI",run:()=>emit("assist")});
-  for (const d of others.value)
-    out.push({
-      title: d.title || "未命名",
-      tag: "打开草稿",
-      run: () => emit("open", d),
-    });
-  if (!pageOnly.value) out.push(...pageActions.value);
+  const out: Action[]=[];
+  if(pageOnly.value)out.push(...pageActions.value);
+  else {
+    out.push(...tools.map(
+      (title, i) => ({
+        title,
+        tag: props.d
+          ? props.prefs.active.includes(i)
+            ? "切换组件"
+            : "临时打开"
+          : "新建文档",
+        run: () => emit("go", i),
+      }),
+    ));
+    if (props.d)
+      out.unshift(
+        { title: "回到启动台", tag: "", run: () => emit("home") },
+        { title: "专注模式", tag: "F8", run: () => emit("focus") },
+        { title: "立即保存", tag: "Ctrl / ⌘ S", run: () => emit("save") },
+      );
+    out.push({title:"设置",tag:"工作台",run:()=>emit("settings")});
+    if(props.enabled&&props.d)out.push({title:"设计助手",tag:"AI",run:()=>emit("assist")});
+    for (const d of others.value)
+      out.push({
+        title: d.title || "未命名",
+        tag: "打开草稿",
+        run: () => emit("open", d),
+      });
+    out.push(...pageActions.value);
+  }
   const terms = query.value.trim().toLowerCase().split(/\s+/);
-  return (pageOnly.value ? pageActions.value : out).filter(v => {
+  return out.filter(v => {
     const aliases = v.tag === "打开草稿" ? "" : keywords[v.title] ?? "";
     const text = (v.title + v.tag + " " + aliases).toLowerCase();
     return terms.every(term => text.includes(term));
   });
 });
 const cursor = ref(0);
+function restartSearch(){
+  cursor.value=0;
+  const list=panel.value?.querySelector(".results");
+  if(list)list.scrollTop=0;
+}
 function jump(n: number) {
   cursor.value = Math.max(
     0,
@@ -333,23 +348,24 @@ function savePreset() {
           <button :aria-pressed="!pageOnly" @click="setScope(false)">全部命令</button>
           <button :aria-pressed="pageOnly" @click="setScope(true)">{{tools[d.tool]}} · 本页</button>
         </div>
+        <div class="actionIntro" v-if="pageOnly && d && !query.trim()">
+          <b>{{guides[d.tool][0]}}</b>
+          <span>点名称执行，点「定位」只找到控件。键盘可用 Shift + Enter 定位。</span>
+        </div>
         <input
           ref="search"
           type="search"
           :placeholder="pageOnly ? '查找本页可用操作' : '查找组件、草稿或操作'"
           v-model="query"
-          @input="cursor = 0"
+          @input="restartSearch"
           aria-label="搜索命令或草稿"
           @keydown.down="!$event.isComposing && ($event.preventDefault(), jump(1))"
           @keydown.up="!$event.isComposing && ($event.preventDefault(), jump(-1))"
-          @keydown.enter="
-            !$event.isComposing && actions[cursor] && ($event.preventDefault(), act(actions[cursor].run))
-          "
+          @keydown.enter="!$event.isComposing && actions[cursor] && ($event.preventDefault(), $event.shiftKey ? revealControl(actions[cursor]) : act(actions[cursor].run))"
         />
         <div class="results">
+          <div v-for="(a, i) in actions" :key="i" class="actionLine">
           <button
-            v-for="(a, i) in actions"
-            :key="i"
             class="cmd"
             :class="{ highlight: i === cursor }"
             @click="act(a.run)"
@@ -357,9 +373,14 @@ function savePreset() {
             <b>{{ a.title }}</b
             ><small>{{ a.tag }}</small>
           </button>
+          <button v-if="a.control" class="findControl" :aria-label="'定位控件 '+a.title" @click="revealControl(a)">定位</button>
+          </div>
           <p v-if="!actions.length && pageOnly">当前没有匹配操作。<button @click="setScope(false)">搜索全部命令</button></p>
           <p v-else-if="!actions.length">没有匹配项。试试「打印」「便签」「回合」或草稿名。</p>
         </div>
+        <button v-if="pageOnly && nextStep && !query.trim()" class="nextTool" @click="act(()=>emit('go',nextStep![0]))">
+          <span>{{nextStep[1]}}</span><b>{{tools[nextStep[0]]}} →</b>
+        </button>
         <small class="cmdHelp">↑ ↓ 选择　Enter 执行　Esc 关闭　{{pageOnly?'Ctrl / ⌘ + / 本页操作':'Ctrl / ⌘ K 全部命令'}}</small>
       </template>
       <template v-if="screen === '工作空间'">
@@ -599,4 +620,12 @@ section {
 section button {
   margin-right: 6px;
 }
+.actionIntro{display:grid;gap:4px;margin-bottom:10px}
+.actionIntro span{font-size:13px;line-height:1.5;color:#516960}
+.actionLine,.nextTool{display:flex;gap:6px;align-items:center}
+.actionLine .cmd{min-width:0;flex:1;min-height:40px}
+.findControl{color:#176752;background:#f3f8f6;font-size:13px;min-height:36px;flex:none}
+.nextTool{width:100%;justify-content:space-between;background:#eff7f2;color:#145841;margin:4px 0 10px;white-space:normal;text-align:left}
+.nextTool b{flex:none}
+@media(max-width:600px){.actionLine button{min-height:44px}.actionLine .cmd small{display:none}.actionLine b{white-space:normal}.actionIntro span{font-size:12px}}
 </style>

@@ -209,3 +209,11 @@ export const paths = [
     steps: ["放置港口","铺满海面","检查拼接","导出版图"],
   },
 ];
+
+// An optional next step, never an automatic change of workspace or document.
+export const nextTools = [
+  [1, "把想法做成卡牌"], [4, "核对张数与试印"], [11, "把回合写成可推演的行动"],
+  [6, "调整人数与起始资源"], [5, "记录一局试玩"], [0, "整理问题和下一轮改动"],
+  [10, "按当前方案试摆"], [4, "检查配件与版图拼接"], [1, "检查单张卡面"],
+  [0, "在画板整理灵感"], [6, "调整开局方案"], [5, "记录推演发现的问题"],
+] as const;

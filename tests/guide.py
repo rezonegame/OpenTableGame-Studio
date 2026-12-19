@@ -3,7 +3,7 @@ from pathlib import Path
 from playwright.sync_api import sync_playwright, expect
 import sys
 root = Path(__file__).resolve().parents[1]
-out = root/"output/0.9.8"
+out = root/"output/0.9.9"
 out.mkdir(parents=True,exist_ok=True)
 html=Path(sys.argv[1]) if len(sys.argv)>1 else root/"portable/index.html"
 with sync_playwright() as pw:
@@ -34,7 +34,9 @@ with sync_playwright() as pw:
             page.locator(".memo b").first.wait_for()
             hit("OpenTableGame Studio")
             page.reload()
-            page.locator(".resumeDraft").click()
+            expect(page.locator(".firstSteps button").first).to_contain_text("继续上次练习")
+            page.locator(".firstSteps button").first.click()
+            expect(page.locator(".tabStrip button[aria-current]")).to_have_count(1)
             expect(page.locator(".coach")).to_contain_text("写想法")
             page.locator(".memo b").first.click()
             page.get_by_label("便签标题").fill("伐木")
@@ -61,6 +63,8 @@ with sync_playwright() as pw:
             expect(page.locator(".coach")).to_contain_text("完成练习")
             action()
             hit("OpenTableGame Studio")
+            expect(page.locator(".firstSteps strong")).to_contain_text("已完成 1 / 4")
+            expect(page.locator(".firstSteps button").first).to_contain_text("再练一次")
             print(width,"PDF lesson passed",flush=True)
             page.locator(".firstSteps button").nth(1).click()
             action()

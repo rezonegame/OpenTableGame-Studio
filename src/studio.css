@@ -80,3 +80,6 @@
 #app .rescue .compareSave p{color:#2d4640}
 .compareList b{color:#07624f}
 .compareList b.conflict{color:#993f14}
+
+#app .workspace .studioTarget {outline:3px solid #126b56;outline-offset:3px;box-shadow:0 0 0 7px #bdebd9}
+@media (pointer:coarse){#app .coach button{min-height:40px}}

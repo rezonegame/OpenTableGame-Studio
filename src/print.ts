@@ -61,13 +61,13 @@ function place(
       line(u, v + j * (b + 0.4), 0, j * 1.8);
     }
 }
-export async function sheet(d: Draft, only: boolean, proof=false) {
+export async function sheet(d: Draft, only: boolean, proof=false, counts?:ReadonlyMap<string,number>) {
   if (d.setup && problem(d.setup)) throw Error(problem(d.setup));
   const pdf = await PDFDocument.create();
   const rows = manifest(d);
-  const total = rows.reduce((s, r) => s + (only ? r.n : r.total), 0);
+  const total = rows.reduce((s, r) => s + (counts ? counts.get(r.p.id)??0 : only ? r.n : r.total), 0);
   if (!total) throw Error("没有要打印的卡牌");
-  if (!proof && total > 1200) throw Error("单次最多输出 1200 张，请分批制作");
+  if (!proof && total > 1200) throw Error("单次最多输出 1200 张，请在制作清单展开「分批导出卡牌」");
   const settings = d.press ?? defaults(),
     duplex = settings.flip !== "single",
     border = !settings.marks && !settings.bleed;
@@ -79,7 +79,7 @@ export async function sheet(d: Draft, only: boolean, proof=false) {
   const c = document.createElement("canvas");
   let rendered = 0;
   cards: for (const { p, n, total: count } of rows) {
-    const copies = only ? n : count;
+    const copies = counts ? counts.get(p.id)??0 : only ? n : count;
     if (!copies) continue;
     if(proof && last && last !== (p.layout?.width??63)+"x"+(p.layout?.height??88))break;
     if (rendered++ % 4 === 0) await new Promise((r) => setTimeout(r, 0));

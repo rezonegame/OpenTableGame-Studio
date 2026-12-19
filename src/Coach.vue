@@ -12,6 +12,7 @@ const props = defineProps<{
 const emit = defineEmits<{
   help: [];
   dismiss: [];
+  complete: [];
   go: [tool: number];
   focus: [target: string];
   compare: [];
@@ -41,7 +42,7 @@ function show(n: number, text: string, label: string, target: string): Tip {
   return { n, text, label, run: () => emit("focus", target) };
 }
 function end(n: number, text: string): Tip {
-  return { n, text, label: "完成练习", run: () => emit("dismiss") };
+  return { n, text, label: "完成练习", run: () => emit("complete") };
 }
 const tip = computed<Tip>(() => {
   const d = props.d,
@@ -50,7 +51,7 @@ const tip = computed<Tip>(() => {
     const a=d.atlas;
     if(d.runs?.some(r=>r.kind==="tileMade"))
       return end(3,"打开 PDF，按 100% 打印。让 R1 C1 与 R1 C2 的 6 mm 重叠区对齐，粘成一张版图。");
-    if(!a || a.tiles.length<2)return end(0,"练习材料已更改。可从操作指南重新开始，当前作品会保留。");
+    if(!a || a.tiles.length<2)return {n:0,text:"练习材料已更改。可从操作指南重新开始，当前作品会保留。",label:"打开指南",run:()=>emit("help")};
     if(!a.square.includes(a.tiles[0].id)){
       if(t!==7)return go(0,"先回到方形版图。","回到版图",7);
       return show(0,"选「港口」，点一个空格。浅黄色格子是玩家的出发点。","找到首格","port");

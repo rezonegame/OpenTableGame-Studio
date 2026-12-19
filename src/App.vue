@@ -2,7 +2,8 @@
 import { reconcile } from "./reconcile";
 import { mergeBase, readLatest, saveGroup, damaged, browserWrite } from "./io";
 
-import { confirmLatest, snapshot, pendingRun } from "./production";
+import CardLots from "./CardLots.vue";
+import { confirmLatest, snapshot, pendingRun, restrictRun, type CardLot } from "./production";
 import KitCards from "./KitCards.vue";
 import Runs from "./Runs.vue";
 const Recovery=defineAsyncComponent(()=>import("./Recovery.vue"));
@@ -181,6 +182,21 @@ function help(){
   drawer.value="";
   guideOpen.value=true;
 }
+const lessonState=ref(paths.map((_,i)=>{
+  try{return localStorage.getItem("otgs.course."+i)??""}catch{return ""}
+}));
+const completedLessons=ref(paths.map((_,i)=>{
+  try{return localStorage.getItem("otgs.completed."+i)==="1" || lessonState.value[i]==="done"}catch{return false}
+}));
+function trackLesson(i:number,value:string){
+  lessonState.value[i]=value;
+  try{localStorage.setItem("otgs.course."+i,value)}catch{}
+}
+function continueLesson(i:number){
+  const prior=docs.value.find(d=>d.id===lessonState.value[i]);
+  if(prior)open(prior);
+  else learn(i);
+}
 function learn(i:number){
   guideOpen.value=false;
   const d=i===3 ? create(7) : i===0 ? create(0) : beacons();
@@ -194,10 +210,17 @@ function learn(i:number){
   }
   open(d);
   lesson.value=i;
+  trackLesson(i,d.id);
   try{localStorage.setItem("otgs.lesson."+d.id,String(i))}catch{}
 }
-function dismissCoach(){
+function dismissCoach(completed=false){
   if(lesson.value<0){setMuted(true);return}
+  if(completed){
+    completedLessons.value[lesson.value]=true;
+    try{localStorage.setItem("otgs.completed."+lesson.value,"1")}catch{}
+    trackLesson(lesson.value,"done");
+  }
+  else if(lessonState.value[lesson.value]===doc.value?.id)trackLesson(lesson.value,"");
   if(doc.value)try{localStorage.removeItem("otgs.lesson."+doc.value.id)}catch{}
   lesson.value=-1;
 }
@@ -535,6 +558,7 @@ function insertRule(token: string) {
     el.setSelectionRange(start + token.length, start + token.length);
   });
 }
+const cardTotal = computed(()=>cards.value.reduce((s,x)=>s+x.total,0));
 const pending = computed(() => cards.value.reduce((s, x) => s + x.n, 0));
 const deck = ref(10),
   target = ref(2),
@@ -905,6 +929,25 @@ function showProperties() {
     hideProps.value = false;
   } else hideProps.value = !hideProps.value;
 }
+async function revealControl(el:HTMLElement){
+  if(el.closest("aside")){
+    if(compactUI.value)drawer.value="props";
+    else{focus.value=false;hideProps.value=false}
+  }
+  for(let parent=el.parentElement;parent;parent=parent.parentElement)
+    if(parent instanceof HTMLDetailsElement)parent.open=true;
+  await nextTick();
+  if(!el.isConnected || !el.getClientRects().length){
+    notice.value="当前布局中找不到这个控件，请重新打开本页操作。";
+    return;
+  }
+  el.scrollIntoView({block:"center",inline:"nearest"});
+  el.focus({preventScroll:true});
+  el.classList.add("studioTarget");
+  const done=()=>el.classList.remove("studioTarget");
+  el.addEventListener("blur",done,{once:true});
+  window.setTimeout(done,4500);
+}
 function localCommands() {
   drawer.value="";
   menu.value?.show("命令",true);
@@ -1209,6 +1252,7 @@ async function exportDoc(
   tokens = false,
   batch?: Piece[],
   shape = "card",
+  lot?:CardLot,
 ) {
   busy.value = true;
   notice.value = "";
@@ -1251,6 +1295,7 @@ async function exportDoc(
             only,
           )
         : undefined;
+    if(run && lot)restrictRun(run,lot);
     const bytes =
       ext === "pdf"
         ? shape === "atlas"
@@ -1259,7 +1304,7 @@ async function exportDoc(
             ? await (await import("./print")).tiles(d, shape)
             : tokens
               ? await (await import("./print")).tokens(d, only)
-              : await (await import("./print")).sheet(d, only)
+              : await (await import("./print")).sheet(d, only,false,lot?.counts)
         : ext === "md"
           ? resolved(d)
           : JSON.stringify(
@@ -1272,7 +1317,7 @@ async function exportDoc(
         d.title +
           (shape === "atlas" ? "-板块与版图" : "") +
           (tokens ? "-标记" : "") +
-          (only ? "-补打" : ""),
+          (only ? "-补打" : "") + (lot ? "-第"+(lot.index+1)+"批" : ""),
         ext,
         bytes,
       )
@@ -1445,7 +1490,7 @@ function selectCard(p: Piece) {
     @use="fromResource"
     @collect="fromChecklist"
   />
-  <StudioMenu @properties="showProperties" @review="review=true" @objects="shelf=true" @help="help" :enabled="enabled" @settings="showAssistant(true)" @assist="showAssistant()"
+  <StudioMenu @reveal-control="revealControl" @properties="showProperties" @review="review=true" @objects="shelf=true" @help="help" :enabled="enabled" @settings="showAssistant(true)" @assist="showAssistant()"
     ref="menu"
     :prefs="prefs"
     :docs="docs"
@@ -1603,7 +1648,7 @@ function selectCard(p: Piece) {
   </div>
   <Coach :section="sequenceTab" v-if="doc && (!muted || lesson>=0) && !focus" :d="doc" :current="current" :lesson="lesson" :compact="compactUI"
     @help="help" @go="go" @focus="pointTo" @compare="compareOpen=true" @convert="convertFirst"
-    @dismiss="dismissCoach"/>
+    @dismiss="dismissCoach()" @complete="dismissCoach(true)"/>
   <div class="notice" role="alert" v-if="notice">
     {{ notice }} <button @click="notice = ''">关闭</button>
   </div>
@@ -1690,9 +1735,9 @@ function selectCard(p: Piece) {
       </div>
     </div>
     <div class="firstSteps" v-if="!muted">
-      <strong>跟着做一遍<small>独立练习，可继续编辑</small></strong>
-      <button v-for="(path,i) in paths" :key="path.name" @click="learn(i)">
-        <b>{{path.name}} ↗</b><small>{{path.detail}}</small>
+      <strong>跟着做一遍<small>本机已完成 {{completedLessons.filter(Boolean).length}} / {{paths.length}} · 独立草稿</small></strong>
+      <button v-for="(path,i) in paths" :key="path.name" @click="continueLesson(i)">
+        <b>{{path.name}} ↗</b><small>{{docs.some(d=>d.id===lessonState[i]) ? "继续上次练习" : completedLessons[i] ? "已完成 · 再练一次" : path.detail}}</small>
       </button>
     </div>
     <div class="saveGuide" v-if="!muted">
@@ -2153,13 +2198,16 @@ function selectCard(p: Piece) {
         />
         <Runs :d="doc" />
         <div v-if="readyRuns.length" class="trialStart">
-          <div><b>准备试玩</b><small>与当前配置和价格一致的已制作批次，每类取最近一次导出。请核实实物和补打情况。</small></div>
+          <div><b>准备试玩</b><small>与当前配置和价格一致的已制作批次，每类只取最近一次。分批印件请在试玩中补选配套批次，并核实实物。</small></div>
           <button @click="testKit">{{ doc.sessions?.[0] && !doc.sessions[0].end ? '继续当前试玩' : '带入试玩 · ' + readyRuns.length + ' 类配件' }}</button>
         </div>
         <h3>卡牌</h3>
         <PrintOptions :d="doc" :rows="cards" />
         <p>默认 63 × 88 mm　·　按尺寸分批拼版　·　打印比例 100%</p>
         <KitCards :rows="cards" @edit="selectCard" />
+        <CardLots v-if="cardTotal && !(doc.setup && problem(doc.setup))" :key="doc.id" :rows="cards" :busy="busy"
+         @print="lot=>exportDoc('pdf',lot.only,false,undefined,'card',lot)" />
+        <p v-if="cardTotal>1200">本次共 {{cardTotal}} 张，超过单份 PDF 上限。请在上方「分批导出卡牌」中选择批次。</p>
         <p v-if="!cards.length">请先在卡牌设计中添加卡牌。</p>
         <div
           v-else-if="
@@ -2167,15 +2215,15 @@ function selectCard(p: Piece) {
           "
           class="actions"
         >
-          <button data-studio="导出全部卡牌 PDF" data-guide="pdf" class="primary" :disabled="busy" @click="exportDoc('pdf')">
+          <button data-studio="导出全部卡牌 PDF" data-guide="pdf" class="primary" :disabled="busy || cardTotal>1200" @click="exportDoc('pdf')">
             全部 PDF · 仅卡牌</button
-          ><button :disabled="busy || !pending" @click="exportDoc('pdf', true)">
+          ><button :disabled="busy || !pending || pending>1200" @click="exportDoc('pdf', true)">
             仅补打 {{ pending }} 张</button
           ><button
             :disabled="busy || (!pending && !pendingRun(doc, 'made'))"
             @click="made"
           >
-            确认全部制作完成
+            {{pendingRun(doc, "made")?.lot ? "确认最近卡牌批次" : "确认全部制作完成"}}
           </button>
         </div>
         <p>

@@ -7,7 +7,43 @@ export const categories = {
   tokenMade: "纸质标记",
 };
 export type Category = keyof typeof categories;
+export type CardLot = {
+  counts: Map<string,number>; first:string; last:string; index:number;
+  total:number; only:boolean; partial:boolean;
+};
+// Never split a design across neighboring files. If one design alone exceeds
+// the PDF limit, finish it via the pending list after confirming this pass.
+export function cardLots(rows:ReturnType<typeof manifest>,only:boolean){
+  const lots:CardLot[]=[];
+  for(const {p,n,total} of rows){
+    const requested=only?n:total;
+    if(!requested)continue;
+    let lot=lots.at(-1);
+    if(!lot || lot.counts.size>=96 || lot.total+requested>1200){
+      lot={counts:new Map(),first:p.title,last:p.title,index:lots.length,total:0,only,partial:requested>1200};
+      lots.push(lot);
+    }
+    const count=Math.min(requested,1200);
+    lot.counts.set(p.id,count);
+    lot.last=p.title;
+    lot.total+=count;
+  }
+  return lots;
+}
+export function restrictRun(run:Run,lot:CardLot){
+  if(run.kind!=="made")throw Error("只支持卡牌批次");
+  run.rows=run.rows.filter(row=>lot.counts.has(row.id));
+  if(run.rows.length!==lot.counts.size)throw Error("清单已变化，请重新选择批次。");
+  for(const row of run.rows){
+    const amount=lot.counts.get(row.id)!;
+    if(amount!==Math.min(1200,row.printed))throw Error("数量已变化，请重新选择批次。");
+    if(amount<row.printed)row.n-=row.printed-amount;
+    row.printed=amount;
+  }
+  run.lot=(lot.only?"补打":"全部")+"第 "+(lot.index+1)+" 批";
+}
 export type Run = {
+  lot?: string;
   id: string;
   at: number;
   kind: Category;
@@ -111,7 +147,7 @@ export function complete(d: Draft, r: Run) {
 }
 export function label(r: Run) {
   return (
-    categories[r.kind] +
+    categories[r.kind] + (r.lot ? " · "+r.lot : "") +
     " · " +
     new Date(r.at).toLocaleString() +
     " · " +
@@ -148,6 +184,7 @@ export function validRuns(rs?: Run[]) {
             (Number.isInteger(r.players) &&
               r.players >= 1 &&
               r.players <= 99)) &&
+          (r.lot===undefined || (typeof r.lot==="string" && r.lot.length<=80)) &&
           typeof r.id === "string" &&
           Number.isFinite(r.at) &&
           Number.isFinite(r.price) &&

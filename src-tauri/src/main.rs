@@ -3,7 +3,6 @@ mod assistant;
 mod updates;
 use std::{fs, io::Write, path::PathBuf};
 use tauri::Manager;
-use tauri_plugin_dialog::DialogExt;
 
 fn folder(app: &tauri::AppHandle) -> Result<PathBuf, String> {
     let p = app
@@ -99,7 +98,6 @@ async fn write_draft(
 }
 #[tauri::command]
 async fn export_file(
-    app: tauri::AppHandle,
     extension: String,
     bytes: Vec<u8>,
     archive: Option<String>,
@@ -120,14 +118,12 @@ async fn export_file(
     } else {
         format!("studio.{ext}")
     };
-    let chosen = app
-        .dialog()
-        .file()
+    // Keep native file pickers separate from WebView's synchronous confirm().
+    let chosen = rfd::FileDialog::new()
         .add_filter("Studio", &[ext])
         .set_file_name(name)
-        .blocking_save_file();
-    if let Some(file) = chosen {
-        let path = file.into_path().map_err(|e| e.to_string())?;
+        .save_file();
+    if let Some(path) = chosen {
         if let Some(data) = archive {
             updates::atomic(&path, data.as_bytes())?;
         } else {
@@ -239,7 +235,6 @@ fn main() {
         return;
     }
     tauri::Builder::default()
-        .plugin(tauri_plugin_dialog::init())
         .invoke_handler(tauri::generate_handler![
             read_resources,
             write_resources,

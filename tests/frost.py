@@ -11,7 +11,14 @@ def check(p,tag,save=None,baseline=False):
     p.set_default_timeout(7000)
     errors=[]
     p.on("pageerror",lambda e:errors.append(str(e)))
-    p.on("dialog",lambda d:d.accept())
+    decisions=[]
+    def decide(dialog):
+        if decisions and dialog.type=="confirm":
+            if not decisions.pop(0):
+                dialog.dismiss()
+                return
+        dialog.accept()
+    p.on("dialog",decide)
     def btn(t,scope=p):return scope.get_by_role("button",name=t,exact=True).first
     def hit(t,scope=p):
         b=btn(t,scope)
@@ -61,7 +68,14 @@ def check(p,tag,save=None,baseline=False):
         go("制作清单")
         for label,name,confirm in [("全部标记 PDF","tokens.pdf","确认标记已制齐"),("板块与版图 PDF","panel.pdf","确认板块与版图制齐"),("全部 PDF · 仅卡牌","cards.pdf","确认全部制作完成")]:
             export(label,name)
+            if not baseline:
+                decisions.append(False)
+                hit(confirm)
+                assert not decisions,"Expected a synchronous confirmation"
+                expect(btn(confirm)).to_be_enabled()
+                decisions.append(True)
             hit(confirm)
+            assert not decisions
         snap("kit")
         if baseline:go("试玩记录")
         else:hit("前往试玩核对批次 →")
@@ -125,7 +139,9 @@ def check(p,tag,save=None,baseline=False):
         p.locator(".galleryPage").wait_for()
         go("制作清单")
         export("仅补打 6 张","reprint.pdf")
+        decisions.append(True)
         hit("确认全部制作完成")
+        assert not decisions
         hit("带入试玩 · 3 类配件")
         expect(p.locator(".batchSummary")).to_contain_text("6 件")
         p.get_by_label("试玩目标").fill("复测徒步救援")

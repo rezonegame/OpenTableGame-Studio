@@ -13,7 +13,6 @@ use std::{
     },
     time::{Duration, SystemTime, UNIX_EPOCH},
 };
-use tauri_plugin_dialog::DialogExt;
 type Result<T> = std::result::Result<T, String>;
 fn err(e: impl std::fmt::Display) -> String {
     e.to_string()
@@ -328,21 +327,17 @@ async fn fetch(channel: &str, ext: &str, limit: usize) -> Result<Option<Vec<u8>>
 }
 #[tauri::command]
 pub async fn update_check(
-    app: tauri::AppHandle,
     channel: String,
     offline: bool,
 ) -> Result<Option<Meta>> {
     *FOUND.lock().unwrap() = None;
     let (m, source) = if offline {
-        let Some(f) = app
-            .dialog()
-            .file()
+        let Some(path) = rfd::FileDialog::new()
             .add_filter("Studio", &["otgs"])
-            .blocking_pick_file()
+            .pick_file()
         else {
             return Err("已取消选择".into());
         };
-        let path = f.into_path().map_err(err)?;
         let data = local(&path)?;
         let (header, bytes) = split(&data)?;
         let m = verify(header, PUBLIC)?;

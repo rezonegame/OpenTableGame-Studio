@@ -1,0 +1,892 @@
+<!doctype html>
+<html lang="zh-CN"><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'">
+<title>OpenTableGame Studio · 1.1 交互样稿</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#f6f7f4;color:#1b322f;font:14px/1.55 "Segoe UI","Microsoft YaHei",sans-serif;--line:#dbe2dd;--green:#12674f;--muted:#5f716b}
+button,input,textarea{font:inherit;color:inherit}button{background:none;border:none;cursor:pointer;display:inline-flex;align-items:center;justify-content:center;gap:9px;min-height:40px;padding:7px 12px;border-radius:9px;font-weight:550}
+button:hover{background:#e5eee8;color:#075944}button:active{transform:translateY(1px)}:focus-visible{outline:3px solid #dd8734;outline-offset:2px}
+h1,h2,h3,p{margin:0}h2{font-size:19px}h3{font-size:16px}small,.muted{font-size:13px;color:var(--muted)}
+.icon{width:20px;height:20px;flex:none;stroke:currentColor;stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round;fill:none}
+header,.row,.brand,.badge{display:flex;align-items:center;gap:10px}header{background:white;border-bottom:1px solid var(--line);padding:12px 3.3vw;min-height:66px}
+.brand{font-size:17px;letter-spacing:-.4px}.brand span{font-weight:400}.brand svg{width:32px;height:34px}
+.grow{flex:1;min-width:0}.badge{color:#775126;background:#f7ecd8;border-radius:6px;font-size:12px;padding:4px 8px}
+.find{justify-content:flex-start;background:#f2f4f2;color:#566761;font-size:13px;min-width:240px}kbd{margin-left:auto;background:#fff;border:1px solid var(--line);border-radius:4px;padding:0 5px;font-size:12px;line-height:20px}
+main{max-width:1120px;width:91%;margin:32px auto 0}
+.hero{position:relative;background:#133f39;isolation:isolate;overflow:hidden;border-radius:19px;color:white;padding:28px 36px}
+.hero>svg{position:absolute;right:0;top:0;width:72%;height:100%;z-index:-2}
+.hero:before{content:'';position:absolute;inset:0;background:linear-gradient(90deg,#123d38 26%,#123d38cc 35%,transparent 65%);z-index:-1}
+.hero .meta{color:#c2e4d6;display:flex;gap:10px;align-items:center;font-weight:600;font-size:13px}
+.hero h1{font-size:32px;margin:8px 0 2px;letter-spacing:1px}.hero p{color:#e7efeb;max-width:55%}
+.hero button{margin-top:22px;background:#fff;color:#123d38;padding:8px 17px}.hero button:hover{background:#efdbad}
+.section{justify-content:space-between;margin:23px 0 11px}.link{color:var(--green);font-size:13px}
+.tasks{display:grid;grid-template-columns:repeat(3,1fr);gap:12px}
+.task,.list,.box,dialog{background:white;border:1px solid var(--line);border-radius:14px}
+.task,.item{justify-content:flex-start;text-align:left;gap:14px}.task{padding:18px}.task:hover{border-color:#7eab99;background:white;box-shadow:0 4px 15px #1749360c}
+.tile{display:grid;place-items:center;width:42px;height:42px;background:var(--bg,#e0efe9);color:var(--fg,#1e6954);border-radius:12px;flex:none}.tile .icon{width:23px;height:23px}
+small{display:block;font-weight:400;margin-top:3px}.task b{font-size:16px}.list{overflow:hidden}.item{border-radius:0;width:100%;padding:10px 18px}.item+.item{border-top:1px solid #e9eeea}.item .tile{width:32px;height:32px;border-radius:8px}.item .icon{width:18px;height:18px}.item time{font-size:13px;color:var(--muted);font-weight:400}
+footer{margin:20px auto 12px;text-align:center;font-size:12px;color:#61726c;padding:0 10px}
+dialog{width:min(560px,94vw);color:inherit;padding:22px;max-height:88dvh;box-shadow:0 24px 72px #09231c33}dialog::backdrop{background:#142e294d}
+#query{width:100%;padding:11px 15px;border:1px solid var(--line);background:#f6f8f7;border-radius:9px;margin:14px 0 4px}
+.group{display:grid;grid-template-columns:66px 1fr 1fr 1fr;align-items:center;border-bottom:1px solid var(--line);padding:6px 0}.group button{font-size:13px;padding:4px 6px}
+.on,.primary{background:var(--green);color:white}.on small{color:white}.on:hover,.primary:hover{background:#09513f;color:white}.strip{display:flex;gap:6px;flex-wrap:wrap}
+[hidden]{display:none!important}button,input,textarea{min-width:0}
+button{transition:background .12s,color .12s}button:disabled{opacity:.4;cursor:default}
+.on small{color:white}dialog small{margin:9px 0}.group .on{color:white}
+.hero h1,.item span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+header{gap:12px}.edit{padding:9px 20px;min-height:60px}.edit .brand{cursor:pointer;padding:0 5px}
+.edit .brand svg{width:28px}.edit input{max-width:230px;padding:6px;border:1px solid transparent;border-radius:6px;background:none;font-size:16px;font-weight:650}
+input:hover,textarea:hover{background:#fff8!important}input:focus,textarea:focus{background:#fffd!important;outline:2px solid #498d79;outline-offset:1px}
+.edit .name{min-width:0;flex:1;display:flex;gap:7px;align-items:center}
+.seg{display:inline-flex;padding:3px;gap:2px;border-radius:10px;background:#edf0ec}.seg button{border-radius:8px;min-height:32px;padding:6px 14px;color:#586762}.seg .sel{background:white;box-shadow:0 1px 4px #19342520;color:#07533e}
+.tools{background:white;display:flex;align-items:center;gap:5px;padding:6px 22px;border-bottom:1px solid var(--line)}
+.tools button{white-space:nowrap;flex:none;min-height:36px}.tools .active,.pick{background:#dceee4;color:#10533d}
+.scroll{display:flex;overflow:auto;scrollbar-width:thin;gap:3px}.tools .scroll{flex:1}.tools .scroll button{font-size:13px}
+.sep{width:1px;height:21px;background:var(--line);margin:0 6px}
+#work{margin:0;width:100%;max-width:none}
+.desk{display:grid;grid-template-columns:222px minmax(0,1fr) 266px;min-height:calc(100dvh - 150px)}
+aside{background:#fff;padding:19px 14px;border-right:1px solid var(--line)}
+.right{border-left:1px solid var(--line);border-right:0;padding:20px}
+aside h3{font-size:15px;margin-bottom:13px}.k{font-size:12px;color:#637771;margin:20px 0 8px;font-weight:600;display:block}
+aside button.entry{width:100%;justify-content:start;gap:10px;padding:10px;text-align:left}.entry b{white-space:nowrap;text-overflow:ellipsis;overflow:hidden;display:block}.entry small{font-size:12px}
+.thumb{overflow:hidden;flex:none;border-radius:5px;border:3px solid var(--ink);height:49px;width:36px;background:#fff5de;padding-top:4px}
+.thumb svg{width:100%;height:24px}.thumb:after{content:'';display:block;width:75%;margin:0 auto;border-top:2px solid #cfbf9a}
+.line{border:1px solid var(--line);background:white}
+.fill{width:100%}.space{justify-content:space-between}.muted{font-weight:400}.wide{margin-top:15px}
+.stage{position:relative;background:radial-gradient(#cdd6cd .8px,transparent 1px) 0 0/19px 19px,#edf1eb;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:16px;padding:22px;min-width:0}
+.card{width:min(100%,312px);background:#fff6df;border:8px solid var(--ink);border-radius:17px;padding:11px;box-shadow:0 16px 30px #15332221,0 2px 6px #17372729;color:#193832;position:relative;aspect-ratio:63/88;display:flex;flex-direction:column}
+.card .title{width:100%;font-size:22px;font-weight:750;color:var(--ink)}.title,.effect{display:block;border:none;resize:none;border-radius:5px;background:none;padding:4px;width:100%}
+.card .effect{font:16px/1.65 "Microsoft YaHei",sans-serif;flex:1;min-height:85px;margin-top:6px}
+.cost{font-size:19px;font-weight:700;width:37px;height:37px;border-radius:50%;text-align:center;flex:none;background:#ffd385;border:2px solid var(--ink);color:#493619;padding:0}
+.art{height:164px;border-radius:9px;overflow:hidden;background:#e6dfcd;margin:10px 0;position:relative}.art svg{height:100%;width:100%}
+.type{letter-spacing:2px;font-size:12px;font-weight:700;color:var(--ink);display:flex;align-items:center;gap:10px}.type:after{content:'';height:1px;background:currentColor;opacity:.25;flex:1}
+.bottom{font-size:11px;color:var(--ink);letter-spacing:1.3px;display:flex;justify-content:space-between;border-top:1px solid #e0d7c1;padding:7px 3px 0}
+.bottom span{max-width:74%;white-space:nowrap;text-overflow:ellipsis;overflow:hidden}
+.dock{display:flex;background:white;padding:4px 6px;border:1px solid var(--line);border-radius:13px;box-shadow:0 5px 14px #2038240c;align-items:center;gap:3px;max-width:100%}.dock button{padding:6px 10px}
+.right p{font-size:13px;color:var(--muted);margin:14px 0}
+.right input,.box input,dialog input.field{width:100%;border:1px solid var(--line);padding:8px 10px;border-radius:7px}
+.qty{display:flex;align-items:center;gap:6px}.qty button{background:#eef3ef;min-width:40px}.qty output{text-align:center;min-width:48px;font-weight:bold}
+.swatch{height:56px;flex:1;background:var(--ink);border:3px solid white;outline:1px solid #d1dbd6;color:white;font-size:13px}.swatch:hover{background:var(--ink);color:white}.swatch.sel{outline:2px solid #11664b}
+.micro .desk{grid-template-columns:minmax(0,1fr)}.micro aside,.micro .tools{display:none}.micro .stage{min-height:calc(100dvh - 104px)}
+.strip{display:flex;align-items:center;gap:5px}.bar{padding:7px 18px;background:white;border-top:1px solid var(--line);font-size:12px;color:#54695f;display:flex;justify-content:space-between;gap:12px}
+.note{background:#ffedbb;color:#563915;width:min(100%,320px);padding:18px;box-shadow:0 6px 15px #59421a1a;border-radius:5px 5px 24px 5px}
+.note .effect{height:132px;font-size:16px}.note .title{font-size:21px;font-weight:bold;margin-top:10px}
+.page{width:min(100%,580px);padding:24px;background:white;border:1px solid var(--line);border-radius:12px}
+.page textarea{min-height:300px;font-size:17px;line-height:1.9}.page h2{margin-bottom:15px}
+.sheet{display:grid;grid-template-columns:repeat(3,1fr);gap:3px;background:white;padding:4%;width:min(100%,340px);aspect-ratio:210/297;box-shadow:0 6px 20px #1533221c;align-content:start}
+.sheet .thumb{width:100%;height:auto;aspect-ratio:63/88;font-size:11px;text-align:center;padding:4% 0;font-weight:700;white-space:nowrap;text-overflow:ellipsis}
+.sheet svg{height:58%;margin:10% 0 0;display:block}.lite{display:none}dialog .item{border-radius:6px}.tip{max-width:440px;color:#4e655c;text-align:center;font-size:13px}
+@media(max-width:1100px){.desk{grid-template-columns:180px minmax(0,1fr) 230px}.edit{gap:6px;padding:8px}.edit input{width:100%}.edit .badge{display:none}.tools{padding:5px 10px}.tasks{grid-template-columns:repeat(2,1fr)}.brand span,.find kbd{display:none}.find{min-width:0}}
+@media(max-width:940px){.desk{grid-template-columns:minmax(0,1fr) 225px}.deck{display:none}.lite{display:inline-flex}.edit button{padding:6px 9px}.tools button,.qty button{min-height:44px}.edit .seg button{min-height:40px}.stage{padding:14px}.qty button{min-width:44px}}
+@media(max-width:720px){header{gap:6px;padding:8px 4%}.brand{font-size:0;gap:0}.find{font-size:0;gap:0;padding:8px}.switch{font-size:13px;padding:5px}main{margin-top:16px;width:92%}.hero{padding:21px}.hero>svg{width:100%;opacity:.8}.hero:before{background:linear-gradient(90deg,#123d38 0%,#123d38cf 48%,#123d3822)}.hero p{max-width:68%;font-size:13px}.hero h1{font-size:25px}.hero button{margin-top:15px}.section{margin:13px 0 5px}.task{flex-direction:column;align-items:flex-start;gap:6px;padding:13px}.task small{font-size:12px}.task b{font-size:15px}.tasks{gap:8px}.tile{width:33px;height:33px;border-radius:9px}.tile .icon{width:19px;height:19px}.item{padding:10px;gap:8px}.item time{display:none}.group{grid-template-columns:44px 1fr 1fr}.group b{grid-row:span 2}.group button{min-height:44px}dialog{padding:14px}button{min-height:44px}h2{font-size:17px}
+.desk{grid-template-columns:minmax(0,1fr);min-height:0}.edit{gap:3px;flex-wrap:wrap}.edit .name{gap:2px;min-width:65px}.edit .name input{font-size:14px}.edit .brand{padding:4px;min-width:38px}.edit .seg button{padding:4px 8px;min-height:40px}.tools{gap:4px;padding:4px 8px}.tools button{padding:5px 8px}.edit .strip,.desk .muted.wide,.sep,.large{display:none}
+.card{width:min(100%,256px);padding:9px;border-width:6px}.card .title{font-size:18px}.art{height:118px;margin:6px 0}.card .effect{font-size:15px;margin:0;min-height:84px}.stage{gap:10px;padding:12px}.dock{font-size:13px;padding:2px}.dock button{min-width:40px;padding:3px 7px}.bar{padding:7px 10px}.bar span+span{display:none}.right{display:flex;flex-direction:column;padding:12px 18px 18px}.right .row.space{order:-1}.right h3{margin:8px 0 0}.right .k{margin-top:10px}.right p{margin:7px 0}.micro .stage{min-height:calc(100dvh - 102px)}.page{padding:14px}.sheet{max-width:265px}
+}
+@media(prefers-reduced-motion:reduce){*{transition:none!important}}
+.mobileHistory,#warn:empty{display:none}#warn{color:#99371d}.right hr{border:none;border-top:1px solid var(--line);margin:24px 0}.right h3{margin-bottom:18px}.right .swatch{padding:6px}.deck{max-height:calc(100dvh - 143px);overflow:auto}.sheet .thumb{min-height:0}.desk aside{min-width:0}.stage .page aside{border:none}.stage .page aside button{width:100%}.hero h1{max-width:70%}
+@media(max-width:720px){.mobileHistory{display:flex}.mobileHistory button{font-size:20px;min-width:44px}.dock{flex-wrap:wrap;justify-content:center}.right h3{margin:10px 0}.right .row.space:first-of-type{order:-2}.edit .name input{flex:1}.edit button{padding:5px 7px}.desk .right hr{margin:12px 0}}
+
+@media(min-width:941px) and (min-height:800px){
+.micro .card{width:366px}.micro .art{height:206px}.micro .card .title{font-size:25px}.micro .card .effect{font-size:18px}
+}
+@media(max-width:720px){
+.tools .scroll button:not(.active){display:none}.tools .scroll{justify-content:center;overflow:visible}.tools .scroll .active{background:none;padding:4px;font-weight:bold}
+.tools .scroll .active span{display:none}.tools .scroll button{white-space:normal;font-size:13px}
+.right .row.space{order:0}.right .row.space:first-of-type{order:-1}.mobileHistory button{background:#fff9}
+.dock button,.edit .seg button,.edit button,.tools button{min-width:44px;min-height:44px}.desk .stage .tip{font-size:12px}
+}
+
+.tasks{grid-template-columns:repeat(3,minmax(0,1fr))}
+.feature{grid-row:span 2;display:flex;flex-direction:column;align-items:start;padding:20px;gap:10px;background:#e9f0e8;border-radius:14px;border:1px solid #d6e2d5}
+.feature .row{width:100%;margin-top:auto}.feature button{background:white;flex:1;min-width:0;padding:6px}.feature button:hover{color:#114e3d;background:#f7fff9}
+.feature h3{font-size:19px}.feature p{color:#49655d}
+.folio{width:min(100%,630px);padding:clamp(15px,3vw,30px);background:#fffefa;border:1px solid #d8ded5;box-shadow:0 4px 18px #173c2f09;border-radius:15px;overflow-wrap:anywhere}
+.folio p{margin:12px 0;white-space:pre-wrap}
+.eyebrow{color:var(--green);letter-spacing:2px;font-size:12px;border-bottom:1px solid #dbe1d5;padding-bottom:14px;margin-bottom:18px}
+.headline,.paperText,#memoText{display:block;background:none;border:none;width:100%;resize:vertical;padding:6px}
+.headline{font-size:23px;font-weight:700}.paperText{line-height:2;height:310px;font-size:16px}
+.reading{margin:18px 0}.reading p{line-height:1.9}
+.right,.deck,.entry,.item{overflow-wrap:anywhere}.entry i{width:14px;height:14px;flex:none;border-radius:3px}.entry span{max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+#results .entry{display:flex;text-align:left;width:100%;justify-content:start}
+.stage:has(#plane){padding:0;overflow:hidden;min-height:520px;isolation:isolate}
+.micro .stage:has(#plane){min-height:calc(100dvh - 104px)}
+#plane{position:absolute;inset:0;overflow:hidden;touch-action:none;cursor:grab;user-select:none}
+#world{position:absolute;left:50%;top:50%;width:0;height:0}
+#wires{position:absolute;overflow:visible;pointer-events:none;width:1px;height:1px}
+.stick{position:absolute;left:-110px;top:-75px;width:220px;height:150px;box-shadow:0 6px 12px #1b292915;border-radius:8px 8px 20px 8px;padding:6px 12px;color:#423923}
+.stick.chosen{outline:2px solid var(--green);outline-offset:4px;z-index:1}
+.handle{font-size:12px;line-height:29px;font-weight:600;touch-action:none;cursor:move}
+.stick input,.stick textarea{background:none;display:block;border:0;width:100%;font-size:17px;padding:4px;font-weight:bold;resize:none;user-select:text}
+.stick textarea{height:78px;font-weight:400;line-height:1.5;font-size:14px}
+.zoom,.mapbar{display:flex;align-items:center;background:white;border-radius:12px;padding:2px 5px;gap:5px;border:1px solid var(--line)}
+.zoom{position:absolute;top:12px;left:12px}.zoom span{min-width:42px;text-align:center}
+.stage:has(#plane) .dock{position:absolute;bottom:22px;max-width:100%;flex-wrap:wrap;justify-content:center}
+.stage:has(#plane) .mobileHistory{position:absolute;right:8px;top:12px}
+.mapgrid{width:min(100%,520px);display:grid;grid-template-columns:repeat(6,1fr)}
+.mapgrid.hex{width:min(91%,460px);margin-right:7%}
+.cell,.brush{border-radius:0;padding:0;min-height:0}.cell svg{width:100%;display:block}
+.hex .cell{clip-path:polygon(50% 0,100% 25%,100% 75%,50% 100%,0 75%,0 25%);margin:0 -8% -17%}
+.hex .cell:nth-child(n+7):nth-child(-n+12),.hex .cell:nth-child(n+19):nth-child(-n+24){left:50%;position:relative}
+.cell:hover svg,.cell:focus-visible svg{filter:brightness(.83)}.cell:hover{background:none}.cell:active{transform:none}
+.hex{margin-bottom:16px}.brush{flex-direction:column;gap:0;border-radius:8px;color:#29483b;min-width:44px;font-size:12px}
+.dock:has(.brush){padding:6px;flex-wrap:wrap;justify-content:center}.dock .brush{padding:4px}
+.brush svg,.brush b,.land svg,.supply svg:not(.thumb svg){width:32px;height:32px;font-size:22px}.land{margin-bottom:10px}
+.mapbar small{white-space:nowrap}.mapbar button{padding:6px 9px}.mapbar{flex-wrap:wrap;justify-content:center}
+.rows{max-height:44dvh;overflow:auto;margin-top:12px}
+.supply{padding:8px 2px;gap:9px}.supply b{font-size:13px;color:var(--green)}.supply svg,.supply .thumb{flex:none}
+.meter{margin-top:20px;display:flex;justify-content:space-between}.folio progress{width:100%;height:10px;accent-color:var(--green)}
+.categories{display:flex;gap:6px;flex-wrap:wrap;margin:16px 0}.categories button{font-size:13px;border:1px solid var(--line)}
+#memoText{border:1px solid var(--line);background:#fff;border-radius:9px;margin:0 0 14px;padding:12px;height:96px;font-size:16px}
+.folio select{padding:8px;border:1px solid var(--line);border-radius:6px;background:white;color:inherit}
+.events{margin-top:20px;max-height:36dvh;overflow:auto}
+.event{border-top:1px solid var(--line);padding:14px 0 4px}.event p{margin:6px 0}.event button{padding:0}
+.gate{font-weight:bold;max-width:170px}.gate span{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+@media(max-width:1040px){.tasks{grid-template-columns:repeat(2,minmax(0,1fr))}.feature{grid-row:auto;grid-column:span 2}.feature p{display:none}.feature{display:grid;grid-template-columns:1fr 1fr;align-items:center}.feature .tile{display:none}.feature .row{margin:0}.task{padding:12px}.stage{padding:12px}.gate{max-width:132px}}
+@media(max-width:720px){
+ .feature{padding:12px;grid-template-columns:1fr}.feature h3{font-size:16px}.feature button{gap:5px}.tools .scroll{display:none}.tools{justify-content:space-between}
+ .edit .name input{width:70px}.edit .name{flex:1 0 72px}.edit .brand{min-width:32px}.edit .gate{padding:5px;max-width:90px;font-size:13px}.edit .seg button{padding:4px 6px}.edit .seg{padding:2px}.edit .findtool{min-width:32px;padding:4px}
+ .edit .brand svg{width:23px}.edit{padding:6px}.stage:has(#plane){min-height:60dvh}.zoom button{padding:4px 7px}.mobileHistory{gap:2px}.stage:has(#plane) .dock button{padding:4px 6px}.stage:has(#plane) .dock .icon{display:none}.stage:has(#plane) .dock{bottom:10px}
+ .folio{padding:14px}.categories{display:grid;grid-template-columns:1fr 1fr}.page .paperText,.paperText{height:220px}.stage .dock .brush{padding:1px;min-width:36px}.mapbar{gap:2px}.mapbar button{font-size:13px;padding:6px}.mapgrid{max-width:365px}
+}
+@media(max-width:380px){.edit .brand{min-width:26px}.edit .name{flex:1 0 56px}.edit .seg button{min-width:39px}.edit .gate{max-width:77px}.edit .findtool{min-width:28px}.edit .name input{font-size:13px;padding:4px}}
+.narrowHint{display:none}
+@media(max-width:720px){.narrowHint{display:inline}.edit .gate{font-size:14px;min-width:55px}.stage:has(#plane){min-height:max(395px,62dvh)}.zoom{left:7px}.stage:has(#plane) .mobileHistory{right:6px}.deck button span{max-width:80%}}
+@media(max-width:355px){.zoom{gap:0;padding:0}.zoom button{min-width:34px;padding:2px 5px}}
+
+.options,.flowline,.stats,.seats{display:flex;align-items:center;gap:7px;margin:14px 0;flex-wrap:wrap}
+.options button{padding-inline:10px}
+.batchRows{max-height:45dvh;overflow:auto;margin:10px 0}
+.brow{display:flex;align-items:center;gap:10px;flex-wrap:wrap;padding:10px 0;border-top:1px solid var(--line)}
+.brow label{display:flex;align-items:center;gap:8px;flex:1 1 135px;min-width:0;cursor:pointer}
+.brow label b,.hand span{white-space:nowrap;text-overflow:ellipsis;overflow:hidden}
+.brow input{width:20px;height:20px;flex:none;accent-color:var(--green)}
+.brow .qty{gap:3px}.brow output{min-width:24px}.dirty{background:#ffecb2;border-radius:8px}
+.spin,.reviewLine{padding:8px 0;border-top:1px solid var(--line)}
+.balance,.stats>div,.flowline>div{background:#e6f2e9;color:#18533e;border-radius:12px;padding:14px;margin:12px 0}
+.balance small,.stats b,.stats small,.flowline strong{display:block;margin-top:5px;color:inherit}
+.stats>div,.flowline>div{flex:1;margin:0}.flowline>div{text-align:center;padding:12px 3px}
+.flowline strong,.stats b{font-size:21px;font-variant-numeric:tabular-nums}
+.low,.stats>div+div{background:#fff0db;color:#994815}
+.plot{width:100%;max-height:208px}.chance{font-size:46px;color:var(--green);font-weight:bold;margin-top:22px}
+.seats{justify-content:center;background:#f2efe4;padding:14px;border-radius:12px;text-align:center;gap:18px}
+.seats i{display:inline-block;width:16px;height:24px;border-radius:4px;background:#337862;border:1px solid white;margin:6px 0 0 -4px}
+.seats .gapcard{background:none;border:1px dashed #b46036}
+.felt{text-align:center;background:radial-gradient(#317862,#164c40);color:white;padding:14px;border-radius:18px}
+.felt strong{display:block;font-size:20px;margin:10px}.felt button{background:#ffffff22;color:white}
+.hand{max-height:165px;overflow:auto}.hand button{flex-direction:column;width:86px}.hand span{max-width:100%}
+#ideaText{padding:14px;width:100%;min-height:150px;resize:vertical;background:#fffaf0;border:1px solid #dbcdb4;border-radius:10px;font:inherit;line-height:1.7;color:inherit}
+.stage>.dock{flex-wrap:wrap;justify-content:center}
+@media(max-width:1100px){.brow label{flex-basis:100%}.brow{justify-content:space-between}}
+@media(max-width:520px){.brow .qty{display:grid;grid-template-columns:44px 27px 44px}.brow small{grid-column:1/-1;text-align:center}.options{gap:3px}.options button{padding-inline:6px;font-size:13px}.stats>div{padding:10px}.spin{font-size:13px}.spin output{min-width:25px}.flowline{gap:3px}.seats{gap:12px}}
+.localHint{display:none;margin-top:12px;color:#50655a;font-size:13px}.localHint summary{cursor:pointer;padding:10px 0}.micro .localHint{display:block}
+@media(max-width:720px){.localHint{display:block}.desk:has(.localHint)>.right{display:none}}
+.trail{background:#e8f1eb;color:#195b46;gap:6px;padding:5px 10px;white-space:nowrap}
+.trail b{font-size:20px}.shortBack{display:none}
+#jotText{width:100%;border-radius:10px;padding:12px;font:inherit;background:#fafbf6;border:1px solid var(--line);min-height:95px;color:inherit}
+.jot,.trail,#results .options button{min-height:44px;user-select:none}.felt .jot{margin-left:8px;background:white;color:#15523f}
+.notice{color:#145840;background:#e6f3ea;border-radius:8px;font-size:13px;padding:9px 12px;margin-top:8px}
+.previewText{white-space:pre-wrap;overflow-wrap:anywhere;padding:12px;background:#f2f6ef;border-radius:8px}
+#results .ruleTarget{max-height:30dvh;overflow:auto}
+#work button:focus-visible,dialog button:focus-visible,.trail:focus-visible{outline:3px solid #be621c;outline-offset:2px}
+@media(max-width:1040px){.trail span{display:none}.trail{padding:4px;min-width:40px}.edit:has(.trail) .badge{display:none}}
+@media(max-width:550px){.edit:has(.trail) .name{flex:1 1 50px}.edit:has(.trail) .trail{min-width:44px}.edit:has(.trail) .name input{min-width:0;width:100%}.edit .trail b{font-size:19px}}
+@media(max-width:720px){.stage .dock button,.folio .options button,.felt button{min-height:44px}}
+</style>
+<header id="launch">
+<div class="brand"><svg viewBox="0 0 36 38" aria-hidden="true"><path d="M1 10 18 1 35 10V28L18 37 1 28Z" fill="#14634f"/><path d="m1 10 17 10 17-10M18 20v17" fill="none" stroke="white" stroke-width="2"/><g fill="white"><ellipse cx="18" cy="10" rx="4" ry="2.5"/><circle cx="9" cy="22" r="2.6"/><circle cx="26" cy="26" r="2.3"/><circle cx="30" cy="19" r="2.3"/></g></svg><b>OpenTableGame <span>Studio</span></b></div>
+<span class="badge">1.1 交互样稿</span><div class="grow"></div>
+<button class="find" aria-label="搜索全部工具" onclick="tools(true)"></button><button class="switch" onclick="swap()"></button>
+</header><header id="top" class="edit" hidden></header>
+<main id="home"></main><main id="work" hidden></main>
+<dialog id="pop" aria-labelledby="popTitle"><div class="row"><h2 class="grow" id="popTitle">全部工具</h2><button onclick="pop.close()" aria-label="关闭">✕</button></div><input id="query" type="search" placeholder="查找工具，例如 印刷、牌组、概率" aria-label="输入工具名称"><div id="results"></div><small></small></dialog>
+<footer id="foot">离线交互样稿 · 仅含演示数据，刷新即重置 · 不读写 RC1 作品</footer>
+<script>
+const $=s=>document.querySelector(s), homeView=$('#home'), work=$('#work'), pop=$('#pop'),query=$('#query')
+const paths=[
+'M4 3h16v12l-6 6H4z M14 21v-6h6 M8 8h8 M8 12h4',
+'M3 4h18v13H3z M12 17v4 M8 21h8 M7 12l3-4 4 3 3-4',
+'M7 5h13v16H7z M4 17L2 3l13-1 M13.5 9l3 4-3 4-3-4z',
+'M12 2l10 6v9l-10 5-10-5V8z M2 8l10 5 10-5 M12 13v9 M7 5l10 5',
+'M3 8l9-5 9 5-9 5z M3 12l9 5 9-5 M3 16l9 5 9-5',
+'M9 3h6 M12 3v3 M12 10v5l3 1 M19 8l2-2 M20 14a8 8 0 1 1-16 0 8 8 0 1 1 16 0',
+'M16 16l5 5 M18 10a8 8 0 1 1-16 0 8 8 0 1 1 16 0',
+'M2 12h19m-7-7 7 7-7 7',
+'M4 11V4h7 M13 4h7v7 M20 13v7h-7 M11 20H4v-7',
+'M5 7h14v13H5z M8 4h8 M9 12h6 M9 16h4'
+]
+function icon(i){return '<svg aria-hidden="true" class="icon" viewBox="0 0 24 24"><path d="'+paths[i]+'"/></svg>'}
+const colors=['#faebd4,#945413','#ddefed,#146863','#e4eafa,#45568d','#eee5f5,#764d8a','#e5eddc,#49672e','#f7e4e1,#a44939']
+function tile(i){let [bg,fg]=colors[i].split(',');return '<span class="tile" style="--bg:'+bg+';--fg:'+fg+'">'+icon(i)+'</span>'}
+function scene(){return '<svg viewBox="0 0 760 240" preserveAspectRatio="xMidYMid slice" aria-hidden="true">'+
+'<rect width="760" height="240" fill="#7bb6ac"/><circle cx="552" cy="86" r="58" fill="#ffe2a0"/>'+
+'<path fill="#b3d3bf" d="M200 135 335 36l62 51 20-12 90 57 74-46 37 13 69-76 90 83v134H200"/>'+
+'<path fill="#42827c" d="M80 160 267 69l52 46L450 17l135 117 54-32L720 46l60 60v147H80"/>'+
+'<path fill="#f1efd9" d="m375 73 75-56 75 65-61-29 5 16-25-19-21 18 4-11z M658 89 720 46l47 46-42-23-32 18 12-16z"/>'+
+'<path fill="#235c56" d="m80 106 140-30 130 67 88-45 117 56 70-12 140-54v152H0z"/>'+
+'<path fill="#91c4b8" d="M246 240 438 151l62 16 75-9 85 82z"/>'+
+'<path fill="#163f3c" fill-rule="evenodd" d="M275 154h461v97H275z '+Array.from({length:6},(_,i)=>'M'+(299+i*72)+' 252v-46a28 28 0 0 1 56 0v46z').join(' ')+'"/>'+
+'<path d="M285 152H750" stroke="#f7d498" stroke-width="4"/>'+
+[0,1,2].map(i=>'<g transform="translate('+(358+i*86)+' 121)"><rect x="5" y="19" width="70" height="10" rx="5" fill="#143b36"/><rect width="82" height="25" rx="4" fill="#dc6237"/><path stroke="#fff6d9" stroke-width="3" d="M0 18h82"/><path stroke="#153f38" stroke-width="4" d="M1 0h80"/>'+[6,21,36,51,66].map(x=>'<rect x="'+x+'" y="5" width="10" height="8" rx="1" fill="#ffe2a0"/>').join('')+'</g>').join('')+
+'<path fill="#f58f4d" d="M616 145v-26h28l25 26z"/><path fill="#133e3b" d="M636 122h9l12 13h-21z"/>'+
+'<path fill="#103a35" d="M0 200 313 155l125 90H0M571 251l107-91 92-14v100z"/>'+
+[270,312,340,364,657,685,714,748].map((x,i)=>'<path fill="#103a35" transform="translate('+x+' '+(180+i%4*10)+') scale('+(i%3*.29+.7)+')" d="M0-96 20-54h-8l16 32H16L38 8H-38L-16-22h-12l16-32h-8z"/>').join('')+
+'<path d="m535 35 6 3 6-4m19 5 8 4 7-5m-41 14 4 3 5-3" stroke="#224e45" fill="none" stroke-width="2"/></svg>'}
+const tasks=[['灵感画板','写下想法，移动、连线或转卡'],['卡牌设计',''],['写规则','从目标到回合与胜负'],['板块与版图',''],['准备纸样','核对数量，预览与补做'],['开始试玩','记录事件，带回画板']]
+function launchTiles(){
+ return '<section class="feature">'+tile(2)+'<h3>设计配件</h3><p>先选一种载体，随时能在同一作品里切换。</p><div class="row">'+btn(icon(2)+' 卡牌','launch(1)')+btn(icon(4)+' 板块与版图','launch(3)')+'</div></section>'+[0,2,4,5].map(j=>btn(tile([0,2,3,1,4,5][j])+'<span><b>'+tasks[j][0]+'</b><small>'+tasks[j][1]+'</small></span>','launch('+j+')','task',tasks[j][0])).join('')
+}
+const labels=['灵感画板','卡牌设计','规则书','设计实验室','制作清单','试玩记录','开局配置','板块与版图','批量设计','设计方法','虚拟桌面','机制编排','设计资源库','个人资料库','实体库存']
+const areas={构思:[0,9],设计:[2,6,11],制作:[1,8,7,4],实验与试玩:[3,10,5],资料:[12,13,14]}
+const spaces={'仅画板':[0],'卡牌制作':[1,4,8],'创意构思':[0,2,9],'机制测试':[0,3,5,6,11],'快速原型':[0,1,7,4],'记录试玩':[5,10],'全部组件':labels.slice(0,12).map((_,i)=>i)}
+const aliases=['想法 便签 思维导图 自由画板 构思画板 记下灵感','做张卡 牌组 卡面','写规则 说明书','模拟 概率 抽牌 资源对照','印刷 打印 补打','反馈 复盘','人数','地块 六角','表格 张数 费用 数据','方法库','摆放 发牌 试摆','流程 推演 回合','知识','素材','棋子']
+const esc=s=>String(s).replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;').replaceAll('"','&quot;')
+const btn=(name,action,cls='',alt='')=>'<button type="button" class="'+cls+'" onclick="'+action+'" '+(alt?'title="'+alt+'" aria-label="'+alt+'"':'')+'>'+name+'</button>'
+const names=['松林','暮光','冰川'],inks=['#164c43','#80412c','#2f506c']
+function art(t){
+ let img=scene().replace('0 0 760 240','302 0 458 240')
+ if(t===1)img=img.replaceAll('#7bb6ac','#edaf77').replaceAll('#42827c','#af6347').replaceAll('#235c56','#85433a').replaceAll('#103a35','#502e32').replaceAll('#163f3c','#633736').replaceAll('#b3d3bf','#ffdb9a')
+ if(t===2)img=img.replaceAll('#7bb6ac','#a6c8e4').replaceAll('#42827c','#6088a7').replaceAll('#235c56','#486587').replaceAll('#103a35','#274662').replaceAll('#163f3c','#23415b').replaceAll('#b3d3bf','#d9e8ec')
+ return img
+}
+function make(name,space,id,mini=false){
+ return {...data(),name,space,id,mini,cards:[],pos:0,note:0,play:'',p:0}
+}
+function card(title='',body='',cost=2,n=1,theme=0){return {title,body,cost,n,theme}}
+
+const faces=['#ffe9ac','#cdebe0','#e1e7ff','#ffd9c6']
+function idea(title='',body='',x=0,y=0,color=0){return {title,body,x,y,color}}
+
+function extra(){
+ return {
+  plans:[{name:'标准局',players:3,hand:2,stock:4},{name:'双人局',players:2,hand:3,stock:3}],
+  plan:0,flow:{gain:1,pay:2,rounds:5,order:0},tick:0,lab:0,target:0,delta:1,
+  jot:'',jotSource:'',jotTag:0,table:null,method:0,ideas:['','',''],batch:{},original:{},checked:[]
+ }
+}
+const plan=()=>d.plans[d.plan]
+const flag=(s,action,cls,off,aria)=>btn(s,action,cls,aria).replace('<button ',off?'<button disabled ':'<button ')
+function navItems(ids){return ids.map(i=>btn(labels[i]+'　›','go('+i+')','entry')).join('')}
+function moduleView(label,info,html,actions,desc,ids,aside=''){
+ return [leftPanel(label,aside+'<span class="k">相关操作</span>'+navItems(ids)),
+ panel(titleRow(label,info)+html+'<details class="localHint"><summary>怎么用？</summary><p>'+desc+'</p></details>')+dock(actions),
+ '<h3>操作提示</h3><p>'+desc+'</p><hr><h3>当前作品</h3><p>'+esc(d.name||'未命名')+'</p><p>'+total()+' 张卡牌 · '+plan().players+' 人 · 每人 '+plan().hand+' 张</p>']
+}
+function setValue(group,key,step){
+ const obj=group==='plan'?plan():group==='flow'?d.flow:d
+ mark();obj[key]+=step
+ if(group!=='root')d.tick=0
+ show()
+}
+function spin(label,g,key,min,max){
+ const v=(g==='plan'?plan():g==='flow'?d.flow:d)[key]
+ let call="setValue('"+g+"','"+key+"',"
+ return '<div class="row space spin"><span>'+label+'</span><div class="qty">'+flag('−',call+'-1)','',v<=min,'减少'+label)+'<output>'+v+'</output>'+flag('＋',call+'1)','',v>=max,'增加'+label)+'</div></div>'
+}
+function proposed(j,key){return d.batch[j]?.[key]??+d.cards[j][key]}
+function changeRow(j,key,num){
+ let x=d.batch[j]??={}
+ if(x[key]==null)d.original[j+key]=+d.cards[j][key]
+ x[key]=Math.min(key==='n'?99:9,Math.max(key==='n'?1:0,proposed(j,key)+num))
+ if(x[key]===+d.cards[j][key])delete x[key]
+ if(!Object.keys(x).length)delete d.batch[j]
+}
+function adjust(j,key,v){
+ mark()
+ for(let k of (j<0?d.checked:[j]))changeRow(k,key,v)
+ const y=$('.batchRows').scrollTop;show();$('.batchRows').scrollTop=y
+}
+function tickRow(j){
+ d.checked=d.checked.includes(j)?d.checked.filter(k=>k!==j):d.checked.concat(j);let y=$('.batchRows').scrollTop;show();$('.batchRows').scrollTop=y
+}
+function bulkApply(){
+ mark()
+ for(let j in d.batch)Object.assign(d.cards[j],d.batch[j])
+ d.batch={};pop.close();show()
+}
+function bulkReview(){
+ let conflict=Object.entries(d.batch).some(([j,obj])=>Object.keys(obj).some(k=>d.original[j+k]!==+d.cards[j][k]))
+ let warn=conflict?'<div class="balance low">暂存后有卡面被单独改过。下方左侧是最新值，确认将以右侧数值覆盖。</div>':''
+ let rows=Object.entries(d.batch).map(([j,obj])=>'<p class="reviewLine"><b>'+esc(d.cards[j].title||'未命名')+'</b><br>'+Object.keys(obj).map(k=>(k==='cost'?'费用':'张数')+'　'+d.cards[j][k]+' → '+obj[k]).join('　')+'</p>').join('')
+ showDialog('核对修改',warn+rows+'<small>同步更新卡面和清单，整批可一次撤销。已发出的牌保留旧值。</small>'+btn(conflict?'确认覆盖':'确认应用','bulkApply()','primary wide')+btn('继续调整','pop.close()'))
+}
+function batchView(){
+ const n=Object.keys(d.batch).length
+ let sum=0
+ const rows=d.cards.map((c,j)=>{
+  sum+=proposed(j,'n')
+  return '<div class="brow"><label><input type="checkbox" aria-label="选择第'+(j+1)+'款" onchange="tickRow('+j+')" '+(d.checked.includes(j)?'checked':'')+'>'+thumb(c)+'<b>'+esc(c.title||'未命名')+'</b></label>'+
+   ['cost','n'].map((key,k)=>{
+    const val=proposed(j,key),name=k?'张数':'费用',act="adjust("+j+",'"+key+"',"
+    return '<div class="qty '+(d.batch[j]?.[key]!=null?'dirty':'')+'"><small>'+name+'</small>'+flag('−',act+'-1)','',val<=(k?1:0),'减少第'+(j+1)+'款'+name)+'<output>'+val+'</output>'+flag('＋',act+'1)','',val>=(k?99:9),'增加第'+(j+1)+'款'+name)+'</div>'
+   }).join('')+'</div>'
+ }).join('')
+ const all=d.checked.length===d.cards.length
+ return moduleView('批量设计',total()+' → '+sum+' 张',d.cards.length?
+ '<div class="options">'+btn(all?'取消全选':'全选',all?'d.checked=[];show()':'d.checked=d.cards.map((_,j)=>j);show()','line')+flag('选中各加 1 张',"adjust(-1,'n',1)",'line',!d.checked.length)+flag('费用 −1',"adjust(-1,'cost',-1)",'line',!d.checked.length)+'</div><div class="batchRows">'+rows+'</div><small>已选 '+d.checked.length+' 款 · '+n+' 款修改尚未应用</small>':'<p>先做一张卡，再调整行动费用与数量。</p>',
+ btn(d.cards.length?'卡面':'新建卡牌','go(1)',d.cards.length?'':'primary')+(n?btn('放弃修改','mark();d.batch={};show()')+btn('预览修改','bulkReview()','primary'):d.cards.length?btn('制作清单','go(4)')+btn('开局配置','go(6)','primary'):''),
+ '勾选多款统一调整，或逐行微调。黄色标记表示暂存修改，离开再返回仍可继续。',[1,4,6])
+}
+function usePlan(i){if(d.plan===i)return;mark();d.plan=i;d.tick=0;show()}
+function planTabs(){return '<div class="options">'+d.plans.map((p,j)=>command(p.name,'usePlan('+j+')',d.plan===j)).join('')+'</div>'}
+function need(){return plan().hand*plan().players}
+function supply(){
+ let left=total()-need()
+ return '<div class="balance '+(left<0?'low':'')+'"><b>'+(left<0?'还缺 '+(-left)+' 张卡':'发牌后剩余 '+left+' 张')+'</b><small>'+plan().players+' 人 × '+plan().hand+' 张 = '+need()+' 张 · 牌库共 '+total()+' 张</small></div>'
+}
+function setupView(){
+ const a=plan()
+ let seats=Array.from({length:a.players},(_,i)=>'<div><b>P'+(i+1)+'</b><div>'+Array.from({length:a.hand},(_,k)=>'<i class="'+(i*a.hand+k>=total()?'gapcard':'')+'"></i>').join('')+'</div></div>').join('')
+ return moduleView('开局配置',a.name,planTabs()+'<div class="seats">'+seats+'</div>'+spin('玩家人数','plan','players',1,6)+spin('每人手牌','plan','hand',1,6)+spin('公共齿轮','plan','stock',0,20)+supply(),
+ btn('调整牌组','go(8)')+btn('起手概率','d.lab=1;go(3)')+btn('机制编排','go(11)')+flag('虚拟试摆','go(10)','primary',total()<need()),
+ '两套方案分别保留参数。公共齿轮是机制推演的初始库存。牌不够时，调整人数、手牌或回牌组增加张数。',[8,11,10,4])
+}
+function runFlow(delta=0){
+ const f=d.flow,rows=[plan().stock];let failed=0
+ for(let i=0;i<f.rounds;i++){
+  let v=rows[i],gain=f.gain+delta
+  if(!f.order)v+=gain
+  if(v>=f.pay)v-=f.pay;else if(!failed)failed=i+1
+  if(f.order)v+=gain
+  rows.push(v)
+ }
+ return {rows,failed}
+}
+function reorder(v){if(d.flow.order!==v){mark();d.flow.order=v;d.tick=0;show()}}
+function flowView(){
+ const f=d.flow,t=d.tick,r=runFlow(),parts=[['补给','+'+f.gain],['维修','−'+f.pay]]
+ if(f.order)parts.reverse()
+ const state=r.failed&&t>=r.failed?'第 '+r.failed+' 轮首次维修不足':t?'本轮维修成功':'等待推演'
+ return moduleView('机制编排','公共齿轮 · '+plan().name,
+ '<div class="options">'+command('先补给','reorder(0)',!f.order)+command('先维修','reorder(1)',!!f.order)+'</div><div class="flowline">'+[['开局',plan().stock],...parts].map(([name,v])=>'<div>'+name+'<strong>'+v+'</strong></div>').join('<b>→</b>')+'</div>'+
+ spin('每轮补给','flow','gain',0,8)+spin('维修消耗','flow','pay',1,9)+spin('推演轮数','flow','rounds',1,12)+
+ '<div class="balance '+(r.failed&&t>=r.failed?'low':'')+'"><b>第 '+t+' 轮 · 余 '+r.rows[t]+' 枚</b><small>'+state+' · 不足时跳过本次支付</small></div>',
+ btn('重置','d.tick=0;show()')+flag('推演一轮','d.tick++;show()','',t>=f.rounds)+btn('写入规则','chooseRule()')+btn('比较方案','d.lab=0;go(3)','primary'),
+ '每轮按箭头顺序执行一次。切换先后或调整数值会从开局重算。只验证局部资源循环，不改变真实库存。',[6,3,2])
+}
+function seriesChart(a,b){
+ let max=Math.max(1,...a,...b)
+ function draw(arr,color){
+ let points=arr.map((y,i)=>[25+i*350/(arr.length-1),122-104*y/max])
+ return '<polyline fill="none" stroke="'+color+'" stroke-width="3" points="'+points.join(' ')+'"/>'+points.map(([x,y])=>'<circle cx="'+x+'" cy="'+y+'" r="4" fill="'+color+'"/>').join('')
+ }
+ return '<svg viewBox="0 0 400 150" class="plot" aria-label="原方案和候选方案的逐轮齿轮余量">'+[18,70,122].map(y=>'<path d="M25 '+y+'H380" stroke="#d2ded7" stroke-dasharray="4 4"/>').join('')+draw(b,'#c26a2a')+draw(a,'#146650')+'<g fill="#445c55" font-size="11"><text x="0" y="21">'+max+'</text><text x="8" y="126">0</text>'+a.map((_,i)=>'<text text-anchor="middle" x="'+(25+i*350/(a.length-1))+'" y="143">'+i+'</text>').join('')+'</g></svg>'
+}
+function labView(){
+ let extra='',actions='',info=''
+ if(!d.lab){
+ let a=runFlow(),b=runFlow(d.delta)
+ let stat=(name,x)=>'<div>'+name+'<b>剩 '+x.rows.at(-1)+' 枚</b><small>'+(x.failed?'首次不足 · 第 '+x.failed+' 轮':'每轮都可维修')+'</small></div>'
+ extra=spin('候选每轮多补给','root','delta',1,4)+seriesChart(a.rows,b.rows)+'<div class="stats">'+stat('原方案',a)+stat('候选方案',b)+'</div><small>横轴为轮次，纵轴为剩余齿轮。候选值仅用于比较。</small>'
+ actions=btn('编辑机制','go(11)')+btn('带到试玩','captureTrial()','primary')
+ info='沿用当前开局和结算顺序，仅改变每轮补给。维修不足时跳过支付，保留已有资源。'
+ }else{
+ let c=d.cards[d.target],n=total(),k=plan().hand
+ extra=supply()
+ if(c){
+ let miss=1
+ for(let j=0;j<k&&j<n;j++)miss*=Math.max(0,n-c.n-j)/(n-j)
+ extra+='<label class="k">目标卡牌</label><select aria-label="目标卡牌" class="fill" onchange="d.target=+this.value;show()">'+d.cards.map((x,j)=>'<option value="'+j+'" '+(d.target===j?'selected':'')+'>'+esc(x.title||'未命名')+' · '+x.n+' 张</option>').join('')+'</select><div class="chance">'+(n>=need()?((1-miss)*100).toFixed(1)+'%':'无法开局')+'</div><p>随机洗匀后，一名玩家起手 '+k+' 张至少抽到一张目标牌的概率。</p>'
+ }
+ actions=btn('改张数','go(8)')+btn('改开局','go(6)')+(c&&n>=need()?btn('带到试玩','captureTrial()','primary'):'')
+ info='按不放回抽牌精确计算。使用已经确认的张数。虚拟桌面的顺序发牌是试摆示例，不作为概率样本。'
+ }
+ return moduleView('设计实验室',plan().name,'<div class="options">'+command('资源对照','d.lab=0;show()',!d.lab)+command('起手概率','d.lab=1;show()',!!d.lab)+'</div>'+extra,actions,info,[11,6,8])
+}
+function captureTrial(){
+ const f=d.flow,c=d.cards[d.target]
+ const draft=d.lab?'待验证 · '+plan().name+'，每人起手 '+plan().hand+' 张，'+total()+' 张中有 '+c.n+' 张「'+(c.title||'未命名')+'」，至少抽到一张的概率为 '+$('.chance').textContent+'。请记录实际起手情况。':'待验证 · '+plan().name+'，'+(f.order?'先维修':'先补给')+'，初始 '+plan().stock+'，每轮维修 '+f.pay+'，推演 '+f.rounds+' 轮。补给从 '+f.gain+' 改到 '+(f.gain+d.delta)+'，末轮余量 '+runFlow().rows.at(-1)+' → '+runFlow(d.delta).rows.at(-1)+'。真人试玩感受如何？'
+ if(!d.play.includes(draft)){mark();if(!d.play.trim())d.tag=2;d.play+=(d.play?'\n':'')+draft}
+ go(5);let el=$('#memoText');el.setSelectionRange(el.value.length,el.value.length);el.scrollTop=el.scrollHeight
+}
+
+function stamp(){return JSON.stringify([plan(),d.cards])}
+function deal(){
+ if(total()<need())return
+ mark();pop.close()
+ const deck=d.cards.flatMap((c,i)=>Array(c.n).fill(i)),hands=Array.from({length:plan().players},()=>[])
+ for(let i=0;i<need();i++)hands[i%hands.length].push(deck.shift())
+ d.table={deck,hands,played:[],seat:0,sel:0,tag:stamp(),cards:d.cards.map(c=>({...c})),name:plan().name}
+ show()
+}
+function redeal(){
+ if(!d.table)return deal()
+ showDialog('重新发牌？','<p>将按当前配置替换手牌、桌面与牌库。可撤销恢复上一局。</p>'+btn('保留原局','pop.close()')+btn('确认重发','deal()','primary'))
+}
+function moveCard(action){
+ const t=d.table,h=t.hands[t.seat]
+ mark()
+ if(action===0){h.push(t.deck.shift());t.sel=h.length-1}
+ if(action===1){t.played.push(h.splice(t.sel,1)[0]);t.sel=0}
+ if(action===2){h.push(t.played.pop());t.sel=h.length-1}
+ show()
+}
+function tableView(){
+ let t=d.table
+ let body=t?'':supply()+'<p>按牌组顺序轮流发牌，切换玩家查看各自手牌。</p>'
+ let act=btn('开局配置','go(6)')+flag(t?'重新发牌':'按配置发牌','redeal()',t?'':'primary',total()<need())
+ if(t){
+ let h=t.hands[t.seat],c=t.cards[h[t.sel]],last=t.cards[t.played.at(-1)]
+ body=(stamp()!==t.tag?'<div class="balance low">配置或卡牌已变更，保留原局。重新发牌后生效。</div>':'')+
+ '<div class="options">'+t.hands.map((a,j)=>command('P'+(j+1)+' · '+a.length,'d.table.seat='+j+';d.table.sel=0;show()',j===t.seat)).join('')+'</div>'+
+ '<div class="felt"><div class="row space"><span>牌库 '+t.deck.length+'</span><span>桌面 '+t.played.length+'</span></div><strong>'+(last?esc(last.title||'未命名'):'等待出牌')+'</strong>'+flag('拿回顶牌','moveCard(2)','',!last)+btn(d.jot?'续写记录':'随手记','inlineNote()','jot')+'</div>'+
+ '<div class="options hand">'+h.map((k,j)=>command(thumb(t.cards[k])+'<span>'+esc(t.cards[k].title||'未命名')+'</span>','d.table.sel='+j+';show()',j===t.sel)).join('')+'</div>'+
+ '<p>'+(c?'费用 '+esc(c.cost)+' · '+esc(c.body||'暂无效果'):'没有手牌')+'</p><div class="options">'+flag('抽一张','moveCard(0)','line',!t.deck.length)+flag('打出选中牌','moveCard(1)','primary',!c)+'</div>'
+ act+=btn('记录试玩','go(5)')
+ }
+ return moduleView('虚拟桌面',t?t.name:plan().name,body,act,'切换玩家，再点手牌查看效果。桌面顶牌可拿到当前玩家手里。这里只试摆，费用与规则由你判定。',[6,8,5])
+}
+const prompts=[
+ ['逆向设计','玩家获胜前，最后一次艰难的选择是什么？','用掉最后一枚齿轮修桥，还是保留它发动列车？'],
+ ['约束创作','如果每人只拿一张牌，怎样保留合作的乐趣？','每人暗选一条线路，只有相邻的线路才能接通。'],
+ ['机制逆转','把一种奖励变成负担，玩家会怎么应对？','每多拿一枚齿轮，下轮就少移动一格。']
+]
+function sendIdea(){
+ let text=d.ideas[d.method].trim()
+ if(!text){let el=$('#ideaText');el.placeholder='请先写下答案，或点「追加示例」';el.focus();return}
+ mark();d.notes.push(idea(prompts[d.method][0],text,Math.max(...d.notes.map(a=>a.x))+262,0,2))
+ d.id=0;d.camera.ready=true;setCamera(d.notes.length-1);window.scrollTo(0,0)
+}
+function methodView(){
+ const [name,ask,example]=prompts[d.method]
+ return moduleView('设计方法','练习草稿','<div class="options">'+prompts.map(([n],i)=>command(n,'d.method='+i+';show()',i===d.method)).join('')+'</div><div class="balance"><b>'+ask+'</b><small>例如，'+example+'</small></div><textarea id="ideaText" aria-label="我的想法" placeholder="写下你的答案…">'+esc(d.ideas[d.method])+'</textarea>',
+ btn('追加示例','mark();d.ideas[d.method]+=(d.ideas[d.method]?String.fromCharCode(10):String())+prompts[d.method][2];show()')+btn('生成便签','sendIdea()','primary'),
+ '每种练习单独保留答案。生成便签会复制到当前画板，可以接着连线或转成卡牌。',[0,2,11])
+}
+
+function data(){
+ return {...extra(),notes:[idea()],links:[],sections:[{title:'游戏目标',body:''},{title:'回合流程',body:''},{title:'结束与胜负',body:''}],chapter:0,
+ cells:Array(30).fill(-1),shape:'hex',brush:0,done:{},events:[],round:1,tag:0,filter:-1,read:false,proof:false,
+ camera:{x:0,y:0,z:1}}
+}
+const land=['松林','雪峰','湖泊','营地','草甸'],tints=['#8bb59d','#bdd2d6','#70b4c3','#f3b990','#d5d99f']
+const tags=['规则疑问','精彩决策','需要调整','主动合作']
+const primaryTools=[0,1,2,7,4,5]
+const short=['灵感画板','卡牌设计','规则书','板块与版图','制作清单','试玩记录']
+function launch(i){
+ const id=primaryTools[i],a=make(['新灵感','新建牌组','新规则','新地图','制作草案','试玩笔记'][i],['仅画板','卡牌制作','创意构思','快速原型','快速原型','记录试玩'][i],id,[0,2,5].includes(id))
+ if(id===1)a.cards.push(card())
+ docs.unshift(a);resume(0)
+ $('#title, .paperText, #memoText, .stick.chosen input')?.focus()
+}
+function switcher(){tools(matchMedia('(pointer:fine)').matches)}
+function command(label,fn,active){return btn(label,fn,active?'pick':'').replace('<button ','<button aria-pressed="'+!!active+'" ')}
+function leftPanel(title,html){return '<aside class="deck"><h3>'+title+'</h3>'+html+'</aside>'}
+function titleRow(label,count){return '<div class="row space"><h2>'+label+'</h2><small>'+count+'</small></div>'}
+function panel(html){return '<div class="folio">'+html+'</div>'}
+function dock(html){return '<div class="dock">'+html+'</div>'}
+function selected(j){return 'entry '+(j?'pick':'')}
+function updateInput(id,obj,key,then){
+ let el=$(id);if(!el)return
+ el.oninput=()=>{mark(id);obj[key]=el.value;then?.(el)}
+ el.onblur=()=>last=''
+}
+function setCamera(j){let a=d.notes[j];Object.assign(d.camera,{x:-a.x,y:-a.y,z:1});d.note=j;show()}
+function zoomTo(v){
+ d.camera.z=Math.min(2,Math.max(.28,d.camera.z*v));transform()
+}
+function transform(){
+ let c=d.camera
+ $('#world').style.transform='scale('+c.z+') translate('+c.x+'px,'+c.y+'px)'
+ $('#percent').textContent=Math.round(c.z*100)+'%'
+}
+function fit(){
+ const xs=d.notes.map(n=>n.x),ys=d.notes.map(n=>n.y)
+ const area=$('#plane'),l=Math.min(...xs),r=Math.max(...xs),t=Math.min(...ys),b=Math.max(...ys)
+ d.camera={ready:true,x:-(r+l)/2,y:-(b+t)/2,z:Math.max(.08,Math.min(1,(area.clientWidth-25)/(r-l+226),(area.clientHeight-30)/(b-t+158)))}
+ transform()
+}
+function newIdea(x,y){
+ mark();const a=d.notes[d.note]
+ if(x==null){x=a.x+262;y=a.y;while(d.notes.some(n=>Math.abs(n.x-x)<224&&Math.abs(n.y-y)<158))y+=182;d.camera.x=-x;d.camera.y=-y;d.camera.z=1}
+ d.note=d.notes.length;d.notes.push(idea('','',x,y,d.note%4));show();$('.stick.chosen input').focus()
+}
+function linkChoice(){
+ showDialog('连接到另一张便签',d.notes.map((n,j)=>j===d.note?'':btn((edge(j)>=0?'移除连线 · ':'连接 · ')+esc(n.title||'便签 '+(j+1)),'linkNote('+j+')','item')).join('')||'<p>先添加第二张便签，再连接它们。</p>'+btn('＋ 新便签','pop.close();newIdea()','primary wide'))
+}
+function edge(j){return d.links.findIndex(a=>a.includes(d.note)&&a.includes(j))}
+function linkNote(j){mark();let i=edge(j);if(i<0)d.links.push([d.note,j]);else d.links.splice(i,1);pop.close();show();fit()}
+function lines(){
+ $('#wires').innerHTML=d.links.map(([a,b])=>{
+ let x=d.notes[a],y=d.notes[b],m=(x.x+y.x)/2
+ return '<path d="M'+x.x+' '+x.y+' C'+m+' '+x.y+' '+m+' '+y.y+' '+y.x+' '+y.y+'" stroke="#397c68" stroke-width="3" fill="none"/>'
+ }).join('')
+}
+function colorNote(){mark();let n=cur();n.color=(n.color+1)%4;$('.stick.chosen').style.background=faces[n.color]}
+function boardView(){
+ let left=leftPanel('便签 · '+d.notes.length,d.notes.map((n,j)=>btn('<i style="background:'+faces[n.color]+'"></i><span id="name'+j+'">'+esc(n.title||'便签 '+(j+1))+'</span>','setCamera('+j+')',selected(j===d.note))).join('')+btn('＋ 新便签','newIdea()','line wide fill'))
+ let html='<div id="plane"><div id="world"><svg id="wires"></svg>'+d.notes.map((n,j)=>'<div data-idx="'+j+'" class="stick '+(j===d.note?'chosen':'')+'" style="transform:translate('+n.x+'px,'+n.y+'px);background:'+faces[n.color]+'"><div class="handle">⠿　便签 '+(j+1)+'</div><input aria-label="便签标题 '+(j+1)+'" id="nt'+j+'" placeholder="写个想法…" value="'+esc(n.title)+'"><textarea id="nb'+j+'" aria-label="便签内容 '+(j+1)+'" placeholder="点这里补充细节">'+esc(n.body)+'</textarea></div>').join('')+'</div></div>'+
+ '<div class="zoom">'+btn('−','zoomTo(.85)','','缩小')+'<span id="percent"></span>'+btn('＋','zoomTo(1.18)','','放大')+btn('全览','fit()')+'</div>'+
+ dock(btn('＋ 便签','newIdea()')+btn('换色','colorNote()')+btn('连线','linkChoice()')+btn('转为卡牌','convert()','primary'))
+ return [left,html,'<h3>灵感画板</h3><p>点文字直接写，拖住便签顶部移动。拖动空白平移，双击空白新增。</p><hr><p>连线只表示想法之间的关系。转为卡牌后，原便签仍在。</p>'+btn('进入规则书','go(2)','line fill')+btn('设计方法','go(9)','link fill')]
+}
+function mountBoard(){
+ let plane=$('#plane'),drag
+ function select(j){
+  d.note=j;document.querySelectorAll('.stick').forEach((el,k)=>{el.classList.toggle('chosen',k===j);$('#name'+k).parentElement.classList.toggle('pick',k===j)})
+ }
+ d.notes.forEach((n,j)=>{
+  updateInput('#nt'+j,n,'title',e=>$('#name'+j).textContent=e.value||'便签 '+(j+1))
+  updateInput('#nb'+j,n,'body')
+  for(let el of [$('#nt'+j),$('#nb'+j)])el.onfocus=()=>select(j)
+ })
+ lines();if(d.notes.length>1&&!d.camera.ready){fit();d.camera.ready=true}else transform()
+ let tapAt=0,tx,ty
+ plane.ondblclick=e=>{
+  if(e.target!==plane)return
+  let r=plane.getBoundingClientRect(),c=d.camera
+  newIdea((e.clientX-r.left-r.width/2)/c.z-c.x,(e.clientY-r.top-r.height/2)/c.z-c.y)
+ }
+ plane.onpointerdown=e=>{
+  if(e.button!==0||drag)return
+  if(e.pointerType==='touch'&&e.target===plane){let now=Date.now();if(now-tapAt<320&&Math.hypot(e.clientX-tx,e.clientY-ty)<22){e.preventDefault();plane.ondblclick(e);return}tapAt=now;tx=e.clientX;ty=e.clientY}
+  let el=e.target.closest('.stick')
+  if(el)select(+el.dataset.idx)
+  if(e.target.matches('textarea,input'))return
+  const obj=el?cur():d.camera
+  drag={id:e.pointerId,sx:e.clientX,sy:e.clientY,x:obj.x,y:obj.y,el,obj}
+  plane.setPointerCapture(e.pointerId)
+ }
+ plane.onpointermove=e=>{
+  if(!drag||drag.id!==e.pointerId)return
+  let a=drag,dx=e.clientX-a.sx,dy=e.clientY-a.sy
+  if(!a.moved&&Math.hypot(dx,dy)<4)return
+  tapAt=0;if(!a.moved&&a.el)mark()
+  a.moved=true
+  a.obj.x=a.x+dx/d.camera.z;a.obj.y=a.y+dy/d.camera.z
+  if(a.el){a.el.style.transform='translate('+a.obj.x+'px,'+a.obj.y+'px)';lines()}else transform()
+ }
+ plane.onlostpointercapture=plane.onpointercancel=plane.onpointerup=e=>{if(drag?.id===e.pointerId)drag=null}
+ plane.onwheel=e=>{e.preventDefault();zoomTo(e.deltaY>0?.9:1.1)}
+}
+function chapterAt(j){d.chapter=j;d.read=false;pop.close();show()}
+function chapterList(){return d.sections.map((a,j)=>btn((j+1)+'　<span class="chap">'+esc(a.title||'未命名')+'</span>','chapterAt('+j+')',selected(j===d.chapter))).join('')}
+function newChapter(){mark();d.chapter=d.sections.length;d.sections.push({title:'',body:''});chapterAt(d.chapter);$('#chapterName').focus()}
+function insertCard(j){
+ const a=d.sections[d.chapter],c=d.cards[j],p=$('.paperText')
+ mark();let pos=p.selectionStart
+ const text='【'+(c.title||'未命名')+'】'+c.body
+ a.body=a.body.slice(0,pos)+text+a.body.slice(p.selectionEnd)
+ pop.close();show();$('.paperText').focus();$('.paperText').setSelectionRange(pos+text.length,pos+text.length)
+}
+function insertMenu(){showDialog('插入卡牌文字副本',d.cards.length?d.cards.map((c,j)=>btn(thumb(c)+esc(c.title||'未命名'),'insertCard('+j+')','item')).join(''):'<p class="wide">当前还没有卡牌。</p>'+btn('去做一张卡','go(1)','primary wide'))}
+function rulesView(){
+ const a=d.sections[d.chapter],count=d.sections.length
+ let nav=chapterList()
+ let body=d.read?d.sections.map((s,i)=>'<section class="reading"><h3>0'+(i+1)+'　'+esc(s.title||'未命名')+'</h3><p>'+esc(s.body||'尚未填写')+'</p></section>').join(''):
+ '<input class="headline" id="chapterName" placeholder="章节标题" aria-label="章节标题" value="'+esc(a.title)+'"><textarea class="paperText" aria-label="规则正文" placeholder="先用自己的话说说怎么玩…">'+esc(a.body)+'</textarea>'
+ return [leftPanel('章节',nav+btn('机制编排','go(11)','link fill')),
+ panel('<div class="eyebrow">'+esc(d.name)+'　 /　规则书</div>'+body)+dock(btn('目录 ▾','showDialog(\'章节\',chapterList())',d.mini?'':'lite')+(d.read?'':btn('＋ 章节','newChapter()')+btn('插入卡牌','insertMenu()')+btn('推演','go(11)'))+btn(d.read?'继续编辑':'通读','d.read=!d.read;show()','primary')),
+ '<h3>规则书</h3><p>'+count+' 章 · <span id="chars">'+a.body.length+'</span> 字（本章）</p><hr><p>将目标、行动和结束条件分开。插入卡牌会复制此时的文字，后续可独立修改。</p>'+btn('开始试玩','go(5)','line fill')+btn('开局配置','go(6)','link fill')]
+}
+
+const motifs=[
+'<path fill="#226451" d="M0-19 11 0H6L16 15H-16L-6 0H-11Z"/><path d="M0 15v6" stroke="#725538" stroke-width="4"/>',
+'<path fill="#567682" d="M-22 14 0-19 22 14Z"/><path fill="white" d="M-12-1 0-19 12-1 3-6-2 1-5-5Z"/>',
+'<path d="M-16-4q4-6 8 0t8 0t8 0 8 0M-16 5q4-6 8 0t8 0t8 0 8 0" stroke="#ecffff" stroke-width="4" fill="none"/>',
+'<path fill="#a84627" d="M-19 14 0-15 19 14Z"/><path fill="#ffeac3" d="M-6 14 0 0 6 14Z"/><path stroke="#743b28" stroke-width="3" d="M0-12v-9h10"/>',
+'<path d="M-10 12q0-12-6-16M-3 12q-2-14 3-24M4 12q0-13 8-17" stroke="#6a8039" stroke-width="4" fill="none"/>'
+]
+function terrain(t){return '<svg aria-hidden="true" viewBox="-36 -36 72 72"><path fill="'+(tints[t]||'#e1e7e1')+'" stroke="#fffffff0" stroke-width="2" d="'+(d.shape==='hex'?'M0-35 30-17.5V17.5L0 35-30 17.5V-17.5Z':'M-33-33H33V33H-33Z')+'"/>'+(motifs[t]||'')+'</svg>'}
+function paintCell(j){
+ let v=d.brush;if(d.cells[j]===v)return
+ mark();d.cells[j]=v;last=''
+ let el=$('#cell'+j);el.innerHTML=terrain(v);el.setAttribute('aria-label',cellName(j));$('#mapInfo').textContent=mapInfo()
+ document.querySelectorAll('[data-land]').forEach(e=>e.textContent=countLand(+e.dataset.land)+' 块')
+}
+function cellName(j){return '第 '+(j+1)+' 格 · '+(land[d.cells[j]]||'空地')}
+function countLand(i){return d.cells.filter(v=>v===i).length}
+function mapInfo(){return (30-countLand(-1))+' / 30 块'}
+function grid(shape){if(shape===d.shape)return;mark();d.shape=shape;show()}
+function mapView(){
+ let brush=land.concat('擦除').map((name,i)=>'<button class="brush '+(d.brush===(i===5?-1:i)?'pick':'')+'" onclick="d.brush='+(i===5?-1:i)+';show()">'+(i===5?'<b>×</b>':terrain(i))+name+'</button>').join('')
+ let cells=d.cells.map((v,i)=>'<button type="button" id="cell'+i+'" class="cell" aria-label="'+cellName(i)+'" onclick="paintCell('+i+')">'+terrain(v)+'</button>').join('')
+ let list=land.map((s,j)=>'<div class="row space land">'+terrain(j)+'<span class="grow">'+s+'</span><b data-land="'+j+'">'+countLand(j)+' 块</b></div>').join('')
+ return [leftPanel('地形数量',list),'<div class="mapbar">'+command('六角','grid(\'hex\')',d.shape==='hex')+command('方格','grid(\'square\')',d.shape==='square')+'<small id="mapInfo">'+mapInfo()+'</small>'+btn('清单 →','go(4)','link')+'</div><div class="mapgrid '+d.shape+'">'+cells+'</div>'+dock(brush)+'<div class="tip">先选地形，再点格子。每格对应一块独立纸板。</div>',
+ '<h3>板块与版图</h3><p>6 列 × 5 行 · '+(d.shape==='hex'?'六角':'方形')+'板块</p><p>切换形状保留格子内容，清单会按新规格重新统计。</p><hr>'+btn('编辑卡牌','go(1)','link fill')]
+}
+function items(){
+ return d.cards.map((a,i)=>({name:a.title||'未命名',n:a.n,key:'c'+i+JSON.stringify([a.title,a.body,a.theme,a.cost]),img:thumb(a),act:'pick('+i+')'})).concat(land.map((name,j)=>({name:name+'板块',n:countLand(j),key:'t'+d.shape+j,img:terrain(j),act:'openTerrain('+j+')'})).filter(x=>x.n))
+}
+function missing(x){return Math.max(0,x.n-(d.done[x.key]||0))}
+function finish(){
+ mark();for(let x of items())d.done[x.key]=Math.max(d.done[x.key]||0,x.n)
+ pop.close();show()
+}
+function logBatch(){showDialog('确认本批样件','<p class="wide">将当前全部待制作数量记为完成。仅演示本页进度，不会打印，也不修改真实库存。</p>'+btn('确认完成','finish()','primary wide')+btn('取消','pop.close()'))}
+function listView(){
+ const rows=items(),n=rows.reduce((s,x)=>s+x.n,0),pending=rows.reduce((s,x)=>s+missing(x),0)
+ const actions=btn('卡牌','go(1)','line')+btn('版图','go(7)','line')
+ const summary=titleRow('制作清单',rows.length+' 款')+'<div class="meter"><b>待制作 '+pending+' 件</b><small>需要 '+n+' 件</small></div><progress max="'+(n||1)+'" value="'+(n-pending)+'"></progress>'
+ let lines=rows.map(x=>btn(x.img+'<span class="grow">'+esc(x.name)+'<small>需要 '+x.n+' 件</small></span><b>'+(missing(x)?'待做 '+missing(x):'已完成')+'</b>　›',x.act,'item supply')).join('')
+ const content=rows.length?panel(summary+'<div class="rows">'+lines+'</div>')+dock((d.cards.length?btn('卡牌试印','d.proof=true;d.p=0;show()'):'')+(pending?btn('登记本批','logBatch()','primary'):btn('开始试玩','go(5)','primary'))):panel('<h2>准备第一份纸样</h2><p>先做一张卡，或铺几块地形。清单会跟着作品更新。</p><div class="row">'+actions+'</div>')
+ return [leftPanel('纸样组成','<p>卡牌　'+total()+' 张</p><p>地形　'+(30-countLand(-1))+' 块</p>'+actions),d.proof&&total()?proof()+btn('返回清单','d.proof=false;show()','line'):content,'<h3>制作进度</h3><p>点击条目回到设计。改动卡面或板块形状后，清单重新核对需求。</p><p>试印仅展示卡牌分页。登记只在此页有效。</p><hr>'+btn('开始试玩','go(5)','line fill')]
+}
+function recordEvent(){
+ let fresh={round:d.round,tag:d.tag,body:d.play.trim()||tags[d.tag],time:new Date().toTimeString().slice(0,5)}
+ mark();d.events.unshift(fresh);d.play='';d.filter=-1;show()
+}
+function nextRound(){mark();d.round++;show()}
+function toNote(j){
+ let a=d.events[j];mark();d.note=d.notes.length;d.notes.push(idea('第 '+a.round+' 轮 · '+tags[a.tag],a.body,Math.max(...d.notes.map(x=>x.x))+262,0,3))
+ d.id=0;d.camera.ready=true;setCamera(d.note);window.scrollTo(0,0)
+}
+function playView(){
+ const list=d.events.map((a,j)=>d.filter>=0&&a.tag!==d.filter?'':'<div class="event"><div class="row"><b>'+tags[a.tag]+'</b><small>第 '+a.round+' 轮 · '+a.time+'</small></div><p>'+esc(a.body)+'</p>'+btn('转为便签','toNote('+j+')','link')+'</div>').join('')
+ let filters=['全部记录',...tags].map((t,j)=>'<option value="'+(j-1)+'" '+(j-1===d.filter?'selected':'')+'>'+t+'</option>').join('')
+ let entry='<div class="row space"><h2>第 '+d.round+' 轮</h2>'+btn('下一轮 →','nextRound()','line','下一轮')+'</div><div class="categories">'+tags.map((s,j)=>command(s,'d.tag='+j+';show()',j===d.tag)).join('')+'</div><textarea id="memoText" aria-label="试玩笔记" placeholder="记一句玩家原话，或直接按分类记录">'+esc(d.play)+'</textarea><div class="row space"><select aria-label="筛选记录" onchange="d.filter=+this.value;show()">'+filters+'</select>'+btn('记录事件','recordEvent()','primary')+'</div>'
+ return [leftPanel('本场试玩','<h2>'+d.events.length+' 条记录</h2>'+tags.map((tag,j)=>btn(tag+' · '+d.events.filter(x=>x.tag===j).length,'d.filter='+j+';show()',selected(d.filter===j))).join('')),panel(entry+'<div class="events">'+(list||'<small>还没有这一类记录。</small>')+'</div>'),'<h3>记录与复盘</h3><p>先记下发生了什么，稍后再把问题转成便签。原话保留在本场记录里。</p>'+btn('对照规则书','go(2)','line fill')+btn('虚拟桌面','go(10)','link fill')]
+}
+
+let docs=[make('霜轨救援','卡牌制作',1),make('深夜食堂','创意构思',0,true),make('无声之桥','创意构思',2),make('星海纪元','记录试玩',5)]
+docs[0].cards=[card('雪地工程师','每轮首次维修时，少支付 1 枚齿轮。',3,2),card('暮色调度员','移动一列列车，然后抽取一张路线牌。',2,3,1),card('冰川向导','穿越雪线时，允许同伴随你前进一格。',1,4,2)]
+docs[0].space='完整流程'
+spaces['完整流程']=primaryTools
+docs[0].notes=[idea('雪线告急','救援队要在暴风雪前穿过山谷。',-136,-94),idea('资源压力','每条受损铁路消耗一枚齿轮。',136,-52,1),idea('合作能力','工程师每轮可以减免一次费用。',-62,108,2)]
+docs[0].links=[[0,1],[1,2]]
+docs[0].sections[0].body='在暴风雪到来前，齐心协力修复雪线上的铁路，将受困的旅客送回营地。'
+docs[0].sections[1].body='依次勘探、维修和行车。所有玩家行动后，推进一格风暴标记。'
+docs[0].sections[2].body='全员抵达营地即成功。暴风雪先抵达时，本次救援失败。'
+docs[0].cells=[1,1,4,0,1,1,0,4,2,2,0,1,3,0,4,2,0,4,0,0,2,4,4,3,4,2,2,0,1,1]
+docs[0].events=[{round:1,time:'开局',tag:0,body:'工程师的减免能否给队友使用？'}]
+docs[1].notes=[idea('深夜订单','如果每位厨师只能看到半张菜单呢？')]
+docs[2].sections[0].body='各出一张数字牌，同时翻开。'
+docs[3].play='玩家在首轮反复查阅交易规则。'
+let d,first=false,undo=[],redo=[],last=''
+const sessions=new WeakMap()
+const viewPaths=new WeakMap()
+function pathState(){
+ if(!viewPaths.has(d))viewPaths.set(d,{stack:[],view:d.id})
+ return viewPaths.get(d)
+}
+function track(){
+ const a=pathState()
+ if(!d.cards.length)a.stack=a.stack.filter(x=>x.id!==1)
+ if(d.id===a.view||(!d.cards.length&&a.view===1)){while(a.stack.at(-1)?.id===d.id)a.stack.pop();a.view=d.id;return}
+ {
+  let el=$('.paperText')
+  a.stack.push({id:a.view,proof:!!$('.sheet'),page:$('.sheet')?Number($('.sheet + .dock').innerText.match(/第 (\d+)/)?.[1]||1)-1:0,y:scrollY,inner:$('.rows,.events,.batchRows')?.scrollTop||0,caret:el?[el.selectionStart,el.selectionEnd,el.scrollTop]:null})
+  if(a.stack.length>24)a.stack.shift()
+ }
+ a.view=d.id
+}
+function backToSource(){
+ const a=pathState(),prev=a.stack.pop()
+ if(!prev)return
+ a.view=d.id=prev.id
+ d.proof=prev.proof&&!!total();d.p=Math.min(prev.page,Math.max(0,Math.ceil(total()/9)-1))
+ show()
+ let box=$('.rows,.events,.batchRows')
+ if(box)box.scrollTop=prev.inner
+ let el=$('.paperText')
+ if(el&&prev.caret){
+  el.setSelectionRange(prev.caret[0],prev.caret[1]);el.scrollTop=prev.caret[2]
+ }
+ window.scrollTo(0,prev.y)
+ $('.gate').focus({preventScroll:true})
+}
+function trail(){
+ const prev=pathState().stack.at(-1)
+ if(!prev)return ''
+ let label=labels[prev.id]
+ return btn('<b aria-hidden="true">←</b><span>'+label+'</span>','backToSource()','trail','返回'+label)
+}
+function inlineNote(){
+ const t=d.table,c=t.cards[t.played.at(-1)]
+ let desc=t.name+' · P'+(t.seat+1)+' · 手牌 '+t.hands[t.seat].length+' 张 · '+(c?'桌面顶牌「'+(c.title||'未命名')+'」':'桌面为空')
+ showDialog('随手记','<p class="previewText">'+esc(d.jot?d.jotSource:desc)+'</p><textarea id="jotText" aria-label="试摆观察" placeholder="刚才发生了什么？"></textarea><div class="options">'+tags.map((tag,j)=>command(tag,'selectTag('+j+')',j===d.jotTag)).join('')+'</div>'+btn('暂存关闭','pop.close()')+btn('保存记录','saveJot()','primary'))
+ $('#jotText').value=d.jot
+ pop.onclose=()=>{pop.onclose=null;if(d?.id===10&&$('.jot'))$('.jot').textContent=d.jot?'续写记录':'随手记'}
+ $('#jotText').oninput=e=>{d.jot=e.target.value;d.jotSource=$('#results .previewText').textContent;$('#jotText').setCustomValidity('')}
+ $('#jotText').focus();selectTag(d.jotTag)
+}
+function selectTag(j){
+ d.jotTag=j
+ document.querySelectorAll('#results .options button').forEach((el,i)=>{el.classList.toggle('pick',j===i);el.setAttribute('aria-pressed',j===i)})
+}
+function saveJot(){
+ let text=d.jot.trim()
+ if(!text){$('#jotText').setCustomValidity('请写下这次观察');$('#jotText').reportValidity();return}
+ mark();d.events.unshift({round:d.round,tag:d.jotTag,body:$('#results .previewText').textContent+'\n'+text,time:'试摆'})
+ d.jot='';d.filter=-1;pop.close();show()
+ $('.felt').insertAdjacentHTML('afterend','<div class="notice" role="status">已保存到试玩记录，试摆可继续。</div>')
+}
+function ruleText(){
+ const f=d.flow,p=plan()
+ let steps=['补给 '+f.gain+' 枚齿轮','维修支付 '+f.pay+' 枚齿轮']
+ if(f.order)steps.reverse()
+ return '【'+p.name+'】'+p.players+' 人，每人起手 '+p.hand+' 张，公共齿轮 '+p.stock+' 枚。每轮先'+steps.join('，再')+'。齿轮不足时跳过本次维修。'
+}
+function chooseRule(){
+ let text=ruleText()
+ showDialog('追加到规则书','<p class="previewText">'+esc(text)+'</p><small>选择章节，在末尾添加一份文字副本。后续修改参数不会改写规则。</small><div class="ruleTarget">'+d.sections.map((s,j)=>flag(esc(s.title||'未命名')+(s.body.includes(text)?' · 已添加':''),'appendRule('+j+')','entry',s.body.includes(text))).join('')+'</div>'+btn('取消','pop.close()'))
+}
+function appendRule(j){
+ let a=d.sections[j],text=ruleText()
+ if(a.body.includes(text))return
+ mark();a.body+=(a.body?'\n':'')+text;d.chapter=j;d.read=false;go(2)
+ let el=$('.paperText');el.focus();el.setSelectionRange(a.body.length,a.body.length);el.scrollTop=el.scrollHeight
+}
+function openTerrain(j){
+ d.brush=j;go(7)
+ let i=d.cells.indexOf(j)
+ if(i>=0)$('#cell'+i).focus()
+}
+function saveStage(){
+ if(!d)return
+ const el=$('.paperText')
+ return el?[el.selectionStart,el.selectionEnd,el.scrollTop]:null
+}
+const topbar=$('#top'),foot=$('#foot')
+$('.find').innerHTML=icon(6)+' 全部工具 <kbd>Ctrl K</kbd>'
+function swap(){first=!first;home()}
+function home(){
+ d=null;work.hidden=topbar.hidden=true;$('#launch').hidden=homeView.hidden=foot.hidden=false
+ document.body.classList.remove('micro')
+ $('.switch').textContent=first?'看回访首页':'看首次使用'
+ let a=docs[0]
+ homeView.innerHTML='<section class="hero">'+scene()+'<div class="meta">'+icon(first?2:5)+(first?'新手练习 · 随时退出':'继续创作 · '+labels[a.id])+'</div><h1>'+ (first?'试做第一张卡':esc(a.name||'未命名作品'))+'</h1><p>'+(first?'写个想法，转成卡牌，再调整张数。':esc(a.space)+' · '+(a.mini?'极简':'标准')+'模式')+'</p>'+btn((first?'从便签开始':'继续编辑')+icon(7),first?'launch(0)':'resume(0)')+'</section>'+
+ '<div class="row section"><h2>开始创作</h2>'+'<small>新建独立作品</small>'+'</div><div class="tasks">'+launchTiles()+'</div>'+
+ '<div class="row section"><h2>最近打开</h2><small>仅保留在本页</small></div><div class="list">'+docs.map((a,i)=>!first&&!i?'':btn(tile([1,2,3,5,4,5][a.id]??2)+'<span class="grow">'+esc(a.name||'未命名作品')+'</span><time>'+labels[a.id]+'</time>'+icon(7),'resume('+i+')','item')).join('')+'</div>'
+ window.scrollTo(0,0)
+}
+function resume(i){
+ first=false;d=docs.splice(i,1)[0];docs.unshift(d)
+ if(!sessions.has(d))sessions.set(d,[[],[]])
+ ;[undo,redo]=sessions.get(d);show();window.scrollTo(0,0)
+}
+function showDialog(name,content,search=false){
+ $('#popTitle').textContent=name;query.hidden=!search;query.value='';$('#results').innerHTML=content
+ if(!pop.open)pop.showModal();if(!search)$('#pop button').focus()
+ if(search)query.focus()
+}
+function tools(search=true){showDialog(d?'全部工具 · 当前作品':'全部工具 · 新建作品','',true);list();if(!search)query.blur()}
+function list(){
+ const q=query.value.toLowerCase().trim()
+ $('#results').innerHTML=Object.entries(areas).map(([name,ids])=>{
+ let items=ids.filter(i=>(labels[i]+aliases[i]).toLowerCase().includes(q)||name===q)
+ return items.length?'<div class="group"><b>'+name+'</b>'+items.map(i=>btn(labels[i],'go('+i+')',d?.id===i?'on':'')).join('')+'</div>':''
+ }).join('')||'<p>未找到工具，试试“印刷”或“概率”。</p>'
+}
+query.oninput=list
+query.onkeydown=e=>{if(e.key==='Enter'&&!e.isComposing){e.preventDefault();$('#results button')?.click()}}
+
+function go(i){
+ if(d&&d.id===i){pop.close();return}
+ if(i>11){
+ showDialog(labels[i],'<p class="wide">'+['','','','从骰子或抽牌概率开始。','','','设置人数与开局方案。','设置尺寸、板块和网格。','','查看引导练习和方法模板。','试摆当前配件。','检查行动与回合。','查阅本地知识。','查看个人收藏。','盘点实体配件。'][i]+'</p><small>此处仅演示入口。关闭后保留原工作位置。</small>'+btn('返回','pop.close()','line wide'));return
+ }
+ pop.close();if(!d){let a=make(labels[i],i===0?'仅画板':[2,9].includes(i)?'创意构思':[5,10].includes(i)?'记录试玩':[6,3,11].includes(i)?'机制测试':'卡牌制作',i);if(i===1)a.cards.push(card());docs.unshift(a);resume(0)}
+ if(i===1&&!d.cards.length){mark();d.cards.push(card());d.pos=0}
+ d.id=i;d.p=0;d.proof=false;show();window.scrollTo(0,0)
+}
+function choose(){showDialog('常用工具组合',Object.entries(spaces).map(([k,ids],j)=>btn('<span>'+k+'<small>'+ids.map(i=>labels[i]).join(' · ')+'</small></span>','setSpace('+j+')','item '+(k===d.space?'on':''))).join('')+'<small>切换只更换常用入口，作品内容保持不变。</small>')}
+function setSpace(i){d.space=Object.keys(spaces)[i];pop.close();show()}
+function historyButtons(){
+ for(let x of document.querySelectorAll('.undo'))x.disabled=!undo.length
+ for(let x of document.querySelectorAll('.redo'))x.disabled=!redo.length
+}
+function snap(){
+ let {mini,space,camera,read,proof,p,filter,brush,...record}=d
+ return JSON.stringify(record)
+}
+function mark(key=''){
+ if(key&&last===key)return
+ undo.push(snap());if(undo.length>60)undo.shift()
+ redo.length=0;last=key;historyButtons()
+}
+function travel(back){
+ const stack=back?undo:redo;if(!stack.length)return
+ ;(back?redo:undo).push(snap());Object.assign(d,JSON.parse(stack.pop()));d.p=0;d.proof=false;d.read=false;show();if(d.id===0)fit()
+}
+function pick(i){pop.close();if(d.id===0)d.note=i;else{d.pos=i;if(d.id!==1){go(1);return}}show()}
+function add(copy=false){
+ mark()
+ {d.cards.push(copy?{...cur(),title:cur().title+' · 副本'}:card());d.pos=d.cards.length-1;d.id=1}
+ show();$('#title').focus();$('#title').select()
+}
+function cur(){return d.id===0?d.notes[d.note]:d.cards[d.pos]}
+function convert(){
+ mark();let a=d.notes[d.note];d.cards.push(card(a.title,a.body));d.pos=d.cards.length-1;go(1)
+}
+function change(v){let c=cur(),n=Math.max(1,Math.min(99,c.n+v));if(c.n===n)return;mark();c.n=n;sync()}
+function sync(){if(d.id!==1)return;
+ document.querySelectorAll('.num').forEach(x=>x.textContent=cur().n+' 张')
+ document.querySelectorAll('.sum').forEach(x=>x.textContent=total()+' 张')
+ let c=cur()
+ if($('#activeName'))$('#activeName').textContent=c.title||'未命名'
+ if($('#activeN'))$('#activeN').textContent=c.n+' 张'
+ if($('#badgeName'))$('#badgeName').textContent=d.name
+ if($('#warn'))$('#warn').textContent=($('#title').scrollWidth>$('#title').clientWidth+1||$('#body').scrollHeight>$('#body').clientHeight+1)?'文字超出卡面，请缩短后再试印。':''
+}
+function total(){return d.cards.reduce((s,c)=>s+c.n,0)}
+function qty(){return '<div class="qty">'+btn('−','change(-1)','','减少张数')+'<output class="num">'+cur().n+' 张</output>'+btn('＋','change(1)','','增加张数')+'</div>'}
+function artChoice(t){mark();cur().theme=t;show()}
+function thumb(c,title=false){return '<div class="thumb" style="--ink:'+inks[c.theme]+'">'+(title?esc(c.title||'未命名'):'')+art(c.theme)+'</div>'}
+function entries(){
+ const n=d.id===0
+ return (n?d.notes:d.cards).map((c,j)=>{let active=j===(n?d.note:d.pos)
+ return btn((n?tile(0):thumb(c))+'<span class="grow"><b '+(active?'id="activeName"':'')+'>'+esc(c.title||'未命名')+'</b><small '+(active?'id="activeN"':'')+'>'+(n?'便签 '+(j+1):c.n+' 张')+'</small></span>','pick('+j+')','entry '+(active?'pick':''))}).join('')
+}
+function picker(){showDialog(d.id===0?'选择便签':'选择卡牌','<aside>'+entries().replaceAll('id="active','data-ref="active')+'</aside>')}
+function modes(m){if(d.mini!==m){
+ let a=saveStage(),box=$('.rows,.events,.batchRows,.hand'),y=box?.scrollTop
+ d.mini=m;show()
+ if(box)$('.rows,.events,.batchRows,.hand').scrollTop=y
+ if(a){let el=$('.paperText');el.setSelectionRange(a[0],a[1]);el.scrollTop=a[2]}
+}}
+function palette(){return '<div class="row">'+names.map((name,t)=>'<button style="--ink:'+inks[t]+'" class="swatch '+(cur().theme===t?'sel':'')+'" onclick="artChoice('+t+')">'+name+'</button>').join('')+'</div>'}
+function cardOptions(){showDialog('卡牌属性','<div class="row space wide">印刷张数'+qty()+'</div><span class="k">主题</span>'+palette().replaceAll('onclick="','onclick="pop.close();')+'<p class="wide">成品尺寸　63 × 88 mm</p>')}
+function toolButtons(){let a=spaces[d.space];return a.concat(a.includes(d.id)?[]:[d.id]).map(i=>btn((a.includes(i)?'':'<span>临时 · </span>')+labels[i],'go('+i+')',d.id===i?'active':'')).join('')}
+function proof(){
+ let n=total(),pages=Math.ceil(n/9),from=d.p*9,items=[],start=0
+ for(let c of d.cards){for(let i=Math.max(start,from);i<Math.min(start+c.n,from+9);i++)items.push(thumb(c,true));start+=c.n}
+ return '<b>试印示意 · 共 '+n+' 张</b><div class="sheet">'+items.join('')+'</div><div class="dock">'+btn('‹','turn(-1)','','上一页').replace('<button',d.p?'<button':'<button disabled')+'第 '+(d.p+1)+' / '+pages+' 页'+btn('›','turn(1)','','下一页').replace('<button',d.p+1<pages?'<button':'<button disabled')+btn('回到卡面','go(1)','primary')+'</div><small>每页 9 张 · 仅核对款式与数量，不生成文件</small>'
+}
+function openProof(){d.id=4;d.proof=true;d.p=0;show();window.scrollTo(0,0)}
+function turn(v){d.p=Math.min(Math.ceil(total()/9)-1,Math.max(0,d.p+v));show()}
+
+function show(){
+ track();last='';let i=d.id,n=i===0,c=cur()
+ homeView.hidden=$('#launch').hidden=foot.hidden=true;topbar.hidden=work.hidden=false
+ document.body.classList.toggle('micro',d.mini)
+ const hist=btn('↶','travel(true)','undo','撤销')+btn('↷','travel(false)','redo','重做')
+ topbar.innerHTML='<div class="name">'+btn($('.brand').querySelector('svg').outerHTML+'<small class="large">启动台</small>','home()','brand','回启动台')+'<input aria-label="作品名称" value="'+esc(d.name)+'" id="docname"><span class="badge">1.1 样稿</span></div>'+
+ trail()+'<div class="strip">'+hist+'<span class="sep"></span></div><div class="seg">'+['极简','标准'].map((s,j)=>'<button aria-pressed="'+(d.mini===!j)+'" class="'+(d.mini===!j?'sel':'')+'" onclick="modes('+!j+')">'+s+'</button>').join('')+'</div>'+
+ btn('<span class="large">'+labels[i]+' ▾</span><span class="narrowHint">'+({0:'画板',1:'卡牌',2:'规则',7:'版图',4:'清单',5:'试玩',8:'批量',6:'开局',3:'实验',9:'方法',10:'桌面',11:'机制'}[i])+' ▾</span>','switcher()','gate','切换组件')+(!d.mini&&total()&&i===1?btn('试印预览','openProof()','primary large'):'')
+ let left=i!==1?'':'<aside class="deck"><h3>'+ (n?'我的便签':'当前牌组')+' · '+(n?d.notes:d.cards).length+'</h3>'+entries()+btn(n?'＋ 新便签':'＋ 新卡牌','add()','line wide fill')+'<span class="k">常用操作</span>'+btn(n?(d.cards.length?'查看卡牌':'新建空白卡'):'回到画板',n?'go(1)':'go(0)','entry')+btn('规则书','go(2)','entry')+'</aside>'
+ const paper='<input class="title" id="title" aria-label="标题" placeholder="'+(n?'写个想法':'卡牌名称')+'" value="'+esc(c?.title||'')+'">'
+ const body='<textarea id="body" aria-label="正文" class="effect" placeholder="点这里写下效果或想法">'+esc(c?.body||'')+'</textarea>'
+ const pickerBtn=btn((n?'便签 ':'卡牌 ')+((n?d.note:d.pos)+1)+' / '+(n?d.notes:d.cards).length+' ▾','picker()',d.mini?'':'lite')
+ let content,side
+ if(i!==1){
+ ;[left,content,side]=({0:boardView,2:rulesView,4:listView,5:playView,7:mapView,8:batchView,6:setupView,11:flowView,3:labView,10:tableView,9:methodView})[i]()
+ }else if(i===1){
+ content='<article class="card" style="--ink:'+inks[c.theme]+'"><div class="row">'+paper+'<input id="cost" aria-label="行动费用" inputmode="numeric" maxlength="1" class="cost" value="'+c.cost+'"></div><div class="art">'+art(c.theme)+'</div><div class="type">行动卡</div>'+body+'<div class="bottom"><span id="badgeName">'+esc(d.name)+'</span>NO. '+String(d.pos+1).padStart(2,'0')+'</div></article><div id="warn" role="status"></div>'+
+ '<div class="dock">'+pickerBtn+btn('复制','add(true)')+btn('属性','cardOptions()',d.mini?'':'lite')+btn('预览','openProof()',d.mini?'primary':'lite primary')+btn('批量','go(8)')+'</div><div class="tip">点卡面直接改字 · 右上角数字是行动费用</div>'
+ side='<h3>卡牌属性</h3><div class="row space"><b>印刷张数</b>'+qty()+'</div><p>成品尺寸　63 × 88 mm</p><span class="k">卡面主题</span>'+palette()+'<hr><div class="row space"><b>制作清单</b><span class="sum">'+total()+' 张</span></div><p>共 '+d.cards.length+' 款 · 按每页 9 张排布</p>'+btn('核对制作清单','go(4)','line fill')+btn('新建卡牌','add()','link wide lite')
+ }
+ work.innerHTML='<div class="tools">'+btn(d.space+' ▾','choose()','line')+'<div class="scroll">'+toolButtons()+'</div>'+'<small class="narrowHint">'+labels[i]+'</small>'+'</div><div class="desk">'+left+'<section class="stage">'+content+'<div class="strip mobileHistory">'+hist+'</div></section><aside class="right">'+side+'</aside></div><div class="bar"><span>1.1 样稿 · 仅此页保留，刷新即重置</span><span>'+labels[i]+'　 /　Ctrl K 搜索工具</span></div>'
+ function bind(id,obj,key){let el=$(id);if(!el)return
+ el.oninput=()=>{if(key==='cost'&&!/^\d?$/.test(el.value)){el.value=obj[key];return}mark(id);obj[key]=el.value;sync()}
+ el.onblur=()=>{last='';if(key==='cost'&&!el.value)obj[key]=el.value='0'}
+ }
+ bind('#docname',d,'name');bind('#title',c,'title');bind('#body',c,'body');bind('#cost',c,'cost');bind('#text',d,i===2?'rules':'play')
+ if(n)mountBoard()
+ if(i===2&&!d.read){
+ let a=d.sections[d.chapter]
+ updateInput('#chapterName',a,'title',e=>$('.deck .pick .chap').textContent=e.value||'未命名')
+ updateInput('.paperText',a,'body',e=>$('#chars').textContent=e.value.length)
+ }
+ if(i===9)updateInput('#ideaText',d.ideas,d.method)
+ if(i===5)updateInput('#memoText',d,'play')
+ historyButtons();sync()
+}
+document.addEventListener('keydown',e=>{
+ if(e.isComposing||pop.open)return
+ if((e.ctrlKey||e.metaKey)&&e.key.toLowerCase()==='k'){e.preventDefault();tools()}
+ else if(d&&e.key==='Escape'){if(e.target.matches('input,textarea'))e.target.blur();else if(d.mini)modes(false)}
+ else if(d&&(e.ctrlKey||e.metaKey)&&e.key.toLowerCase()==='z'&&!e.target.matches('input,textarea')){e.preventDefault();travel(!e.shiftKey)}
+})
+home()
+</script></html>

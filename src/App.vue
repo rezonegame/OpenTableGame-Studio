@@ -1,5 +1,15 @@
 <script setup lang="ts">
 import { reconcile } from "./reconcile";
+import { localStorage, previewVersion } from "./storage";
+import { useWorkspace } from "./useWorkspace";
+import { isTool } from "./catalog";
+import { trialDraft } from "./handoff";
+import Launchpad from "./Launchpad.vue";
+import WorkspaceRail from "./WorkspaceRail.vue";
+const writtenIndex=ref<number>();
+const methodRevision=ref(0);
+const freshNote=ref(false);
+const inventoryPanel=ref<InstanceType<typeof Inventory>>();
 import { mergeBase, readLatest, saveGroup, damaged, browserWrite } from "./io";
 
 import CardLots from "./CardLots.vue";
@@ -15,9 +25,7 @@ const Tabletop = defineAsyncComponent(() => import("./Tabletop.vue"));
 function preference(key:string){
   try{return localStorage.getItem(key)}catch{return null}
 }
-const folded = ref(preference("otgs.rail") === "1"),
-  hideProps = ref(false),
-  queryDraft = ref("");
+const folded = ref(preference("otgs.rail") === "1"), hideProps = ref(false);
 watch(folded, (v) => {try{localStorage.setItem("otgs.rail",v?"1":"0")}catch{}});
 const Play = defineAsyncComponent(() => import("./Play.vue"));
 const Rules = defineAsyncComponent(() => import("./Rules.vue"));
@@ -34,8 +42,6 @@ function jump(id: string) {
   else go(4);
 }
 import { beacons } from "./beacons";
-import council from "../examples/tidal-council-05.json?raw";
-import { expedition } from "./expedition";
 import { openingChance, pileName, stacks } from "./engine";
 const SequencePanel = defineAsyncComponent(() => import("./Sequence.vue")),
   Review = defineAsyncComponent(() => import("./Review.vue"));
@@ -163,7 +169,6 @@ import icon from "../icon.svg";
 import StudioMenu from "./StudioMenu.vue";
 import Glyph from "./Glyph.vue";
 import Harbor from "./Harbor.vue";
-import { preferences } from "./workspace";
 import { checkpoint, flushVersions } from "./versions";
 import { flushWrites } from "./io";
 import "./style.css";
@@ -171,6 +176,7 @@ import "./compact.css";
 import "./onboarding.css";
 import "./polish.css";
 import "./studio.css";
+import "./workspace110.css";
 import Coach from "./Coach.vue";
 import { paths } from "./guide";
 const Guide = defineAsyncComponent(()=>import("./Guide.vue"));
@@ -232,24 +238,29 @@ const destination=ref<{anchor:string}>();
 function fromGuide(i:number,anchor?:string){
   guideOpen.value=false;
   if(doc.value)go(i);
-  else open(create(i));
+  else startTask(i);
   if(anchor)destination.value={anchor};
   if(anchor==="odds") nextTick(()=>document.getElementById("odds")?.focus());
 }
-function showTools(){
- const el=document.getElementById("newTools");
- el?.focus();el?.scrollIntoView({block:"start"});
+function startTask(tool:number){
+  if(!isTool(tool))return;
+  open(create(tool));
+  freshNote.value=tool===0;
+  if(tool===2)nextTick(()=>ruleInput.value?.focus());
 }
-function convertFirst(){
-  const p=doc.value?.items[0];
-  if(!p || p.kind!=="note")return;
-  p.kind="card";
-  selected.value=p.id;
-  go(1);
+function convertFirst(){ fromObject(doc.value?.items[0]); }
+function showDirectory(){drawer.value="";menu.value?.show()}
+function showLibrary(){
+  if(!doc.value)return;
+  go(8);
+  if(compactUI.value)drawer.value="props";
+  else { setMinimal(false); hideProps.value=false; }
+  nextTick(()=>document.querySelector<HTMLElement>("#batchLibrary")?.focus());
 }
 async function pointTo(target:string){
   if(!doc.value)return;
-  const p=doc.value.items[0];
+  const first=doc.value.items[0];
+  const p=target==="copies" ? doc.value.items.find(c=>c.kind==="card" && c.sourceId===first?.id) ?? first : first;
   if(target==="note"||target==="copies")selected.value=p.id;
   if(target==="copies"){
     if(compactUI.value)drawer.value="props";
@@ -319,7 +330,6 @@ import {
   startCoins,
 } from "./setup";
 import { prune, connected } from "./network";
-import { forest, bridge, workshop } from "./flow";
 import { blank, tile, type Shape } from "./atlas";
 const Batch = defineAsyncComponent(() => import("./Batch.vue"));
 const Projects = defineAsyncComponent(() => import("./Projects.vue"));
@@ -349,17 +359,27 @@ function promote(batch: Piece[], shape: Shape) {
 const Resources = defineAsyncComponent(() => import("./Resources.vue"));
 const resourcesOpen = ref(false);
 function fromChecklist(text:string){
+  resourcesOpen.value=false;
+  if(doc.value){fromText("设计检查清单",text,"追加规则");return;}
   const d=create(2);
   d.title="桌游设计检查清单";
   d.rules=text;
-  resourcesOpen.value=false;
   open(d);
 }
 function fromResource(m: import("./model").Method) {
-  const d = create(9);
-  d.title = m.name + " · 构思";
-  d.methodDraft = m;
-  resourcesOpen.value = false;
+  resourcesOpen.value=false;
+  if(doc.value){
+    if(doc.value.methodDraft && !confirm("替换当前作品的方法练习？原有便签会保留，可撤销。"))return;
+    journal();
+    doc.value.methodDraft=m;
+    methodRevision.value++;
+    go(9);
+    journal();
+    return;
+  }
+  const d=create(9);
+  d.title=m.name+" · 构思";
+  d.methodDraft=m;
   open(d);
 }
 const Methods = defineAsyncComponent(() => import("./Methods.vue"));
@@ -374,14 +394,14 @@ function reveal(p: Piece) {
 }
 function locate(p?: Piece) {
   if (p) reveal(p);
-  if (p) selected.value = p.id;
   focusBoard.value = !!p;
   go(0);
+  if(p)selected.value=p.id;
 }
 function generate(batch: Piece[]) {
   doc.value!.items.push(...batch);
-  selected.value = batch[0].id;
   go(1);
+  selected.value = batch[0].id;
 }
 function setRole(e: Event) {
   const p = current.value!,
@@ -418,28 +438,8 @@ const docs = ref<Draft[]>([]),
   status = ref("正在读取"),
   input = ref<HTMLInputElement>(),
   busy = ref(false);
-const draftPage=ref(1);
-const filteredDocs=computed(()=>{
-  const q=queryDraft.value.trim().toLowerCase();
-  return q ? docs.value.filter(v=>[v.title,v.project?.name,tools[v.tool]].join(" ").toLowerCase().includes(q)) : docs.value;
-});
-const draftPages=computed(()=>Math.max(1,Math.ceil(filteredDocs.value.length/24)));
-watch(queryDraft,()=>draftPage.value=1);
-watch(draftPages,n=>draftPage.value=Math.min(n,draftPage.value));
-const desc = [
-  "便签、连线与构思",
-  "卡面、效果与数量",
-  "编写规则与引用价格",
-  "资源收支与起手概率",
-  "A4 拼版与增量补打",
-  "记录本轮问题与反馈",
-  "人数、资源与用牌方案",
-  "地形编辑、网格与拼版",
-  "表格、CSV 与个人资料库",
-  "头脑风暴与机制资料",
-  "尺寸、摆放与开局图",
-  "阶段、行动与胜负推演",
-];
+const {prefs,rail,spaceName,minimal:focus,recentId,damagedSpace,useDefault,applySpace,enter,pinCurrent,setMinimal}=useWorkspace(doc,err);
+const recent=computed(()=>docs.value.find(d=>d.id===recentId.value) ?? docs.value[0]);
 const current = computed(() =>
   doc.value?.items.find((p) => p.id === selected.value),
 );
@@ -573,19 +573,40 @@ const oddsCards=computed(()=>doc.value?.tool===3?[...stacks(doc.value)].flatMap(
 }):[]);
 const oddsSource=computed(()=>oddsId.value && oddsCards.value.find(v=>v.id===oddsId.value));
 watch(oddsSource,v=>{
- if(!v){oddsId.value="";return}
+  if(!v){if(doc.value?.tool===3)oddsId.value="";return}
  deck.value=v.size;target.value=v.n;
  const hand=doc.value?.sequence?.hand;
- if(hand?.pile===v.name)draw.value=hand.start;
+ draw.value=hand?.pile===v.name ? hand.start : Math.min(2,v.size);
 });
 const chance = computed(() => {
+  if (deck.value<1 || draw.value<1) return "请设置牌库总数和抽取张数";
   if (target.value > deck.value || draw.value > deck.value)
-    return "请输入有效数量";
+    return draw.value>deck.value ? "牌库只有 "+deck.value+" 张，请减少抽取张数或补充牌组" : "目标牌数超过了牌库总数";
   let miss = 1;
   for (let i = 0; i < draw.value; i++)
     miss *= Math.max(0, deck.value - target.value - i) / (deck.value - i);
   return ((1 - miss) * 100).toFixed(2) + "%";
 });
+function openOdds(){
+  go(3);
+  const pile=doc.value?.sequence?.hand?.pile;
+  const chosen=oddsCards.value.find(c=>c.id===selected.value && (!pile||c.name===pile))
+    ?? (pile ? oddsCards.value.find(c=>c.name===pile) : oddsCards.value[0]);
+  oddsId.value=chosen?.id??"";
+  if(!chosen){
+    deck.value=10;target.value=2;draw.value=2;
+    notice.value=pile?"当前方案的牌堆不可用。下方仅为手动示例。":"还没有可用的牌组。下方仅为手动示例。";
+  }
+  nextTick(()=>document.getElementById("odds")?.focus());
+}
+function useOdds(){
+  const d=doc.value;
+  if(!d || !chance.value.endsWith("%"))return;
+  journal();
+  const name=oddsSource.value ? oddsSource.value.name+" · "+oddsSource.value.title : "手动计算";
+  d.playDraft=trialDraft(d,"起手概率",name+" · "+deck.value+" 张中含 "+target.value+" 张，抽 "+draw.value+" 张至少命中一张 "+chance.value);
+  go(5);journal();
+}
 const stack = () => shallowReactive<string[]>([]);
 let undo = stack(), redo = stack();
 let before = "",
@@ -602,7 +623,7 @@ onMounted(async () => {
     const existing = new Set(docs.value.map(d=>d.id));
     docs.value = [...docs.value,...loaded.filter(d=>!existing.has(d.id) && d.id!==doc.value?.id)];
     if (!doc.value && !writing.size) status.value = "本地草稿";
-    if (desktop) await invoke("update_ready");
+    if (desktop && !previewVersion) await invoke("update_ready");
   } catch (e) {
     storageIssue.value=true;
     status.value = "读取异常";
@@ -718,7 +739,7 @@ function persist(d: Draft, data = before) {
     else if (!doc.value && !writing.size) status.value = "本地草稿";
   });
 }
-function journal(navigatedFrom?:number) {
+function journal(navigatedFrom?:number, initialized?: "setup" | "atlas" | "table") {
   const d = doc.value;
   if (!d) return;
   refreshCounts(d);
@@ -726,9 +747,13 @@ function journal(navigatedFrom?:number) {
   if (s !== before) {
     // Navigation has its own back/forward stack. Preserve a real change
     // made as part of a transfer, but don't fold navigation into the next edit.
-    if(navigatedFrom!==undefined && JSON.stringify({...toRaw(d),tool:navigatedFrom})===before){
-      before=s;
-      return;
+    if(navigatedFrom!==undefined){
+      const original = {...toRaw(d),tool:navigatedFrom};
+      if(initialized)delete original[initialized];
+      if(JSON.stringify(original)===before){
+        before=s;
+        return;
+      }
     }
     const now = Date.now();
     if (now - (last.get(d.id) ?? 0) >= 120000) {
@@ -773,26 +798,20 @@ function history(back: boolean) {
   (back ? redo : undo).push(before);
   before = entry;
   const restored = JSON.parse(entry) as Draft;
-  doc.value = restored;
-  if (selected.value && !restored.items.some(p=>p.id===selected.value))
-    selected.value = restored.items.find(p=>restored.tool!==1 || p.kind==="card")?.id ?? "";
+  const sourceId=current.value?.sourceId;
+  doc.value=restored;
+  const j=journey.value;
+  if(j) for(const stack of [j.past,j.future]){
+    while(stack.at(-1)===restored.tool)stack.pop();
+  }
+  if(!restored.items.some(p=>p.id===selected.value && (restored.tool!==1 || p.kind==="card"))){
+    const prior = restored.tool===0 && sourceId ? restored.items.find(p=>p.id===sourceId) : undefined;
+    selected.value=prior?.id ?? restored.items.find(p=>restored.tool!==1 || p.kind==="card")?.id ?? "";
+  }
   persist(restored);
 }
 const mac = navigator.platform.includes("Mac");
 const menu = ref<InstanceType<typeof StudioMenu>>();
-const prefs = ref(preferences(preference("otgs.space")));
-watch(
-  prefs,
-  (v) => {
-    try {
-      localStorage.setItem("otgs.space", JSON.stringify(v));
-    } catch (e) {
-      err(e);
-    }
-  },
-  { deep: true },
-);
-const focus = ref(false);
 const tabs = ref<Draft[]>([]);
 const sessions = new Map<
   string,
@@ -833,6 +852,10 @@ function open(d: Draft) {
   drawer.value = "";
   inspect.value = -1;
   if (doc.value?.id === d.id) return;
+  freshNote.value=false;
+  writtenIndex.value=undefined;
+  oddsId.value="";
+  deck.value=10;target.value=2;draw.value=2;
   destination.value=undefined;
   targetMove.value = undefined;
   remember();
@@ -844,9 +867,11 @@ function open(d: Draft) {
   undo = session?.undo ?? stack();
   redo = session?.redo ?? stack();
   if (d.tool === 7) d.atlas ??= blank();
+  if (d.tool === 10) d.table ??= {w:1200,h:800,objects:[]};
   tileId.value = "";
   focusBoard.value = false;
   doc.value = d;
+  enter(d);
   const revisit = session && !sync.length;
   if (!revisit) d.date = Date.now();
   if (!tabs.value.some((x) => x.id === d.id)) tabs.value.push(d);
@@ -924,7 +949,7 @@ function immediate() {
 }
 function command(n: number) {
   if (doc.value) go(n);
-  else open(create(n));
+  else startTask(n);
 }
 function submitPlay(e:KeyboardEvent) {
   if (!e.isComposing && (e.ctrlKey || e.metaKey) && e.key==="Enter" && doc.value) {
@@ -936,7 +961,7 @@ function showProperties() {
   if(compactUI.value) {
     drawer.value = drawer.value==="props" ? "" : "props";
   } else if(focus.value) {
-    focus.value = false;
+    setMinimal(false);
     hideProps.value = false;
   } else hideProps.value = !hideProps.value;
 }
@@ -964,7 +989,8 @@ function localCommands() {
   menu.value?.show("命令",true);
 }
 function toggle() {
-  focus.value = !focus.value;
+  drawer.value="";
+  setMinimal(!focus.value);
 }
 window.addEventListener("keydown", (e) => {
   if (e.isComposing || document.querySelector("dialog[open]")) return;
@@ -1037,9 +1063,11 @@ window.addEventListener("keydown", (e) => {
     return;
   }
   if (!mod) return;
+  if ((k==="s" || k==="o") && e.target instanceof HTMLInputElement && e.target.type==="number")
+    e.target.blur();
   if (k === "s") {
     e.preventDefault();
-    immediate();
+    nextTick(immediate);
     return;
   }
   if (k === "o") {
@@ -1084,7 +1112,16 @@ window.addEventListener("pagehide", () => {
   }
 });
 const inspect = ref(-1);
-const positions = new Map<string, number[]>();
+// Closing a native dialog can temporarily collapse a selection while focus returns.
+const ruleCarets=new WeakMap<HTMLTextAreaElement,[number,number]>();
+function rememberCaret(event:FocusEvent) {
+  const el=event.target as HTMLTextAreaElement;
+  ruleCarets.set(el,[el.selectionStart,el.selectionEnd]);
+}
+const positions = new Map<string, {
+  main:number; aside:number; selection:string;
+  caret?:[number,number,number];
+}>();
 const defaultWidth=()=>Math.round(Math.max(232,Math.min(310,innerWidth*.21)));
 const panelWidth=ref(defaultWidth());
 function applyPanel(n:number,save=false){
@@ -1142,11 +1179,15 @@ function travel(delta: number) {
   go(next, true);
 }
 function go(i: number, browsing = false) {
+  if(!doc.value || !isTool(i))return;
+  if(i!==2)writtenIndex.value=undefined;
+  if(i!==0)freshNote.value=false;
   drawer.value = "";
   destination.value=undefined;
   targetMove.value = undefined;
-  const id = doc.value!.id;
-  if (doc.value!.tool !== i) {
+  let restorePosition: (()=>void) | undefined;
+  const id = doc.value.id;
+  if (doc.value.tool !== i) {
     if (!browsing) {
       const old = journeys.value.get(id)?.past ?? [];
       journeys.value.set(id, {
@@ -1154,25 +1195,44 @@ function go(i: number, browsing = false) {
         future: [],
       });
     }
-    positions.set(
-      id + ":" + doc.value!.tool,
-      ["main", "aside"].map((k) => document.querySelector(k)?.scrollTop ?? 0),
-    );
-    nextTick(() => {
-      if (doc.value?.id === id && doc.value.tool === i)
-        ["main", "aside"].forEach((k, n) => {
-          const el = document.querySelector(k);
-          if (el) el.scrollTop = positions.get(id + ":" + i)?.[n] ?? 0;
-        });
+    const rule=ruleInput.value;
+    positions.set(id+":"+doc.value.tool,{
+      main:document.querySelector(".workspace main")?.scrollTop ?? 0,
+      aside:document.querySelector("#studio-inspector")?.scrollTop ?? 0,
+      selection:selected.value,
+      caret:rule ? [...(ruleCarets.get(rule) ?? [rule.selectionStart,rule.selectionEnd] as const),rule.scrollTop] : undefined,
     });
+    const previous=positions.get(id+":"+i);
+    if(browsing && previous && (i===0||i===1) && doc.value.items.some(p=>p.id===previous.selection))
+      selected.value=previous.selection;
+    const restoreCaret=i===2 && writtenIndex.value===undefined;
+    restorePosition=()=>{
+      if(doc.value?.id!==id || doc.value.tool!==i)return;
+      const main=document.querySelector(".workspace main"), aside=document.querySelector("#studio-inspector");
+      if(main)main.scrollTop=previous?.main??0;
+      if(aside)aside.scrollTop=previous?.aside??0;
+      if(restoreCaret && previous?.caret && ruleInput.value){
+        const [start,end,y]=previous.caret;
+        ruleInput.value.setSelectionRange(start,end);
+        ruleCarets.set(ruleInput.value,[start,end]);
+        ruleInput.value.scrollTop=y;
+      }
+    };
   }
   inspect.value = -1;
   const d = doc.value!;
-  if ((i === 6 || i === 11) && !d.setup) d.setup = initial(d.coins);
-  if (i === 7) d.atlas ??= blank();
+  let initialized: "setup" | "atlas" | "table" | undefined;
+  if ((i===6 || i===11) && !d.setup) {
+    d.setup=initial(d.coins); initialized="setup";
+  } else if (i===7 && !d.atlas) {
+    d.atlas=blank(); initialized="atlas";
+  } else if (i===10 && !d.table) {
+    d.table={w:1200,h:800,objects:[]}; initialized="table";
+  }
   const previousTool = d.tool;
   d.tool = i;
-  if (previousTool !== i) journal(previousTool);
+  if (previousTool !== i) journal(previousTool,initialized);
+  if(restorePosition)nextTick(restorePosition);
   notice.value = "";
   if (i === 1 && current.value?.kind !== "card")
     selected.value = cards.value[0]?.p.id || "";
@@ -1401,8 +1461,8 @@ function duplicateObject(p: Piece) {
 }
 function selectCard(p: Piece) {
   clearFilters();
-  selected.value = p.id;
   go(1);
+  selected.value = p.id;
 }
 </script>
 <template>
@@ -1423,12 +1483,12 @@ function selectCard(p: Piece) {
     <button
       class="quick"
       @click="menu?.show()"
-      aria-label="命令面板"
+       :aria-label="doc ? '切换组件' : '命令面板'"
       title="命令面板 · Ctrl / ⌘ K"
     >
-      <Glyph :i="10" /><span>命令</span><kbd>{{ mac ? "⌘" : "Ctrl" }} K</kbd>
+      <Glyph :i="10" /><span>{{ doc ? tools[doc.tool]+' ▾' : '全部工具' }}</span><kbd>{{ mac ? "⌘" : "Ctrl" }} K</kbd>
     </button>
-    <button
+    <button v-if="!doc || focus || folded"
       @click="menu?.show('工作空间')"
       aria-label="工作空间"
       title="工作空间"
@@ -1451,16 +1511,14 @@ function selectCard(p: Piece) {
         <Glyph :i="13" />
       </button>
       <button
-        :aria-pressed="focus"
-        title="专注模式 · F8"
-        aria-label="专注模式"
-        @click="toggle"
-      >
-        <Glyph :i="14" />
+        :aria-pressed="focus" class="modeSwitch"
+        title="切换极简与标准模式 · F8" :aria-label="focus ? '切换标准模式' : '切换极简模式'" @click="toggle"
+      ><span>{{focus?'极简':'标准'}}</span><Glyph :i="14"/>
       </button>
       <button class="primary" @click="exportDoc('json')">导出 JSON</button>
     </template>
-    <Updates v-if="desktop" :home="!doc" :blocked="updateBlock" />
+    <small v-if="previewVersion" class="previewTag" :title="previewVersion+' · 独立存储，不接收更新'">1.1 预览</small>
+    <Updates v-else-if="desktop" :home="!doc" :blocked="updateBlock" />
     <PortableUpdates v-else :home="!doc" :docs="docs" :blocked="updateBlock" />
   </header>
   <button v-if="failures.size" class="saveAlert" @click="showRescue">
@@ -1501,7 +1559,10 @@ function selectCard(p: Piece) {
     @use="fromResource"
     @collect="fromChecklist"
   />
-  <StudioMenu @reveal-control="revealControl" @properties="showProperties" @review="review=true" @objects="shelf=true" @help="help" :enabled="enabled" @settings="showAssistant(true)" @assist="showAssistant()"
+  <Inventory headless ref="inventoryPanel"/>
+  <StudioMenu :automatic="!useDefault" @workspace="applySpace" @resources="resourcesOpen=true"
+    @inventory="inventoryPanel?.open()" @library="showLibrary"
+    @reveal-control="revealControl" @properties="showProperties" @review="review=true" @objects="shelf=true" @help="help" :enabled="enabled" @settings="showAssistant(true)" @assist="showAssistant()"
     ref="menu"
     :prefs="prefs"
     :docs="docs"
@@ -1565,9 +1626,10 @@ function selectCard(p: Piece) {
     >
       ☰
     </button>
-    <div v-if="!compactUI" class="journey">
+    <button v-if="compactUI" class="toolGate" aria-label="切换组件" @click="showDirectory">{{ tools[doc.tool] }} ▾</button>
+    <div v-if="journey?.past.length || journey?.future.length" class="journey">
       <button
-        aria-label="返回上一组件"
+        v-if="journey?.past.length" :aria-label="'返回'+tools[journey!.past.at(-1)!]"
         :title="
           '返回 · ' +
           (tools[journey?.past.at(-1) ?? -1] || '无历史') +
@@ -1576,10 +1638,10 @@ function selectCard(p: Piece) {
         :disabled="!journey?.past.length"
         @click="travel(-1)"
       >
-        ←
+        ← <span v-if="!compactUI">{{ tools[journey!.past.at(-1)!] }}</span>
       </button>
       <button
-        aria-label="前往下一组件"
+        v-if="journey?.future.length" aria-label="前往下一组件"
         :title="
           '前进 · ' +
           (tools[journey?.future.at(-1) ?? -1] || '无历史') +
@@ -1647,15 +1709,14 @@ function selectCard(p: Piece) {
         <button @click="shelf = true">设计对象</button>
         <button v-if="enabled" @click="showAssistant()">设计助手</button>
         <button @click="showAssistant(true)">设置</button><button @click="menu?.show()">命令面板</button>
+        <button @click="help">操作指南</button><button @click="localCommands">本页操作</button>
+        <button @click="home">启动台</button>
         <button v-for="name in ['版本历史','跨文档引用','工作空间']" :key="name" @click="menu?.show(name)">{{ name }}</button>
-        <button @click="toggle">{{ focus ? "退出专注" : "专注模式" }}</button>
+        <button @click="toggle">{{focus?"切换标准模式":"切换极简模式"}}</button>
         <button :disabled="!journey?.past.length" @click="travel(-1)">← 上一组件</button>
         <button :disabled="!journey?.future.length" @click="travel(1)">下一组件 →</button>
       </div>
     </dialog>
-    <small v-if="!prefs.active.includes(doc.tool)"
-      >临时打开 · {{ tools[doc.tool] }}</small
-    >
   </div>
   <Coach :section="sequenceTab" v-if="doc && (!muted || lesson>=0) && !focus" :d="doc" :current="current" :lesson="lesson" :compact="compactUI"
     @help="help" @go="go" @focus="pointTo" @compare="compareOpen=true" @convert="convertFirst"
@@ -1663,6 +1724,7 @@ function selectCard(p: Piece) {
   <div class="notice" role="alert" v-if="notice">
     {{ notice }} <button @click="notice = ''">关闭</button>
   </div>
+  <div v-if="damagedSpace" role="alert" class="saveAlert">工作空间设置无法读取，原值已保留。<button @click="menu?.show('工作空间')">重新选择</button></div>
   <section v-if="!doc" class="launch" :class="{ dense: prefs.compact }">
     <Recovery v-if="recoveryId" :id="recoveryId" @close="recoveryId=''" @open="d=>{recoveryId='';open(d)}" @backup="recoveryId='';backupOpen=true"/>
     <article v-if="damaged.length" class="damageBox">
@@ -1671,123 +1733,15 @@ function selectCard(p: Piece) {
         {{ id }} <button @click="recoveryId=id">从历史恢复副本</button>
       </p>
     </article>
-    <div class="intro">
-      <div>
-        <small>创作启动台</small>
-        <button class="settingsLaunch" @click="showAssistant(true)">设置</button> <button class="helpLaunch" @click="help" title="搜索操作和术语 · F1">？ 操作指南</button>
-        <h1>{{ docs.length ? "继续你的设计" : "今天想设计什么？" }}</h1>
-        <button v-if="docs.length" class="resumeDraft" @click="open(docs[0])">
-          <span>{{ docs[0].title || "未命名" }}</span
-          >　继续 ↗
-        </button>
-        <div v-if="status==='本地草稿' && !docs.length && !damaged.length && !muted" class="beginPath">
-          <b>第一次设计桌游？</b>
-          <small>写一张便签，转成卡牌，设定张数，再导出打印稿。过程自动保存，无需账号。</small>
-          <button class="primary" @click="learn(0)">跟着做第一张卡 →</button>
-        </div>
-        <div class="actions">
-          <button class="primary" @click="showTools">＋ 新建空白</button><button @click="input?.click()">导入 JSON</button
-          ><button @click="resourcesOpen = true">设计资源库</button>
-          <Inventory /><input
-            ref="input"
-            type="file"
-            accept=".json"
-            hidden
-            @change="load"
-          />
-        </div>
-      </div>
-      <div class="showcase">
-        <button
-          class="peak"
-          aria-label="示例 · 雪线远征"
-          @click="open(expedition())"
-        >
-          <svg
-            viewBox="0 0 340 156"
-            preserveAspectRatio="xMaxYMax slice"
-            aria-hidden="true"
-          >
-            <circle cx="272" cy="53" r="32" fill="#ffc586" />
-            <path
-              d="M0 144 122 100 163 119 213 60 265 108 311 70 340 86V156H0Z"
-              fill="#789ca6"
-            />
-            <path d="M85 156 193 88 210 98 253 26 340 128V156" fill="#d8eeec" />
-            <path
-              d="m253 26-12 49 16-5 4 22 21-2-8 66h66v-28z"
-              fill="#7ba5b3"
-            />
-            <path
-              d="M89 156 214 99 228 111 241 75 258 116 273 93 307 116 340 96V156"
-              fill="#335e74"
-            />
-            <path d="M0 156Q120 151 193 131T340 139V156Z" fill="#17374a" />
-            <path
-              d="M178 156 Q208 141 227 145 T258 132 T276 123"
-              fill="none"
-              stroke="#fac07e"
-              stroke-dasharray="3 4"
-              stroke-width="2"
-            />
-            <path d="M275 123v-23" stroke="#fff" stroke-width="2" />
-            <path d="M276 99l21 4-21 7" fill="#ff9255" />
-            <path
-              fill="#224456"
-              d="M310 132v-38l-17 35h34l-17-35v38m18 0V79l-20 47h40l-20-47v53"
-            /></svg
-          ><span>示例 · 多阶段推演</span><strong>雪线远征</strong
-          ><em>编排回合　↗</em>
-        </button>
-        <button class="sample" @click="open(create(0, true))">
-          <Harbor /><span>示例 · 交易游戏</span><strong>雾港集市</strong
-          ><em>打开可编辑副本　↗</em>
-        </button>
-      </div>
-    </div>
-    <div class="firstSteps" v-if="!muted">
-      <strong>跟着做一遍<small>本机已完成 {{completedLessons.filter(Boolean).length}} / {{paths.length}} · 独立草稿</small></strong>
-      <button v-for="(path,i) in paths" :key="path.name" @click="continueLesson(i)">
-        <b>{{path.name}} ↗</b><small>{{docs.some(d=>d.id===lessonState[i]) ? "继续上次练习" : completedLessons[i] ? "已完成 · 再练一次" : path.detail}}</small>
-      </button>
-    </div>
-    <div class="saveGuide" v-if="!muted">
-      <b>{{desktop?"本机草稿":"浏览器草稿"}}</b>
-      <span>单份作品用「导出 JSON」。换设备或更新前，整库备份可保留项目和历史。</span>
-      <button :disabled="status==='正在读取'||status==='读取异常'" @click="backupOpen=true">管理备份 →</button>
-    </div>
-    <div class="workshopSamples">
-      <button aria-label="示例 · 雾海灯塔" @click="open(beacons())">
-        <Glyph :i="1" /><b>雾海灯塔</b><span>私密手牌 · 分支推演</span
-        ><em>新</em>
-      </button>
-      <button aria-label="示例 · 潮汐议会" @click="open(imported(council))">
-        <Glyph :i="15" /><b>潮汐议会</b><span>暗标 · 共同失败 · 人工裁定</span>
-      </button>
-    </div>
-    <div class="line sectionTitle">
-      <h2 id="newTools" tabindex="-1">新建文档</h2>
-      <button @click="menu?.show('工作空间')">
-        自定义组件　{{ prefs.active.length }} / {{ tools.length }}
-      </button>
-    </div>
-    <div class="tiles">
-      <button
-        v-for="(t, i) in tools"
-        v-show="prefs.active.includes(i)"
-        :key="t"
-        @click="open(create(i))"
-      >
-        <i><Glyph :i="i === 11 ? 15 : i === 10 ? 11 : i" /></i><b>{{ t }}</b
-        ><span>{{ desc[i] }}</span>
-      </button>
-    </div>
-    <div class="line sectionTitle">
-      <h2>最近草稿</h2>
-      <button @click="projects = true">项目与素材</button>
-      <button :disabled="status === '正在读取' || status === '读取异常'" @click="backupOpen = true">备份与恢复</button>
+    <Launchpad :docs="docs" :recent="recent" :status="status" :storage-issue="storageIssue"
+      :problem="!!damaged.length || !!failures.size || storageIssue" :desktop="desktop"
+      :muted="muted" :lesson-state="lessonState" :completed-lessons="completedLessons"
+      @start="startTask" @open="open" @learn="continueLesson" @import-file="input?.click()"
+      @backup="backupOpen=true" @projects="projects=true" @resources="resourcesOpen=true"
+      @help="help" @settings="showAssistant(true)" @space="menu?.show('工作空间')" @tools="showDirectory"/>
+    <div class="intro" style="display:none"><input ref="input" type="file" accept=".json" @change="load" /></div>
       <Backup v-if="backupOpen" :initial-file="importFile" :docs="docs" @close="backupOpen = false;importFile=undefined"
-        @restored="(group, space) => { incorporate(group); if (space) prefs = space; }" />
+        @restored="(group, space) => { incorporate(group); if (space) applySpace(space); }" />
       <Projects
         v-if="projects" :initial-file="importFile"
         :docs="docs"
@@ -1800,42 +1754,6 @@ function selectCard(p: Piece) {
           }
         "
       />
-      <button @click="open(workshop())">示例 · 陶器工坊</button
-      ><button @click="open(bridge())">示例 · 河谷造桥</button
-      ><button @click="open(forest(true))">示例 · 林场建房</button>
-    </div>
-    <p class="hint" v-if="!desktop">
-      草稿保存在此浏览器中，清除站点数据会删除本地内容。请定期使用「备份与恢复」导出整库。
-    </p>
-    <p v-if="!docs.length && !damaged.length" class="empty">
-      打开组件开始创作，草稿会自动保存在这里。
-    </p>
-    <input
-      v-if="docs.length > 3"
-      type="search"
-      aria-label="查找本地文档"
-      v-model="queryDraft"
-      placeholder="按标题、项目或组件查找草稿"
-    />
-    <div v-if="docs.length > 24" class="listPages">
-      <button :disabled="draftPage<=1" @click="draftPage--">上页</button>
-      <span>{{draftPage}} / {{draftPages}} · {{filteredDocs.length}} 份</span>
-      <button :disabled="draftPage>=draftPages" @click="draftPage++">下页</button>
-    </div>
-    <p v-if="docs.length && !filteredDocs.length">未找到草稿，请换个关键词。<button @click="queryDraft=''">清除搜索</button></p>
-    <button
-      class="row"
-      v-for="d in filteredDocs.slice((draftPage-1)*24,draftPage*24)"
-      :key="d.id"
-      @click="open(d)"
-    >
-      <Glyph :i="d.tool === 11 ? 15 : d.tool === 10 ? 11 : d.tool" /><b>{{
-        d.title || "未命名"
-      }}</b
-      ><span
-        >{{ d.project ? d.project.name + " · " : "" }}{{ tools[d.tool] }}</span
-      ><small>{{ fmt(d.date) }}</small>
-    </button>
   </section>
   <div
     v-else
@@ -1845,39 +1763,11 @@ function selectCard(p: Piece) {
     :data-panel="drawer" :data-focus="focus || undefined"
   >
     <button v-if="drawer" class="shade" aria-label="关闭侧栏" @click="drawer = ''"></button>
-    <nav>
-      <button class="back" aria-label="← 启动台" title="启动台" @click="home">
-        ← <span>启动台</span>
-      </button>
-      <template v-for="(t, i) in tools" :key="t"
-        ><small
-          class="railTitle"
-          v-if="
-            [0, 4, 7].includes(i) &&
-            tools
-              .slice(i, i === 0 ? 4 : i === 4 ? 7 : 12)
-              .some(
-                (_, j) => prefs.active.includes(i + j) || doc!.tool === i + j,
-              )
-          "
-          >{{
-            i === 0 ? "创意与设计" : i === 4 ? "制作与测试" : "专业工具"
-          }}</small
-        ><button
-          v-show="prefs.active.includes(i) || doc.tool === i"
-          :data-transfer="i === 1 || i === 7 ? i : undefined"
-          :class="{ on: doc.tool === i, dropReady: dropTarget === i }"
-          :title="t"
-          :aria-label="t"
-          :aria-current="doc.tool === i ? 'page' : undefined"
-          @click="go(i)"
-        >
-          <Glyph :i="i === 11 ? 15 : i === 10 ? 11 : i" /><span>{{ t }}</span>
-        </button></template
-      >
-    </nav>
+    <WorkspaceRail :ids="rail" :current="doc.tool" :name="spaceName" :temporary="!prefs.active.includes(doc.tool)"
+      :drop="dropTarget" @home="home" @go="go" @directory="showDirectory" @pin="pinCurrent"
+      @space="drawer='';menu?.show('工作空间')"/>
     <Board
-      v-if="doc.tool === 0"
+      v-if="doc.tool === 0" :autofocus="freshNote" @started="freshNote=false" @convert="fromObject"
       :d="doc"
       :selected="current"
       :focus="focusBoard"
@@ -1900,7 +1790,7 @@ function selectCard(p: Piece) {
       @select="(p) => (selected = p.id)"
       @connect="connect"
       @add="add"
-    ><button data-studio="转化与预览" v-if="current" @click="fromObject(current)">转化与预览</button><AssistantHint v-if="showHints" :tool="0" :active="assistance==='主动辅助'" @start="showAssistant(false,true)"/></Board>
+    ><button :data-studio="current?.kind==='note'?'转为卡牌 · 转化与预览':'转化与预览'" v-if="current" @click="fromObject(current)">{{current.kind==='note'?'转为卡牌':'转化与预览'}}</button><AssistantHint v-if="showHints" :tool="0" :active="assistance==='主动辅助'" @start="showAssistant(false,true)"/></Board>
     <main v-else :class="{ galleryPage: doc.tool === 1 }">
       <div class="line">
         <h2 class="toolTitle">
@@ -1909,6 +1799,13 @@ function selectCard(p: Piece) {
           />{{ tools[doc.tool] }}
         </h2>
         <AssistantHint v-if="showHints" :tool="doc.tool" :active="assistance==='主动辅助'" @start="showAssistant(false,true)"/>
+        <button v-if="doc.tool===2" data-studio="推演机制" @click="go(11)">推演机制</button>
+        <button v-if="doc.tool===8" data-studio="开局配置" @click="go(6)">开局配置</button>
+        <template v-if="doc.tool===6">
+          <button data-studio="起手概率" @click="openOdds">起手概率</button>
+          <button @click="go(11)">机制编排</button>
+          <button @click="go(10)">虚拟试摆</button>
+        </template>
         <button data-studio="新增卡牌" v-if="doc.tool === 1" class="primary" @click="add()">
           ＋ 新卡牌</button
         ><button data-studio="导出 Markdown" v-if="doc.tool === 2" @click="exportDoc('md')">
@@ -1916,12 +1813,12 @@ function selectCard(p: Piece) {
         </button>
       </div>
       <SequencePanel @transfer="(title,text)=>conversion={label:'来自机制编排 · '+title,title,text,to:'新增卡牌'}" @section="sequenceTab=$event" @compare="compareOpen=true"
-        v-if="doc.tool === 11"
+        v-if="doc.tool === 11" @checkpoint="journal()" @write-rules="(index)=>{writtenIndex=index;ruleMode=0;go(2)}"
         :target="targetMove" :destination="destination"
         :d="doc"
         @go="go"
       />
-      <Tabletop v-if="doc.tool === 10" :d="doc" @rules="go(2)" /><template
+      <Tabletop v-if="doc.tool === 10" :d="doc" @rules="go(2)" @go="go" @checkpoint="journal()" /><template
         v-if="doc.tool === 1"
         ><p v-if="!cards.length">新建卡牌，或在画板中选择便签转为卡牌。</p>
         <div class="actions" v-if="current?.kind === 'card'">
@@ -2106,13 +2003,13 @@ function selectCard(p: Piece) {
         <div :class="{ compareRules: ruleMode === 1 }">
           <div v-show="ruleMode !== 2">
             <textarea
-              data-studio="编辑规则正文" ref="ruleInput"
+              data-studio="编辑规则正文" ref="ruleInput" @blur="rememberCaret"
               aria-label="规则正文"
               class="rules"
               v-model="doc.rules"
               placeholder="用 Markdown 编写规则。输入 {价格} 引用共享价格。"
             ></textarea>
-            <Rules :d="doc" />
+            <Rules :d="doc" :written-index="writtenIndex" @located="writtenIndex=undefined" />
           </div>
           <div class="rulePreview">
             <h3>替换变量后</h3>
@@ -2121,7 +2018,7 @@ function selectCard(p: Piece) {
         </div></template
       >
       <template v-if="doc.tool === 3"
-        ><Analysis :d="doc" /><Extensions :d="doc" /><FlowLab
+        ><Analysis :d="doc" @checkpoint="journal()" @go="go" /><Extensions :d="doc" /><FlowLab @checkpoint="journal()" @go="go"
           :inspect="inspect"
           :d="doc"
           @edit="locate"
@@ -2163,18 +2060,14 @@ function selectCard(p: Piece) {
           </div>
           <p>随机洗牌，不放回抽取 · {{oddsSource ? oddsSource.name+' 中抽 '+draw+' 张，至少一张「'+oddsSource.title+'」' : '临时计算'}}</p>
           <strong>{{ chance }}</strong>
+          <button :disabled="!chance.endsWith('%')" data-studio="起手概率带到试玩" @click="useOdds">带到试玩</button>
         </article></template
       >
-      <Methods @collect="fromChecklist"
+      <Methods :key="methodRevision" @collect="fromChecklist"
         @issue="locate"
         v-if="doc.tool === 9"
         :d="doc"
-        @board="
-          (p) => {
-            selected = p.id;
-            go(0);
-          }
-        "
+        @board="locate"
         @lab="go(3)"
       />
       <Batch
@@ -2346,7 +2239,7 @@ function selectCard(p: Piece) {
         </p>
         <hr
       /></template>
-      <div id="batchLibrary"></div>
+      <div id="batchLibrary" tabindex="-1"></div>
       <div id="tileInspector"></div>
       <Layers
         v-if="!doc.tool"
@@ -2462,10 +2355,7 @@ function selectCard(p: Piece) {
         <button
           class="primary"
           v-if="current.kind === 'note'"
-          @click="
-            current.kind = 'card';
-            go(1);
-          "
+          @click="fromObject(current)"
         >
           转为卡牌
         </button>

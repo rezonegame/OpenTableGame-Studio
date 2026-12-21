@@ -1,13 +1,19 @@
 <script setup lang="ts">
-import { computed, watch, ref } from "vue";
+import { computed, watch, ref, onBeforeUnmount } from "vue";
+import { editorContext } from "./editorContext";
 import { stacks, pileName } from "./engine";
 import { deck, type Trial } from "./design";
 import { currentSetup } from "./setup";
 import { type Draft } from "./model";
 import { dice, hand, routes } from "./analysis";
+import { trialDraft } from "./handoff";
 import { startCoins } from "./setup";
 import Qty from "./Qty.vue";
 const props = defineProps<{ d: Draft }>();
+const emit = defineEmits<{ checkpoint: []; go: [number] }>();
+const panel = ref<HTMLDetailsElement>();
+const expanded = !!editorContext(props.d).analysisOpen;
+onBeforeUnmount(() => { editorContext(props.d).analysisOpen = panel.value?.open; });
 const sides = ref(6),
   count = ref(2),
   threshold = ref(7),
@@ -135,6 +141,17 @@ const result = computed(() => {
       ];
   }
 });
+function takeToPlay() {
+  if (invalid.value) return;
+  const scope = active.value === 1 ? (pile.value || "全部卡牌") + " · " : "";
+  const text = trialDraft(props.d, tabs[active.value], scope + result.value.join(" → "));
+  if (text !== props.d.playDraft) {
+    emit("checkpoint");
+    props.d.playDraft = text;
+  }
+  emit("go", 5);
+  emit("checkpoint");
+}
 function freeze() {
   (props.d.studies ??= []).unshift({
     name: title.value || tabs[active.value],
@@ -150,7 +167,7 @@ function freeze() {
 }
 </script>
 <template>
-  <details class="studioBox">
+  <details class="studioBox" ref="panel" :open="expanded">
     <summary>专项分析 · 骰子、牌库、路线与行动</summary>
     <div class="actions">
       <button :data-studio="v"
@@ -262,6 +279,7 @@ function freeze() {
       placeholder="命名这次试算"
       v-model="title"
     /><button data-studio="保存试算快照" :disabled="invalid" @click="freeze">保存试算快照</button>
+    <button data-studio="带到试玩" :disabled="invalid" @click="takeToPlay">带到试玩</button>
     <p v-for="v in d.studies" :key="v.at">
       <button
         v-if="v.trial"

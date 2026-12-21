@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { localStorage } from "./storage.ts";
 import { computed, ref } from "vue";
 import Qty from "./Qty.vue";
 import type { Draft } from "./model";

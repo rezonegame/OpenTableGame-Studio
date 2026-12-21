@@ -18,8 +18,10 @@ import {
 import { versions, pin, checkpoint } from "./versions";
 import { guides, nextTools } from "./guide";
 import Glyph from "./Glyph.vue";
+import { catalog, groups } from "./catalog";
 const props = defineProps<{
   enabled:boolean;
+  automatic:boolean;
   d?: Draft;
   docs: Draft[];
   prefs: Prefs;
@@ -27,6 +29,7 @@ const props = defineProps<{
 const emit = defineEmits<{
   revealControl: [el:HTMLElement]; properties: []; help: []; review: []; objects: [];
   settings:[];assist:[];
+  workspace:[prefs:Prefs, automatic:boolean];resources:[];inventory:[];library:[];
   go: [n: number];
   open: [d: Draft];
   restore: [d: Draft];
@@ -37,6 +40,12 @@ const emit = defineEmits<{
   save: [];
 }>();
 const restoring = ref(false);
+const auto=ref(false);
+const draftSpace = ref<Prefs>({active:[],saved:[],compact:false});
+function applySpace(){
+  emit("workspace", draftSpace.value,auto.value);
+  close();
+}
 const opened = ref(false);
 const panel = ref<HTMLDialogElement>(),
   screen = ref("命令"),
@@ -165,6 +174,11 @@ function setScope(local:boolean){
   search.value?.focus();
 }
 function show(tab = "命令",local=false) {
+  if(tab==="工作空间"){
+    draftSpace.value=JSON.parse(JSON.stringify(props.prefs));
+    name.value="";
+    auto.value=props.automatic;
+  }
   pageOnly.value=local;
   pageActions.value=props.d && tab==="命令" ? collectActions() : [];
   request++;
@@ -241,58 +255,45 @@ const tabs = computed(() =>
     ? ["命令", "工作空间", "跨文档引用", "版本历史"]
     : ["命令", "工作空间"],
 );
-const keywords: Record<string, string> = {
-  构思画板: "便签 连线 无限画板 头脑风暴",
-  卡牌设计: "卡片 排版 牌背 牌组",
-  规则书: "说明书 章节 写规则",
-  设计实验室: "概率 骰子 抽牌 分析",
-  制作清单: "打印 补打 裁切 PDF 试印 校准 分批 纸样",
-  试玩记录: "测试 反馈 复盘",
-  开局配置: "人数 初始资源 方案",
-  板块与版图: "地图 地块 拼图",
-  批量设计: "表格 CSV 导入",
-  设计方法: "模板 灵感 资料库",
-  虚拟桌面: "摆放 模拟",
-  机制编排: "阶段 回合 行动 推演",
-};
+const keywords: Record<string,string> = Object.fromEntries(catalog.map(t=>[t.title,t.aliases]));
+const directory=computed(()=>!pageOnly.value && !query.value.trim());
+const resources=computed<Action[]>(()=>[
+  {title:"设计资源库",tag:"资料",run:()=>emit("resources")},
+  ...(props.d ? [{title:"个人资料库",tag:"资料",run:()=>emit("library")}] : []),
+  {title:"实体库存",tag:"个人配件库",run:()=>emit("inventory")},
+]);
 const actions = computed(() => {
   if (pageOnly.value && !query.value.trim()) return pageActions.value;
   const out: Action[]=[];
   if(pageOnly.value)out.push(...pageActions.value);
   else {
-    out.push(...tools.map(
-      (title, i) => ({
-        title,
-        tag: props.d
-          ? props.prefs.active.includes(i)
-            ? "切换组件"
-            : "临时打开"
-          : "新建文档",
-        run: () => emit("go", i),
-      }),
-    ));
+    for(const group of groups)for(const i of group.ids)out.push({
+      title:tools[i],tag:props.d?(props.prefs.active.includes(i)?"切换组件":"临时打开"):"新建文档",
+      run:()=>emit("go",i),
+    });
+    out.push(...resources.value);
     if (props.d)
-      out.unshift(
+      out.push(
         { title: "回到启动台", tag: "", run: () => emit("home") },
-        { title: "专注模式", tag: "F8", run: () => emit("focus") },
+        { title: "切换极简与标准模式", tag: "专注模式 F8", run: () => emit("focus") },
         { title: "立即保存", tag: "Ctrl / ⌘ S", run: () => emit("save") },
       );
     out.push({title:"设置",tag:"工作台",run:()=>emit("settings")});
     if(props.enabled&&props.d)out.push({title:"设计助手",tag:"AI",run:()=>emit("assist")});
-    for (const d of others.value)
+    if(query.value.trim())for (const d of others.value)
       out.push({
         title: d.title || "未命名",
         tag: "打开草稿",
         run: () => emit("open", d),
       });
-    out.push(...pageActions.value);
+    if(query.value.trim())out.push(...pageActions.value);
   }
   const terms = query.value.trim().toLowerCase().split(/\s+/);
   return out.filter(v => {
-    const aliases = v.tag === "打开草稿" ? "" : keywords[v.title] ?? "";
+    const aliases = v.tag === "打开草稿" ? "" : Object.hasOwn(keywords,v.title) ? keywords[v.title] : "";
     const text = (v.title + v.tag + " " + aliases).toLowerCase();
     return terms.every(term => text.includes(term));
-  });
+  }).sort((a,b)=>Number(b.title===query.value.trim())-Number(a.title===query.value.trim()));
 });
 const cursor = ref(0);
 function restartSearch(){
@@ -312,14 +313,22 @@ function jump(n: number) {
 function savePreset() {
   const n = name.value.trim();
   if (!n) return;
-  if (props.prefs.saved.some((p) => p.name === n)) {
+  if ([...presets,...draftSpace.value.saved].some((p) => p.name === n)) {
     message.value = "工作空间名称已存在";
     return;
   }
-  props.prefs.saved.push({ name: n, ids: [...props.prefs.active] });
+  draftSpace.value.saved.push({ name: n, ids: [...draftSpace.value.active] });
   name.value = "";
-  message.value = "工作空间已保存";
+  message.value = "点击完成保存此组合";
 }
+const headings = computed(()=>{
+  const names:Record<number,string>={};
+  let i=0;
+  for(const g of groups){ names[i]=g.title; i+=g.ids.length; }
+  names[i]="资料";
+  names[i+resources.value.length]="常用命令";
+  return names;
+});
 </script>
 <template>
   <dialog
@@ -358,15 +367,19 @@ function savePreset() {
           :placeholder="pageOnly ? '查找本页可用操作' : '查找组件、草稿或操作'"
           v-model="query"
           @input="restartSearch"
+          @keydown.esc="!$event.isComposing && ($event.preventDefault(),close())"
           aria-label="搜索命令或草稿"
           @keydown.down="!$event.isComposing && ($event.preventDefault(), jump(1))"
           @keydown.up="!$event.isComposing && ($event.preventDefault(), jump(-1))"
           @keydown.enter="!$event.isComposing && actions[cursor] && ($event.preventDefault(), $event.shiftKey ? revealControl(actions[cursor]) : act(actions[cursor].run))"
         />
-        <div class="results">
-          <div v-for="(a, i) in actions" :key="i" class="actionLine">
+        <div class="results" :class="{directory}">
+          <p v-if="directory" class="scopeNote">{{ d ? '在当前作品中切换 · '+d.title : '选择工具新建作品' }}</p>
+          <template v-for="(a, i) in actions" :key="i">
+          <b v-if="directory && headings[i]" class="directoryTitle">{{headings[i]}}</b>
+          <div class="actionLine">
           <button
-            class="cmd"
+            class="cmd" :aria-current="directory && d && tools[d.tool]===a.title ? 'page' : undefined"
             :class="{ highlight: i === cursor }"
             @click="act(a.run)"
           >
@@ -375,6 +388,7 @@ function savePreset() {
           </button>
           <button v-if="a.control" class="findControl" :aria-label="'定位控件 '+a.title" @click="revealControl(a)">定位</button>
           </div>
+          </template>
           <p v-if="!actions.length && pageOnly">当前没有匹配操作。<button @click="setScope(false)">搜索全部命令</button></p>
           <p v-else-if="!actions.length">没有匹配项。试试「打印」「便签」「回合」或草稿名。</p>
         </div>
@@ -385,29 +399,30 @@ function savePreset() {
       </template>
       <template v-if="screen === '工作空间'">
         <button class="settingsLink" @click="act(()=>emit('settings'))">设置</button>
-        <h3>选择常用组件</h3>
-        <p>隐藏组件不影响文档内容。通过命令或已有草稿仍可临时打开。</p>
+        <h3>{{d?'当前作品的常用组件':'默认工作空间'}}</h3>
+        <p>隐藏组件仍可临时打开。点击「完成」后生效，关闭面板放弃本次调整。</p>
         <div class="actions">
           <button
             v-for="p in presets"
             :key="p.name"
-            @click="prefs.active = [...p.ids]"
+            @click="auto=false; draftSpace.active = [...p.ids]"
           >
             {{ p.name }}
           </button>
         </div>
+        <label v-if="!d" class="dense"><input type="checkbox" v-model="auto"/>新作品按任务自动选择常用组件</label>
         <div class="choices">
           <label v-for="(t, i) in tools" :key="t"
             ><input
               type="checkbox"
               :value="i"
-              v-model="prefs.active"
-              :disabled="prefs.active.length === 1 && prefs.active.includes(i)"
-            /><Glyph :i="i" />{{ t }}</label
+              v-model="draftSpace.active" @change="auto=false"
+              :disabled="draftSpace.active.length === 1 && draftSpace.active.includes(i)"
+            /><Glyph :i="i===11?15:i===10?11:i" />{{ t }}</label
           >
         </div>
         <label class="dense"
-          ><input type="checkbox" v-model="prefs.compact" />紧凑布局</label
+          ><input type="checkbox" v-model="draftSpace.compact" />紧凑布局</label
         >
         <div class="line">
           <input placeholder="个人工作空间名称" v-model="name" /><button
@@ -418,17 +433,18 @@ function savePreset() {
           </button>
         </div>
         <div class="actions">
-          <span v-for="(p, i) in prefs.saved" :key="p.name"
-            ><button @click="prefs.active = [...p.ids]">{{ p.name }}</button
+          <span v-for="(p, i) in draftSpace.saved" :key="p.name"
+            ><button @click="auto=false; draftSpace.active = [...p.ids]">{{ p.name }}</button
             ><button
               :aria-label="'移除组合 ' + p.name"
-              @click="prefs.saved.splice(i, 1)"
+              @click="draftSpace.saved.splice(i, 1)"
             >
               ×
             </button></span
           >
         </div>
-        <button class="primary" @click="close">完成</button>
+        <div class="actions"><button @click="close">取消</button>
+        <button class="primary" @click="applySpace">完成</button></div>
       </template>
       <template v-if="screen === '版本历史' && d">
         <h3>本机版本 · {{ d.title }}</h3>
@@ -628,4 +644,10 @@ section button {
 .nextTool{width:100%;justify-content:space-between;background:#eff7f2;color:#145841;margin:4px 0 10px;white-space:normal;text-align:left}
 .nextTool b{flex:none}
 @media(max-width:600px){.actionLine button{min-height:44px}.actionLine .cmd small{display:none}.actionLine b{white-space:normal}.actionIntro span{font-size:12px}}
+.results.directory { display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:5px;max-height:52dvh;align-content:start }
+.directoryTitle,.scopeNote {grid-column:1/-1;font-size:13px;color:#426557;margin:6px 0 2px;overflow-wrap:anywhere}
+.directory .cmd {justify-content:center;padding:8px 4px;min-height:44px;white-space:normal;text-align:center}
+.directory .cmd small{display:none}
+.directory .cmd[aria-current]{box-shadow:inset 0 -3px var(--green)}
+@media(max-width:550px){.results.directory{grid-template-columns:repeat(2,minmax(0,1fr))}.manager{padding:14px}}
 </style>

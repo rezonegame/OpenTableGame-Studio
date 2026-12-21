@@ -1,9 +1,10 @@
+import { localStorage } from "./storage.ts";
 // Keep small drafts synchronous. When localStorage fills, publish a pointer
 // only after the new immutable revision has committed to IndexedDB.
 export const marker = "otgs.large:";
 export function blobStore(key: string, data?: string | null): Promise<string> {
   return new Promise((resolve, reject) => {
-    const request = indexedDB.open("otgs.large", 1);
+    const request = indexedDB.open(localStorage.name("otgs.large"), 1);
     request.onupgradeneeded = () => request.result.createObjectStore("drafts");
     request.onerror = () => reject(request.error);
     request.onsuccess = () => {
@@ -37,7 +38,7 @@ export function blobStore(key: string, data?: string | null): Promise<string> {
 export function storeDraft(key:string,data:string,previous:string|undefined){
   const write=()=>commitDraft(key,data,previous);
   return typeof globalThis.navigator?.locks?.request === "function"
-    ? navigator.locks.request("otgs.write."+key,write) : write();
+    ? navigator.locks.request(localStorage.name("otgs.write."+key),write) : write();
 }
 async function commitDraft(
   key: string,

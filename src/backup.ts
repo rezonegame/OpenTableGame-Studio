@@ -1,3 +1,4 @@
+import { localStorage } from "./storage.ts";
 import { invoke } from "@tauri-apps/api/core";
 import { personal, parseArchive, type Archive, restorePlan } from "./archive";
 import { desktop, flushWrites, saveGroup } from "./io";

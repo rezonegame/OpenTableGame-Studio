@@ -1,6 +1,8 @@
 <script setup lang="ts">
+import { tableSnapshot } from "./handoff";
 import { trackPointer } from "./gesture";
-import { watch, ref, computed } from "vue";
+import { watch, ref, computed, nextTick, onBeforeUnmount } from "vue";
+import { editorContext } from "./editorContext";
 import type { Draft } from "./model";
 import { artwork } from "./diagram";
 import { plan, sizeOf } from "./atlas";
@@ -9,11 +11,12 @@ import { currentSetup } from "./setup";
 import Qty from "./Qty.vue";
 import { output } from "./io";
 const props = defineProps<{ d: Draft }>();
-const emit = defineEmits<{ rules: [] }>();
+const emit = defineEmits<{ rules: []; checkpoint: []; go: [number] }>();
 props.d.table ??= { w: 1200, h: 800, objects: [] };
+const previous = editorContext(props.d).table;
 const t = computed(() => (props.d.table ??= { w: 1200, h: 800, objects: [] })),
-  active = ref(0),
-  zoom = ref(100),
+  active = ref(Math.max(0, t.value.objects.findIndex(item => item.id === previous?.selected))),
+  zoom = ref(previous?.zoom ?? 100),
   choice = ref(0);
 const items = computed(() => t.value.objects),
   sel = computed(() => items.value[active.value]);
@@ -49,7 +52,7 @@ const options = computed(() => [
     source: s.id,
   })),
 ]);
-const fitted = ref(true),
+const fitted = ref(previous?.fitted ?? true),
   pictures = ref(new Map<string, string>()),
   status = ref("");
 const sources = computed(
@@ -183,6 +186,47 @@ async function download() {
     status.value = "导出失败 · " + String(e);
   }
 }
+const jotDialog = ref<HTMLDialogElement>();
+const memo = ref(editorContext(props.d).memo);
+onBeforeUnmount(() => {
+  editorContext(props.d).table = { selected: sel.value?.id, zoom: zoom.value, fitted: fitted.value };
+});
+const tags = ["规则疑问", "精彩决策", "需要调整", "主动合作"];
+const recorded = ref(false);
+watch(() => props.d, d => {
+  jotDialog.value?.close();
+  memo.value = editorContext(d).memo;
+  recorded.value = false;
+});
+async function jot() {
+  recorded.value = false;
+  memo.value ??= { snapshot: tableSnapshot(props.d, sel.value), text: "", tag: tags[0] };
+  await nextTick();
+  jotDialog.value?.showModal();
+}
+function pause() {
+  if (!memo.value) return;
+  if (memo.value.text.trim()) editorContext(props.d).memo = memo.value;
+  else discard();
+}
+function discard() {
+  delete editorContext(props.d).memo;
+  memo.value = undefined;
+  jotDialog.value?.close();
+}
+function saveMemo() {
+  const note = memo.value;
+  if (!note?.text.trim() || !jotDialog.value?.open) return;
+  emit("checkpoint");
+  props.d.plays.unshift({
+    ...note.snapshot,
+    date: Date.now(),
+    text: "试摆 · " + note.tag + "\n" + note.text.trim(),
+  });
+  emit("checkpoint");
+  recorded.value = true;
+  discard();
+}
 function link() {
   (props.d.chapters ??= []).push({
     name: "开局布局",
@@ -197,7 +241,28 @@ function link() {
     <button data-studio="按人数铺设" @click="deal">按人数铺设</button
     ><button data-studio="导出开局图" @click="download">导出开局图</button
     ><button @click="link">关联到规则书</button>
+    <button data-studio="随手记" @click="jot">{{ memo?.text.trim() ? "续写记录" : "随手记" }}</button>
+    <button @click="emit('go', 5)">查看试玩记录</button>
   </div>
+  <p v-if="recorded" role="status">已保存到试玩记录，继续试摆即可。</p>
+  <dialog ref="jotDialog" class="jot" aria-label="随手记" @close="pause">
+    <template v-if="memo">
+      <h2>随手记</h2>
+      <p>{{ memo.snapshot.configuration }}</p>
+      <textarea aria-label="试摆观察" v-model="memo.text" placeholder="刚才发生了什么？" autofocus></textarea>
+      <div class="actions">
+        <button v-for="tag in tags" :key="tag" :aria-pressed="tag === memo.tag" @click="memo.tag=tag">
+          {{ tag }}
+        </button>
+      </div>
+      <p>暂存只在本次编辑期间有效。保存后可在试玩记录中查看。</p>
+      <div class="actions">
+        <button v-if="memo.text.trim()" @click="discard">放弃</button>
+        <button @click="jotDialog?.close()">{{ memo.text.trim() ? "暂存关闭" : "取消" }}</button>
+        <button class="primary" :disabled="!memo.text.trim()" @click="saveMemo">保存记录</button>
+      </div>
+    </template>
+  </dialog>
   <div class="actions toolbar">
     <select aria-label="桌面配件" v-model="choice">
       <option v-for="(v, i) in options" :value="i" :key="i">
@@ -312,6 +377,18 @@ function link() {
   >
 </template>
 <style scoped>
+.jot {
+  border: 0;
+  border-radius: 14px;
+  color: var(--ink);
+  width: min(520px, 94vw);
+  padding: 20px;
+  overflow-wrap: anywhere;
+}
+.jot::backdrop { background: #102d2b66; }
+.jot textarea { width: 100%; min-height: 110px; }
+.jot button { min-height: 44px; }
+.jot button[aria-pressed="true"] { background: #dceee4; color: #10533d; }
 .toolbar.actions {
   display: flex;
   gap: 6px;

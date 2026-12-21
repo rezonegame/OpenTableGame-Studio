@@ -1,16 +1,22 @@
 <script setup lang="ts">
-import { computed, ref } from "vue";
+import { computed, ref, onBeforeUnmount } from "vue";
+import { editorContext } from "./editorContext";
 import Comparison from "./Comparison.vue";
 import Debugger from "./Debugger.vue";
 import Simulation from "./Simulation.vue";
 import Trial from "./Trial.vue";
 import { analyze } from "./flow";
+import { trialDraft } from "./handoff";
 import type { Draft, Piece } from "./model";
 const props = defineProps<{ d: Draft; inspect: number }>();
-defineEmits<{ edit: [p?: Piece] }>();
+const emit = defineEmits<{ edit: [p?: Piece]; checkpoint: []; go: [number] }>();
 const report = computed(() => analyze(props.d));
-const key = ref("");
-const candidate = ref<number>(1);
+const previous = editorContext(props.d).comparison;
+const key = ref(previous?.name ?? "");
+const candidate = ref(previous?.candidate ?? 1);
+onBeforeUnmount(() => {
+  editorContext(props.d).comparison = { name: key.value, candidate: candidate.value };
+});
 const variable = computed(() =>
   props.d.variables?.find((v) => v.name === key.value),
 );
@@ -41,6 +47,30 @@ function turnLabel(t: number | null) {
       : t === 0
         ? "开局"
         : "第 " + t + " 回合";
+}
+function takeToPlay(detail: string) {
+  const text = trialDraft(props.d, "资源收支", detail);
+  if (text !== props.d.playDraft) {
+    emit("checkpoint");
+    props.d.playDraft = text;
+  }
+  emit("go", 5);
+  emit("checkpoint");
+}
+function sendPool(row: (typeof report.value.rows)[number]) {
+  if (!row.valid) return;
+  takeToPlay([
+    (row.p.title || "未命名库存") + " · 开局 " + row.start + "，每轮 +" + row.income + " − " + row.expense,
+    ...row.targets.map(({p, turn}) => (p.title || "未命名目标") + " · 需要 " + p.flow?.amount + " · " + turnLabel(turn)),
+  ].join("\n"));
+}
+function sendComparison() {
+  const rows = comparison.value, v = variable.value;
+  if (!rows?.length || !v || rows.some(r => r.now === null || r.next === null)) return;
+  takeToPlay([
+    "试算「" + v.name + "」 " + v.value + " → " + candidate.value,
+    ...rows.map(r => r.title + " · " + turnLabel(r.now) + " → " + turnLabel(r.next)),
+  ].join("\n"));
 }
 </script>
 <template>
@@ -90,6 +120,7 @@ function turnLabel(t: number | null) {
                 : "第 " + turn + " 回合"
           }}</strong>
         </div>
+        <button @click="sendPool(row)">带到试玩</button>
         <p v-if="!row.targets.length">连接一个「目标需求」来计算回合数。</p>
       </template>
       <p v-else>请先修正上面的机制设置。</p>
@@ -125,6 +156,9 @@ function turnLabel(t: number | null) {
           <span>{{ r.title }}</span
           ><b>{{ turnLabel(r.now) }} → {{ turnLabel(r.next) }}</b>
         </div>
+        <button v-if="comparison?.length"
+          :disabled="comparison.some(r => r.now === null || r.next === null)"
+          @click="sendComparison">带对照到试玩</button>
       </template>
     </section>
     <button @click="$emit('edit')">在画板编辑机制</button>

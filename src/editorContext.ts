@@ -1,0 +1,22 @@
+import type { Draft } from "./model.ts";
+import type { tableSnapshot } from "./handoff.ts";
+
+type Context = {
+  analysisOpen?: boolean;
+  comparison?: { name: string; candidate: number };
+  sequence?: { stage: number; tab: number; action: number; expand: boolean; handoff: boolean };
+  table?: { selected?: string; zoom: number; fitted: boolean };
+  memo?: { snapshot: ReturnType<typeof tableSnapshot>; text: string; tag: string };
+};
+
+// Restore views while this draft is open, without journaling navigation or
+// retaining the document (and its media) after its last tab is closed.
+const contexts = new WeakMap<Draft, Context>();
+export function editorContext(d: Draft): Context {
+  let context = contexts.get(d);
+  if (!context) {
+    context = {};
+    contexts.set(d, context);
+  }
+  return context;
+}

@@ -263,9 +263,15 @@ async fn write_versions(app: tauri::AppHandle, id: String, data: String, expecte
     updates::atomic(&path, data.as_bytes())
 }
 fn main() {
-    if updates::redirect() {
+    if !updates::PREVIEW && updates::redirect() {
         return;
     }
+    let context = tauri::generate_context!();
+    assert_eq!(
+        context.config().identifier.ends_with(".preview11"),
+        updates::PREVIEW,
+        "Studio build profile mismatch"
+    );
     tauri::Builder::default()
         .invoke_handler(tauri::generate_handler![
             read_resources,
@@ -288,7 +294,7 @@ fn main() {
             updates::update_apply,
             updates::update_ready
         ])
-        .run(tauri::generate_context!())
+        .run(context)
         .expect("Unable to start Studio");
 }
 

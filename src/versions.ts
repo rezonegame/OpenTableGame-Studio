@@ -1,3 +1,4 @@
+import { localStorage } from "./storage.ts";
 import { invoke } from "@tauri-apps/api/core";
 import { desktop } from "./io";
 import { retain, type Snapshot } from "./workspace";
@@ -7,7 +8,7 @@ type Change = (rows: Snapshot[]) => Snapshot[];
 // the same history with independent copies of an earlier list.
 function browser(id: string, change?:Change): Promise<Snapshot[]> {
   return new Promise((resolve,reject)=>{
-    const req=indexedDB.open("otgs.history",1);
+    const req=indexedDB.open(localStorage.name("otgs.history"),1);
     req.onupgradeneeded=()=>req.result.createObjectStore("versions");
     req.onerror=()=>reject(req.error);
     req.onsuccess=()=>{

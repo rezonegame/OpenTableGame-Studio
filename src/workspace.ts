@@ -1,4 +1,5 @@
 import type { Draft } from "./model.ts";
+import { catalog, validTools } from "./catalog.ts";
 export type Snapshot = {
   at: number;
   label: string;
@@ -47,11 +48,14 @@ export function changed(old: Reference, now: Reference) {
   return old.text !== now.text || old.title !== now.title;
 }
 export const presets = [
-  { name: "全部组件", ids: [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11] },
+  { name: "全部组件", ids: catalog.map<number>(t => t.id).sort((a,b)=>a-b) },
   { name: "创意构思", ids: [0, 2, 9] },
   { name: "卡牌制作", ids: [1, 4, 8] },
   { name: "机制测试", ids: [0, 3, 5, 6, 11] },
   { name: "仅画板", ids: [0] },
+  { name: "版图制作", ids: [7, 4] },
+  { name: "快速原型", ids: [0, 1, 7, 4] },
+  { name: "记录试玩", ids: [5, 10] },
 ];
 export type Prefs = {
   active: number[];
@@ -59,18 +63,17 @@ export type Prefs = {
   compact: boolean;
 };
 export function preferences(raw: string | null): Prefs {
-  const defaults = {
+  return readPreferences(raw) ?? {
     active: presets[0].ids.slice(),
     saved: [],
     compact: false,
   };
-  if (!raw) return defaults;
+}
+export function readPreferences(raw: string | null): Prefs | undefined {
+  if (!raw) return;
   try {
     const p = JSON.parse(raw);
-    const ok = (ids: number[]) =>
-      Array.isArray(ids) &&
-      ids.length &&
-      ids.every((i) => presets[0].ids.includes(i));
+    const ok = validTools;
     if (
       ok(p.active) &&
       Array.isArray(p.saved) &&
@@ -82,5 +85,4 @@ export function preferences(raw: string | null): Prefs {
       return p;
     }
   } catch {}
-  return defaults;
 }

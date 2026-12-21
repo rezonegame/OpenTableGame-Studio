@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, ref, watch } from "vue";
+import { computed, ref, watch, onMounted, nextTick } from "vue";
 import { resolved, type Draft } from "./model";
 import { currentSetup, problem } from "./setup";
 import { stacks, instructions, scenario } from "./engine";
@@ -7,7 +7,25 @@ import { diagram } from "./diagram";
 import { objects, deck, ruleIssue, tableIssue } from "./design";
 import Qty from "./Qty.vue";
 import { output } from "./io";
-const props = defineProps<{ d: Draft }>();
+const props = defineProps<{ d: Draft; writtenIndex?: number }>();
+const emit = defineEmits<{ located: [] }>();
+onMounted(async () => {
+  const index = props.writtenIndex;
+  if (index === undefined) return;
+  // This editor is lazy-loaded. Wait until the destination and its scroll container exist.
+  await nextTick();
+  if (props.writtenIndex !== index) return;
+  const box = index < 0
+    ? document.querySelector<HTMLTextAreaElement>('textarea.rules')
+    : document.querySelectorAll<HTMLTextAreaElement>('textarea[aria-label="章节正文"]')[index];
+  if (box) {
+    box.focus({ preventScroll: true });
+    box.setSelectionRange(box.value.length, box.value.length);
+    box.scrollTop = box.scrollHeight;
+    box.scrollIntoView({ block: "center" });
+  }
+  emit("located");
+});
 const groups = computed(() => stacks(props.d));
 const items = computed(() => objects(props.d));
 const referenceQuery=ref(""), referencePage=ref(1);

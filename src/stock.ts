@@ -1,3 +1,4 @@
+import { localStorage } from "./storage.ts";
 import { ref } from "vue";
 import { invoke } from "@tauri-apps/api/core";
 import { desktop } from "./io";

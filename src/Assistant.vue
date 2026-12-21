@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { localStorage } from "./storage.ts";
 import { computed,onMounted,onUnmounted,ref,reactive,watch,nextTick } from "vue";
 import { invoke } from "@tauri-apps/api/core";
 import type {Destination} from "./transfer";

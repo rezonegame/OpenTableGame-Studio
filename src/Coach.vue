@@ -64,7 +64,8 @@ const tip = computed<Tip>(() => {
     return show(3,"展开「查看拼接」，按从左到右的次序核对，再点「板块与版图 PDF」。","找到版图 PDF","atlas-pdf");
   }
   if (props.lesson === 0) {
-    const p = d.items[0];
+    const first = d.items[0];
+    const p = d.items.find(item => item.kind === "card" && item.sourceId === first?.id) ?? first;
     if (!p)
       return go(0, "练习对象已移除。回画板加一张便签即可继续。", "去画板", 0);
     if (p.kind === "note") {
@@ -78,7 +79,7 @@ const tip = computed<Tip>(() => {
         );
       return {
         n: 1,
-        text: "点「转为卡牌」，名称和内容会保留。平时也能在属性里找到它。",
+        text: "点「转为卡牌」，核对预览后确认。原便签会留在画板上。",
         label: "转为卡牌",
         run: () => emit("convert"),
       };
@@ -181,7 +182,7 @@ const tip = computed<Tip>(() => {
   let text: string = guides[t][1];
   if (t === 0 && props.current?.kind === "note" && props.current.text.trim())
     text =
-      "想把这条想法变成一张牌？在属性里点「转为卡牌」，或用快速原型保留原便签。";
+      "想把这条想法变成一张牌？点「转为卡牌」，核对后确认。原便签会保留。";
   if (t === 1 && props.current?.kind === "card")
     text =
       "选中卡牌后，点" +

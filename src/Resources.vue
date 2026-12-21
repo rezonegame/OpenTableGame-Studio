@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { localStorage } from "./storage.ts";
 import { ref, onMounted, computed, watch } from "vue";
 import { invoke } from "@tauri-apps/api/core";
 import { desktop, output } from "./io";

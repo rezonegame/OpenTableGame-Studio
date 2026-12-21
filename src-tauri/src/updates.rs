@@ -17,6 +17,7 @@ type Result<T> = std::result::Result<T, String>;
 fn err(e: impl std::fmt::Display) -> String {
     e.to_string()
 }
+pub const PREVIEW: bool = option_env!("STUDIO_PREVIEW").is_some();
 const VERSION: &str = env!("CARGO_PKG_VERSION");
 const LIMIT: usize = 400 * 1024 * 1024;
 const PUBLIC: &str = include_str!("../update.pub");
@@ -281,6 +282,9 @@ fn prune_after_boot() {
 }
 #[tauri::command]
 pub fn update_ready() -> Result<()> {
+    if PREVIEW {
+        return Ok(());
+    }
     if let Ok(token) = env::var("OTGS_READY") {
         let id = token.parse::<u128>().map_err(err)?;
         let ack = root().join(format!("ready-{id}"));
@@ -301,6 +305,9 @@ pub fn update_ready() -> Result<()> {
 }
 #[tauri::command]
 pub fn update_info() -> serde_json::Value {
+    if PREVIEW {
+        return serde_json::json!({"version":VERSION, "build":0, "rollback":false, "channel":"preview"});
+    }
     let s = state();
     serde_json::json!({"version":VERSION,"build":build(),"rollback":s.current==running()&&s.previous.is_some(),"channel":option_env!("STUDIO_CHANNEL").unwrap_or("nightly")})
 }
@@ -340,6 +347,9 @@ pub async fn update_check(
     channel: String,
     offline: bool,
 ) -> Result<Option<Meta>> {
+    if PREVIEW {
+        return Err("Updates disabled for development previews".into());
+    }
     *FOUND.lock().unwrap() = None;
     let (m, source) = if offline {
         let Some(path) = rfd::FileDialog::new()
@@ -453,6 +463,9 @@ fn switch(
 }
 #[tauri::command]
 pub async fn update_apply(app: tauri::AppHandle, expected: Option<Meta>) -> Result<()> {
+    if PREVIEW {
+        return Err("Updates disabled for development previews".into());
+    }
     if UPDATING.swap(true, Ordering::SeqCst) {
         return Err("更新进行中".into());
     }

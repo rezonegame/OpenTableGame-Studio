@@ -1,3 +1,4 @@
+import { localStorage } from "./storage.ts";
 import { endpoint, type Turn } from "./assistant.ts";
 import { resolved, manifest, type Draft, type Piece } from "./model.ts";
 import { scenario,instructions } from "./engine.ts";

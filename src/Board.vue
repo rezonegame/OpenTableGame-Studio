@@ -14,10 +14,13 @@ import { resolved, roles } from "./model";
 const props = defineProps<{
   d: Draft;
   focus: boolean;
+  autofocus?: boolean;
   selected: Piece | undefined;
 }>();
 const emit = defineEmits<{
   focused: [];
+  started: [];
+  convert: [p: Piece];
   inspect: [index: number];
   hover: [n: number];
   transfer: [ids: string[], n: number];
@@ -43,6 +46,13 @@ onMounted(() => {
   width.value = surface.value!.clientWidth;
   height.value = surface.value!.clientHeight;
   observer.observe(surface.value!);
+  if (props.autofocus) {
+    center();
+    if (props.selected?.kind === "note") edit(props.selected, "title");
+    if (props.focus) emit("focused");
+    emit("started");
+    return;
+  }
   const view = views.get(props.d.id);
   if (view && !props.focus) {
     [x.value, y.value, z.value] = view;
@@ -281,9 +291,44 @@ function doubleClick(e: MouseEvent) {
     createNote(e.clientX, e.clientY);
   }
 }
+// Share the floating action's preview. A long press must win *before* a drag
+// starts. Pinch, movement beyond the normal drag threshold, or release cancels it.
+let hold: number | undefined;
+function clearHold() {
+  if (hold !== undefined) window.clearTimeout(hold);
+  hold = undefined;
+}
+function requestConversion(p: Piece) {
+  if (
+    p.kind !== "note" || link.value || selecting.value || group.value.length ||
+    byId.value.get(p.id) !== p || document.querySelector("dialog[open]")
+  ) return;
+  editing.value = undefined;
+  emit("select", p);
+  emit("convert", p);
+}
+function noteMenu(event: MouseEvent, p: Piece) {
+  if (p.kind !== "note" || (event.target as Element).closest("input,textarea,select")) return;
+  event.preventDefault();
+  // Touch browsers may also dispatch a contextmenu before pointerup.
+  if (drag || fingers.size || (event as PointerEvent).pointerType === "touch") return;
+  requestConversion(p);
+}
+function noteKey(event: KeyboardEvent, p: Piece) {
+  if (event.isComposing || p.kind !== "note") return;
+  if (!(event.altKey && event.key === "Enter") && !(event.shiftKey && event.key === "F10")) return;
+  event.preventDefault();
+  if (!event.repeat && !drag && !fingers.size) requestConversion(p);
+}
+onMounted(() => window.addEventListener("blur", clearHold));
+onUnmounted(() => {
+  window.removeEventListener("blur", clearHold);
+  clearHold();
+});
 function finish(e?: PointerEvent) {
   if (e) {
     if (e.type === "lostpointercapture" && e.target !== surface.value) return;
+    if (drag?.id === e.pointerId) clearHold();
     if (fingers.delete(e.pointerId) && fingers.size) {
       // Wait for both fingers to lift before starting another drag.
       return;
@@ -345,6 +390,7 @@ let drag:
   | undefined;
 function start(e: PointerEvent, p?: Piece) {
   blankRelease = false;
+  clearHold();
   if (e.button !== 0) return;
   // Touch can synthesize a mouse press on the newly mounted editor.
   if (e.pointerType === "touch") e.preventDefault();
@@ -411,6 +457,14 @@ function start(e: PointerEvent, p?: Piece) {
     y: e.clientY,
     p,
   };
+  if (e.pointerType === "touch" && p?.kind === "note" && !multi.value.size) {
+    hold = window.setTimeout(() => {
+      hold = undefined;
+      if (!drag?.pending || drag.p !== p || fingers.size !== 1) return;
+      drag = undefined;
+      requestConversion(p);
+    }, 550);
+  }
 }
 function move(e: PointerEvent) {
   if (fingers.has(e.pointerId)) {
@@ -433,6 +487,7 @@ function move(e: PointerEvent) {
   )
     return;
   tap = undefined;
+  clearHold();
   drag.pending = false;
   const dx = e.clientX - drag.x,
     dy = e.clientY - drag.y;
@@ -609,6 +664,10 @@ function center() {
           isCard: p.kind === 'card',
         }"
         :style="{ left: pos(p).x + 'px', top: pos(p).y + 'px' }"
+        :title="p.kind === 'note' ? '点文字编辑 · 右键或长按便签预览转卡 · Alt + Enter' : undefined"
+        :aria-keyshortcuts="p.kind === 'note' ? 'Alt+Enter Shift+F10' : undefined"
+        @contextmenu="noteMenu($event, p)"
+        @keydown="noteKey($event, p)"
         @pointerdown.stop="start($event, p)"
         @keydown.f2.prevent="
           emit('select', p);
@@ -642,6 +701,7 @@ function center() {
           transform: 'scale(' + editScale + ')',
         }"
         @close="editing = undefined"
+        @contextmenu="editing && noteMenu($event, editing.note)"
         @grab="start($event, editing!.note)"
       />
     </div>
@@ -726,6 +786,7 @@ function center() {
   border-radius: 4px;
 }
 .memo:not(.isCard) {
+  -webkit-touch-callout: none;
   cursor: grab;
 }
 .memo:not(.isCard):active {

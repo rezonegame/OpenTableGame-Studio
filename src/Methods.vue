@@ -9,7 +9,7 @@ import type { Draft, Method, Piece } from "./model";
 const props = defineProps<{ d: Draft }>();
 const emit = defineEmits<{ collect:[text:string]; board: [p: Piece]; issue: [p: Piece]; lab: [] }>();
 const browsing = ref(false),
-  mode = ref(props.d.exercises?.length ? 1 : 0),
+  mode = ref(props.d.exercises?.length && !props.d.methodDraft ? 1 : 0),
   name = ref(""),
   prompts = ref<string[]>([]),
   notice = ref("");

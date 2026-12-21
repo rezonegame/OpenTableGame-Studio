@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { localStorage } from "./storage.ts";
 import { onMounted, ref } from "vue";
 import type { Draft } from "./model";
 import { output } from "./io";

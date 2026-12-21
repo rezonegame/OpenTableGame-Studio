@@ -1,3 +1,4 @@
+import { localStorage } from "./storage.ts";
 import { marker, blobStore, storeDraft } from "./overflow";
 import { invoke, isTauri } from "@tauri-apps/api/core";
 import type { Draft } from "./model";
@@ -61,7 +62,7 @@ function decode(id: string, data: string) {
 export async function drafts() {
   const rows: [string, string, string][] = desktop
     ? await invoke("read_drafts")
-    : Object.keys(localStorage)
+    : localStorage.keys()
         .filter((k) => k.startsWith(prefix))
         .map((k) => {
           const raw = localStorage.getItem(k)!;

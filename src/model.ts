@@ -25,20 +25,8 @@ import {
 import { validAtlas, type Atlas } from "./atlas.ts";
 import { validStage, type Stage } from "./stage.ts";
 import { initial, type Setup, validateSetup, runCount } from "./setup.ts";
-export const tools = [
-  "构思画板",
-  "卡牌设计",
-  "规则书",
-  "设计实验室",
-  "制作清单",
-  "试玩记录",
-  "开局配置",
-  "板块与版图",
-  "批量设计",
-  "设计方法",
-  "虚拟桌面",
-  "机制编排",
-] as const;
+import { tools, isTool } from "./catalog.ts";
+export { tools };
 export const roles = {
   income: "每轮产出",
   pool: "初始库存",
@@ -270,7 +258,7 @@ export function validateDraft(d: any, local = false): Draft {
     !num(d.price) ||
     !num(d.coins) ||
     !Number.isInteger(d.tool) ||
-    !tools[d.tool] ||
+    !isTool(d.tool) ||
     !Array.isArray(d.items) ||
     !Array.isArray(d.links) ||
     !Array.isArray(d.plays) ||

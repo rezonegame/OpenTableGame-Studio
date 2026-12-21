@@ -36,9 +36,11 @@ async function commit() {
     saving.value = false;
   }
 }
+defineExpose({open});
+defineProps<{ headless?: boolean }>();
 </script>
 <template>
-  <button @click="open">个人配件库</button>
+  <button v-if="!headless" @click="open">个人配件库</button>
   <dialog ref="panel" @cancel="saving && $event.preventDefault()">
     <div class="line">
       <h2>个人配件库</h2>

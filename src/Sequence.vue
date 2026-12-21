@@ -1,6 +1,8 @@
 <script setup lang="ts">
 import Routes from "./Routes.vue";
-import { ref, computed, watch, nextTick } from "vue";
+import { ruleCopy, ruleTargets, rulePatch } from "./handoff";
+import { ref, computed, watch, nextTick, onBeforeUnmount } from "vue";
+import { editorContext } from "./editorContext";
 import { resolved, type Draft } from "./model";
 import {
   concerns,
@@ -26,20 +28,22 @@ const props = defineProps<{
   destination?: {anchor:string};
   target?: { stage: number; action: number };
 }>();
-const emit = defineEmits<{ transfer:[string,string];section:[number]; compare:[]; go: [number] }>();
+const emit = defineEmits<{ transfer:[string,string];section:[number]; compare:[]; go: [number]; checkpoint: []; writeRules: [number] }>();
 const s = computed(() => props.d.sequence),
   c = computed(() => s.value && scenario(props.d, s.value));
 const errors = computed(() => (c.value ? concerns(c.value) : []));
-const step = ref(props.target?.stage ?? 0),
-  tab = ref(!props.target && s.value?.run ? 2 : 0),
+const previous = props.target ? undefined : editorContext(props.d).sequence;
+const step = ref(props.target?.stage ?? previous?.stage ?? 0),
+  tab = ref(previous?.tab ?? (!props.target && s.value?.run ? 2 : 0)),
   seed = ref(s.value?.run?.seed ?? 42);
 const stages = computed(() => s.value?.phases ?? []),
   index = computed(() =>
     Math.max(0, Math.min(step.value, stages.value.length - 1)),
   ),
   active = computed(() => stages.value[index.value]);
-const editIndex = ref(props.target?.action ?? 0),
-  expandAll = ref(false);
+const editIndex = ref(props.target?.action ??
+  Math.min(previous?.action ?? 0, Math.max(0, (active.value?.moves.length ?? 0) - 1))),
+  expandAll = ref(previous?.expand ?? false);
 watch(index, () => {
   editIndex.value = 0;
   expandAll.value = false;
@@ -143,7 +147,13 @@ const bidPhase = computed(() =>
     ? c.value?.phases[game.value.phaseIndex]?.bid
     : undefined,
 );
-const handoff = ref(false);
+const handoff = ref(previous?.handoff ?? false);
+onBeforeUnmount(() => {
+  editorContext(props.d).sequence = {
+    stage: index.value, action: editIndex.value, tab: tab.value,
+    expand: expandAll.value, handoff: handoff.value,
+  };
+});
 const bonus = ref<number[]>([]);
 function addBid() {
   const p = phase("暗标");
@@ -249,6 +259,26 @@ function choose(i: number) {
     document.activeElement.blur();
   status.value = "";
 }
+const rulesDialog = ref<HTMLDialogElement>();
+const copyPreview = ref("");
+const destinations = computed(() =>
+  copyPreview.value ? ruleTargets(props.d, copyPreview.value) : [],
+);
+function previewRules() {
+  if (!c.value || errors.value.length) return;
+  copyPreview.value = ruleCopy(props.d, c.value);
+  rulesDialog.value?.showModal();
+}
+function writeRules(index: number) {
+  if (!rulesDialog.value?.open || !c.value || errors.value.length) return;
+  const patch = rulePatch(props.d, index, copyPreview.value);
+  if (!patch) return;
+  emit("checkpoint");
+  Object.assign(props.d, patch);
+  rulesDialog.value.close();
+  emit("writeRules", index);
+  emit("checkpoint");
+}
 function link() {
   if (!props.d.rules.includes("[[流程]]")) props.d.rules += "\n\n[[流程]]";
   emit("go", 2);
@@ -306,7 +336,25 @@ async function report() {
             d.rules.includes("[[流程]]") ? "查看关联规则" : "关联流程到规则书"
           }}
         </button>
+        <button data-studio="写入规则" :disabled="!!errors.length" @click="previewRules">
+          写入规则
+        </button>
       </div>
+      <dialog ref="rulesDialog" class="copyDialog" aria-label="写入规则" @close="copyPreview = ''">
+        <div class="actions copyHeading">
+          <h2>写入规则</h2>
+          <button autofocus @click="rulesDialog?.close()">取消</button>
+        </div>
+        <p>选择目标后，在原文末尾追加一份可编辑的副本。以后修改机制不会改动这段文字。</p>
+        <div tabindex="0" class="copyText">{{ copyPreview }}</div>
+        <h3>追加到</h3>
+        <div class="actions">
+          <button v-for="target in destinations" :key="target.index"
+            :disabled="!!target.reason" @click="writeRules(target.index)">
+            {{ target.name }}{{ target.reason ? " · " + target.reason : "" }}
+          </button>
+        </div>
+      </dialog>
       <div class="seg" data-jump="play" tabindex="-1">
         <button
           v-for="(name, i) in [
@@ -877,6 +925,27 @@ async function report() {
   </div>
 </template>
 <style scoped>
+.copyDialog {
+  width: min(580px, 94vw);
+  max-height: 90dvh;
+  overflow: auto;
+  border: 0;
+  border-radius: 14px;
+  padding: 20px;
+  color: var(--ink);
+}
+.copyDialog::backdrop { background: #102d2b66; }
+.copyDialog .copyHeading { justify-content: space-between; }
+.copyDialog button { min-height: 44px; overflow-wrap: anywhere; white-space: normal; }
+.copyText {
+  max-height: 42dvh;
+  overflow: auto;
+  padding: 14px;
+  background: #f2f6f0;
+  border-radius: 10px;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
 .seq .seg {
   position: sticky;
   top: 0;

@@ -1,0 +1,202 @@
+"""Isolated 1.1 frontend smoke. No live account, network or RC1 data."""
+from pathlib import Path
+import re, json
+from playwright.sync_api import sync_playwright
+
+root = Path(__file__).resolve().parents[1] / "output" / "1.1-preview"
+prefix = "otgs.preview.1.1.0-dev.1:"
+screens = root / "screens"
+screens.mkdir(exist_ok=True)
+
+
+def run(browser, portable, width, full, imported=None):
+    p = browser.new_page(viewport={"width":width, "height":860}, has_touch=width<900)
+    p.set_default_timeout(12000)
+    errors = []
+    p.on("pageerror", lambda error: errors.append(str(error)))
+    p.on("dialog", lambda d: d.accept())
+    def route(r):
+        url = r.request.url
+        if url.startswith("http://localhost/"):
+            asset = (root / "desktop" / url.split("localhost/")[1].split("?")[0]).resolve()
+            assert (root / "desktop") in asset.parents
+            r.fulfill(path=asset)
+        elif url.startswith(("file:", "data:", "blob:")):
+            r.continue_()
+        else:
+            errors.append(url)
+            r.abort()
+    p.route("**/*",route)
+    if portable:
+        p.context.set_offline(True)
+    p.add_init_script("""localStorage.setItem('otgs.space', 'rc1-marker');
+        localStorage.setItem('otgs.v1:rc1', 'do-not-touch');""")
+    url = (root / "Studio-1.1-preview.html").as_uri() if portable else "http://localhost/index.html"
+    tag=("portable" if portable else "desktop")+str(width)
+    def shot(name):
+        assert p.evaluate("document.documentElement.scrollWidth <= innerWidth"),(name, width)
+        p.screenshot(path=screens / (tag+"-"+name+".png"))
+    def hit(name):
+        t=p.get_by_role("button",name=name,exact=True).first
+        if width<900: t.tap()
+        else: t.click()
+    def go(name):
+        if width<900: hit("切换组件")
+        else: p.locator("header .quick").click()
+        p.locator("dialog[open] .directory").get_by_text(name,exact=True).first.click()
+        p.locator("nav button[aria-current]").filter(has_text=name).first.wait_for(state="attached")
+    try:
+        p.goto(url)
+        p.locator(".launch .splash:not(.loading)").wait_for()
+        assert not p.locator(".caution").count()
+        shot("home")
+        if imported:
+            p.locator(".intro input[type=file]").set_input_files({
+                "name":"transfer.json","mimeType":"application/json","buffer":imported})
+            p.locator(".workspace").wait_for()
+            with p.expect_download() as dl:
+                hit("导出 JSON")
+            original=json.loads(imported)
+            copy=json.loads(dl.value.path().read_bytes().decode("utf-8-sig"))
+            assert original["id"]!=copy["id"]
+            for key in ["items","rules","sequence","setup","plays","table","playDraft","tool"]:
+                assert original.get(key)==copy.get(key),key
+            assert len(copy["items"])>=2 and copy["plays"]
+            print("JSON exchange verified",tag,flush=True)
+            p.keyboard.press("Control+o")
+            p.locator(".tasks button").first.wait_for()
+        p.locator(".tasks button").first.click()
+        p.get_by_label("便签标题",exact=True).fill("雪地工程师")
+        p.get_by_label("便签正文",exact=True).fill("维修消耗减少一枚齿轮")
+        p.keyboard.press("Control+Enter")
+        p.locator(".memo").first.wait_for()
+        shot("board")
+        assert p.locator("nav [aria-current]").get_attribute("aria-label")=="灵感画板"
+        assert p.locator("nav button[aria-label='卡牌设计']").count()==0
+        if full:
+            p.keyboard.press("Control+k")
+            q=p.get_by_label("搜索命令或草稿")
+            shot("tools")
+            q.fill("构思画板")
+            assert p.locator(".manager .cmd b").first.inner_text()=="灵感画板"
+            p.keyboard.press("Escape")
+            n=p.locator(".memo").first
+            n.focus()
+            n.press("Alt+Enter")
+            p.locator("dialog[open]").get_by_text("取消",exact=True).click()
+            assert p.locator(".memo").count()==1
+            p.locator(".floating").get_by_text("转为卡牌",exact=True).click()
+            p.locator("dialog[open]").get_by_text("取消",exact=True).click()
+            if width<900:
+                rect=n.bounding_box()
+                session=p.context.new_cdp_session(p)
+                point={"x":rect["x"]+25,"y":rect["y"]+16}
+                session.send("Input.dispatchTouchEvent",{"type":"touchStart","touchPoints":[point]})
+                p.locator("dialog[open][aria-label='转化与预览']").wait_for()
+                session.send("Input.dispatchTouchEvent",{"type":"touchEnd","touchPoints":[]})
+                session.detach()
+            else:
+                n.click(button="right")
+            hit("确认写入")
+            p.locator(".galleryPage").wait_for()
+            assert p.locator("nav button[aria-label='固定到当前作品']").count()==1
+            hit("返回灵感画板")
+            assert p.locator(".memo.active:not(.isCard)").count()==1
+            go("卡牌设计")
+            hit("撤销")
+            p.locator(".memo").first.wait_for()
+            assert p.locator(".memo").count()==1
+            assert not p.locator(".journey button").count()
+            go("板块与版图")
+            hit("返回灵感画板")
+            hit("重做")
+            p.locator(".galleryPage").wait_for()
+            go("灵感画板")
+            assert p.locator(".memo").count()==2
+            go("卡牌设计")
+            if width<900: hit("收放导航")
+            hit("固定到当前作品")
+            if width<900: hit("收放导航")
+            p.keyboard.press("Control+k")
+            p.locator(".manager .tabs").get_by_text("工作空间",exact=True).click()
+            p.locator(".manager button").get_by_text("全部组件",exact=True).click()
+            p.keyboard.press("Escape")
+            assert p.locator("nav button[aria-label='规则书']").count()==0
+            p.locator("main").get_by_text("批量调整",exact=True).first.click()
+            p.locator("main .toolTitle").filter(has_text="批量设计").wait_for()
+            p.locator("main [data-studio='开局配置']").click()
+            p.locator("main [data-studio='起手概率']").click()
+            p.locator("#odds").wait_for()
+            assert p.get_by_label("抽取张数",exact=True).last.input_value()=="1"
+            p.locator("main [data-studio='起手概率带到试玩']").click()
+            notes=p.locator("main textarea").filter(visible=True)
+            assert any("待验证" in v.input_value() for v in notes.all())
+            go("机制编排")
+            hit("试用交易机制")
+            hit("写入规则")
+            shot("rulecopy")
+            p.locator(".copyDialog[open] button").filter(has_text="规则正文").click()
+            assert "开局方案" in p.get_by_label("规则正文",exact=True).input_value()
+            hit("返回机制编排")
+            hit("写入规则")
+            assert p.locator(".copyDialog[open] button:disabled").filter(has_text="已添加").count()
+            p.keyboard.press("Escape")
+            go("虚拟桌面")
+            hit("按人数铺设")
+            hit("随手记")
+            p.get_by_label("试摆观察").fill("齿轮过少")
+            shot("memo")
+            hit("保存记录")
+            hit("查看试玩记录")
+            p.get_by_text(re.compile("齿轮过少")).first.wait_for()
+            assert any("待验证" in v.input_value() for v in notes.all())
+            for title in ["设计方法","板块与版图","制作清单","灵感画板"]:
+                go(title)
+            p.keyboard.press("F8")
+            p.locator(".workspace[data-focus]").wait_for()
+            p.wait_for_function("document.querySelector('.status').innerText.includes('已自动保存')")
+            p.reload()
+            p.locator(".resumeDraft").first.click()
+            p.locator(".workspace[data-focus]").wait_for()
+            assert p.locator("nav button[aria-label='卡牌设计']").count()==1
+            p.keyboard.press("F8")
+            p.locator(".workspace:not([data-focus])").wait_for()
+        go("规则书")
+        p.locator(".rules").first.wait_for()
+        shot("rules")
+        shared=None
+        if full:
+            with p.expect_download() as dl:
+                hit("导出 JSON")
+            shared=dl.value.path().read_bytes()
+            p.locator(".rules").first.fill("第一轮维修")
+            p.locator(".rules").first.evaluate("(e)=>e.setSelectionRange(1,3)")
+            p.keyboard.press("Control+k")
+            p.locator("dialog[open] .directory").get_by_text("设计方法",exact=True).first.click()
+            hit("返回规则书")
+            assert p.locator(".rules").first.evaluate("(e)=>[e.selectionStart,e.selectionEnd]")==[1,3]
+            p.keyboard.press("Control+o")
+            p.locator(".tasks button").first.wait_for()
+            p.locator(".tasks button").get_by_text("写规则",exact=True).first.click()
+            assert p.locator("nav button[aria-label='卡牌设计']").count()==0
+        assert p.evaluate("localStorage.getItem('otgs.space')")== "rc1-marker"
+        assert p.evaluate("localStorage.getItem('otgs.v1:rc1')")== "do-not-touch"
+        assert p.evaluate("Object.keys(localStorage).some(k=>k.startsWith('"+prefix+"'))")
+        assert not errors,errors
+        print(tag,"OK",flush=True)
+        return shared
+    except Exception:
+        print(tag, errors, p.locator('body').inner_text()[:150],flush=True)
+        p.screenshot(path=screens / "failure.png")
+        raise
+    finally:
+        p.close()
+
+
+if __name__=="__main__":
+    with sync_playwright() as pw:
+        browser=pw.chromium.launch(channel="msedge",headless=True)
+        previous=None
+        for portable,width,full in [(True,1366,True),(False,1366,True),(True,360,True),(True,320,False),(True,768,False),(False,1024,False)]:
+            previous=run(browser,portable,width,full,previous if full else None)
+        browser.close()

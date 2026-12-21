@@ -1,0 +1,45 @@
+/* 1.1 shared shell. Paper, print and board contents retain their own palette. */
+#app { --green:#12674f; --ink:#1b322f; }
+#app .previewTag { background:#f8edd5; color:#72471c; border-radius:8px; padding:5px 8px; white-space:nowrap }
+#app .workspace nav button {min-height:44px;border-radius:10px}
+#app .workspace nav .railTitle {padding-top:10px}
+#app .docTabs .journey {flex:none}
+#app .journey button {width:auto;white-space:nowrap;gap:4px;background:#edf5f0;color:var(--green)}
+#app .docTabs .toolGate {background:#e5f2eb;color:var(--green);font-weight:650;white-space:nowrap}
+#app .workspace :focus-visible, #app .docTabs :focus-visible, #app header button:focus-visible {outline:2px solid #b06812;outline-offset:-2px}
+#app .workspace .inspectorName strong {overflow-wrap:anywhere}
+#app header .modeSwitch[aria-pressed=true]{background:#e1f3e9;color:#105840}
+#app .docTabs > button {white-space:nowrap}
+#app .workspace .toolTitle {overflow-wrap:anywhere}
+@media(max-width:1250px) {
+ #app .docTabs .journey button span {display:none}
+ #app header.editing .previewTag {display:none}
+}
+@media(max-width:900px) {
+ #app .docTabs .journey button, #app .docTabs > button {min-height:44px;min-width:44px}
+ #app .docTabs .journey button {padding:4px}
+ #app .docTabs .journey button[aria-label="前往下一组件"] {display:none}
+ #app .docTabs .journey:has(button:only-child[aria-label="前往下一组件"]) {display:none}
+}
+@media(max-width:650px) {
+ #app .docTabs > .tabStrip, #app .docTabs > button[aria-label="新建或打开文档"] {display:none}
+ #app .docTabs .toolGate {margin-right:auto}
+}
+@media(max-width:420px){
+ #app .docTabs > .guideButton {display:none}
+ #app .docTabs > button.toolGate {font-size:12px;max-width:88px;overflow:hidden;text-overflow:ellipsis}
+ #app .docTabs {gap:1px;padding-inline:2px}
+ #app header:not(.editing) .status {display:none}
+}
+@media(max-width:360px){
+ #app .docTabs > .pageCommands {display:none}
+}
+
+@media (min-width:901px) and (max-width:1250px){
+ #app header.editing .quick span,#app header.editing .modeSwitch span{display:inline;font-size:13px}
+ #app header.editing .quick kbd, #app header.editing .quick svg, #app header.editing .modeSwitch svg{display:none}
+}
+@media (max-width:900px){
+ #app header:not(.editing) .previewTag{margin-left:auto}
+ #app .workspace .floating button{min-height:44px}
+}

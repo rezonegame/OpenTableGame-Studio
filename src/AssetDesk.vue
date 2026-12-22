@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { ref, computed, onMounted, shallowRef, watch } from "vue";
+import { ref, computed, onMounted, shallowRef, watch, defineAsyncComponent } from "vue";
 import { create, resolved, type Draft, type Piece } from "./model";
 import { openLibrary, writeLibrary } from "./personalLibrary";
 import { packCard, unpackCard, type Entry } from "./asset";
@@ -9,10 +9,20 @@ import Library from "./Library.vue";
 import Glyph from "./Glyph.vue";
 import FacePreview from "./FacePreview.vue";
 
-const props=defineProps<{d:Draft;docs:Draft[];origin:string;file?:File;blank?:boolean}>();
+const CardSets=defineAsyncComponent(()=>import("./CardSets.vue"));
+const props=defineProps<{d:Draft;docs:Draft[];origin:string;file?:File;blank?:boolean;sets?:string[]}>();
 const emit=defineEmits<{close:[];done:[p:Piece,message:string];checkpoint:[]}>();
 const panel=ref<HTMLDialogElement>(), picker=ref<HTMLInputElement>(), body=ref<HTMLElement>();
-const tab=ref<"cards"|"links"|"media">("cards");
+const tab=ref<"cards"|"links"|"media"|"sets">(props.sets?"sets":"cards");
+const pendingSet=shallowRef<File|undefined>(props.sets?props.file:undefined);
+async function storeSets(next: Entry[]){
+  if (busy.value) throw Error("正在保存，请稍后再试。");
+  busy.value=true;
+  try{
+    raw=await writeLibrary(raw,next);
+    entries.value=next;
+  }finally{busy.value=false}
+}
 const query=ref(""), cursor=ref(""), page=ref(0), selection=ref<CardKey[]>([]);
 const entries=shallowRef<Entry[]>([]), busy=ref(false), ready=ref(false);
 const status=ref(""), error=ref("");
@@ -222,6 +232,7 @@ onMounted(async()=>{
   panel.value?.showModal();
   await refresh();
   if(!ready.value)return;
+  if(props.sets)return;
   if(props.file) await readFile(props.file);
   else if(origin.value?.assetLink)view("links",origin.value.id);
   else if(owned.value)select(owned.value.card.id);
@@ -238,6 +249,7 @@ onMounted(async()=>{
     </div>
     <div class="assetTabs" v-if="action==='browse'">
       <button :aria-pressed="tab==='cards'" :disabled="busy" @click="view('cards',owned?.card.id)">卡牌资产</button>
+      <button :aria-pressed="tab==='sets'" :disabled="busy" @click="view('sets')">整组资产</button>
       <button v-if="!blank" :aria-pressed="tab==='links'" :disabled="busy" @click="view('links',origin?.id)">本稿引用 {{links.length}}</button>
       <button :aria-pressed="tab==='media'" :disabled="busy" v-if="!blank" @click="view('media')">模板与图片</button>
     </div>
@@ -247,6 +259,10 @@ onMounted(async()=>{
     <p class="assetReport" v-else-if="status" role="status">{{status}}</p>
     <div class="assetBody" ref="body">
       <div class="assetMedia" v-if="tab==='media'"><Library :d="d"/></div>
+      <CardSets v-else-if="tab==='sets' && ready" :entries="entries" :store="storeSets" :d="d" :docs="docs"
+        :origin="origin" :selection="sets" :blank="blank" :file="pendingSet" :check="check"
+        @read="pendingSet=undefined" @done="(p,s)=>emit('done',p,s)" @checkpoint="emit('checkpoint')"
+        @top="body?.scrollTo(0,0)" />
       <template v-else-if="ready">
         <div v-if="action==='browse' && tab==='cards'" class="assetSource">
           <div>
@@ -442,6 +458,10 @@ onMounted(async()=>{
 @media (pointer:coarse),(max-width:900px) {
   #app .assetDesk button,#app .assetDesk summary {min-height:44px}
 }
+@media(max-width:400px){
+  #app .assetDesk .assetTabs{gap:2px;padding-inline:8px}
+  #app .assetDesk .assetTabs button{padding-inline:2px;font-size:12px}
+}
 @media (max-width:720px) {
   #app .assetDesk {width:100vw;max-width:100vw;max-height:100dvh;border:0;border-radius:0;height:100dvh}
   .assetWork {display:block}
@@ -463,6 +483,7 @@ onMounted(async()=>{
   #app .assetProof button {font-size:12px;padding:3px}
   .assetLine {gap:6px}
   #app .assetDesk button {padding-inline:9px}
+  #app .assetDesk .assetTabs button {padding-inline:2px}
   #app .assetDesk .assetDiff {grid-template-columns:1fr 1fr}
   .assetDiff b {grid-column:1/-1}
 }

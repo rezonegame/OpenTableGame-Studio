@@ -1,4 +1,5 @@
 import { validSequence, type Sequence } from "./engine.ts";
+import { validSetLink, type SetLink } from "./cardSet.ts";
 import { validCardLink, type CardLink } from "./cardAsset.ts";
 import { rules, validDesign, type Design } from "./design.ts";
 import { validRuns, type Run } from "./production.ts";
@@ -43,6 +44,7 @@ export type Flow = {
 export type Method = { name: string; prompts: string[] };
 export type Piece = {
   assetLink?: CardLink;
+  setLink?: SetLink;
   countLink?: import("./variables.ts").CountLink;
   pile?: string;
   category?: string;
@@ -304,6 +306,7 @@ export function validateDraft(d: any, local = false): Draft {
       (p.pile !== undefined && typeof p.pile !== "string") ||
       !validBase(p.baseline) ||
       !validRef(p.reference) ||
+      (p.setLink !== undefined && (p.kind !== "card" || !validSetLink(p.setLink))) ||
       (p.assetLink !== undefined && (p.kind !== "card" || !validCardLink(p.assetLink))) ||
       (p.issue !== undefined &&
         !["待验证", "需调整", "已解决"].includes(p.issue)) ||

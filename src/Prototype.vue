@@ -15,6 +15,7 @@ import { prototypeCards } from "./flow";
 import type { Draft, Piece } from "./model";
 const emit = defineEmits<{
   close: [];
+  idea:[notes:Piece[]];
   promote: [cards: Piece[], shape: Shape];
   generate: [cards: Piece[]];
   print: [cards: Piece[], shape: string];
@@ -88,6 +89,10 @@ function run(print: boolean) {
 <template>
   <dialog ref="box" @close="emit('close')">
     <h2>快速原型 · {{ chosen.size }} 张</h2>
+    <div class="ideaPath">
+      <span>想把便签发展成一局游戏？</span>
+      <button :disabled="!chosen.size" @click="emit('idea',notes.filter(p=>chosen.has(p.id)))">用便签做创意原型</button>
+    </div>
     <p>
       每张便签生成一个配件，机制数值写入版面。<br />已排除关闭输出的区域和图层。<br
         v-if="shape !== 'card'"
@@ -187,6 +192,8 @@ dialog {
   padding: 24px;
   color: inherit;
 }
+.ideaPath{display:flex;align-items:center;flex-wrap:wrap;gap:8px;color:#245f50;font-size:14px}
+.ideaPath button{min-height:44px;color:var(--green);font-weight:600}
 dialog::backdrop {
   background: #132a2655;
 }

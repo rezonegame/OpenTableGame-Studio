@@ -14,6 +14,9 @@ const modal = ref<HTMLDialogElement>(),
   query = ref(""),
   index = ref(props.tool ?? 0);
 const shortcuts: [string,number,string,string,RegExp][] = [
+ ["从灵感做创意原型",9,"idea","写下核心选择，调整卡牌、规则和起手配置。确认后创建一份可试玩的新作品。",/创意|灵感|原型|无声之桥/],
+ ["打开相关知识",9,"knowledge","结合正在做的事，查看本地条目、设计情境与练习。",/知识|资料|方法|设计工具/],
+ ["整组复用与分层套用",8,"sets","把一副牌存进个人库。复制或引用整组，也可只用版式、公式或制作规格。",/整组|复用|套用|图层|牌组|制作规格|资产/],
  ["跨游戏复用卡牌",1,"assets","先在原稿存入个人库，再在另一稿中复制或引用。来源更新后，在「本稿引用」勾选要接收的修改。",/资产|复用|个人库|卡牌引用|更新引用|跨游戏/],
  ["发起手牌与设置手牌上限",11,"hand","选手牌来源，再填每人起手张数和上限。",/手牌|起手|发.*牌|手里|开局.*抽/],
  ["弃牌洗回与抽牌触发",11,"discard","先使用一个牌堆，再选择哪些弃牌可以洗回。",/弃牌|回收|洗牌|洗回|重洗|抽.*触发|触发/],
@@ -111,7 +114,7 @@ function choose(i: number) {
       <button @click="emit('assist')">{{tool===undefined?'设置':'设计助手'}}</button></article>
       <article class="topic" v-for="[title,i,anchor,hint] in hits" :key="title">
         <small>{{tools[i]}} · 直接操作</small><p>{{hint}}</p>
-        <button class="primary" @click="emit('go',i,anchor)">{{tool===undefined&&anchor!=='assets'?'新建文档 · ':''}}{{title}} ↗</button>
+        <button class="primary" @click="emit('go',i,anchor)">{{tool===undefined&&!['assets','sets','idea','knowledge'].includes(anchor)?'新建文档 · ':''}}{{title}} ↗</button>
       </article>
       <template v-if="!query.trim()">
         <article class="topic">

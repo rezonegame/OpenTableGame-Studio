@@ -23,7 +23,7 @@ import Library from "./Library.vue";
 import {editorContext} from "./editorContext";
 import {planCounts,reviewCounts,type QuantityPlan} from "./quantityPlan";
 const props = defineProps<{ d: Draft; libraryRevision?:number; activeId?:string; plan?:QuantityPlan }>();
-const emit=defineEmits<{ assets:[p?:Piece]; inspect:[id:string]; edit: [t: Target]; kit: []; card:[p:Piece]; stage:[plan?:QuantityPlan]; confirm:[plan:QuantityPlan] }>();
+const emit=defineEmits<{ sets:[ids:string[]]; assets:[p?:Piece]; inspect:[id:string]; edit: [t: Target]; kit: []; card:[p:Piece]; stage:[plan?:QuantityPlan]; confirm:[plan:QuantityPlan] }>();
 const all = computed(() => targets(props.d));
 const groupName = ref("");
 function assignGroup() {
@@ -344,6 +344,7 @@ function restore(t: Target) {
       <button @click="stage(1)">各加 1 张</button>
       <button v-if="selectedCards.length===1" @click="emit('card',selectedCards[0])">编辑单卡</button>
       <button v-if="selectedCards.length===1" @click="emit('assets',selectedCards[0])">存入或更新资产</button>
+      <button v-if="selectedCards.length" @click="emit('sets',selectedCards.map(p=>p.id))">整组复用</button>
     </div>
   </section>
   <details v-if="selection.some(t=>!('shape' in t))">

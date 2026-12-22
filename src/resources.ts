@@ -1,7 +1,8 @@
 import { methods, references } from "./methods.ts";
 import type { Method } from "./model.ts";
+import { checks, coreGuide, taskFor, tasks, type Guide } from "./knowledgePaths.ts";
 export const categories = ["机制", "方法", "诊断", "制作"] as const;
-export type Entry = Method & {
+export type Entry = Method & Guide & {
   id: string;
   kind: (typeof categories)[number];
   tags: string[];
@@ -261,10 +262,11 @@ export const core: Pack = {
   format: "otgs.resources/1",
   id: "core",
   title: "内置设计资料",
-  version: 2,
+  version: 3,
   entries: [
     ...references.map(([name, ...prompts], i) => ({
       id: "base" + i,
+      ...coreGuide("base"+i),
       name,
       prompts,
       kind: "机制" as const,
@@ -273,11 +275,13 @@ export const core: Pack = {
     ...methods.map((m, i) => ({
       ...m,
       id: "method" + i,
+      ...coreGuide("method"+i),
       kind: "方法" as const,
       tags: ["构思", "试玩"],
     })),
     ...extra.map(([id, kind, tags, name, ...prompts]) => ({
       id,
+      ...coreGuide(id),
       kind: kind as Entry["kind"],
       tags: tags.split(" "),
       name,
@@ -312,6 +316,14 @@ export function parsePack(data: string): Pack {
       !idOk(e.id) ||
       ids.has(e.id) ||
       !categories.includes(e.kind) ||
+      (e.task !== undefined && (typeof e.task !== "string" || !Object.hasOwn(tasks,e.task))) ||
+      (e.check !== undefined && (typeof e.check !== "string" || !Object.hasOwn(checks,e.check))) ||
+      (e.when !== undefined && !str(e.when,240)) ||
+      (e.related !== undefined && (
+        !Array.isArray(e.related) || e.related.length > 3 ||
+        e.related.some(r=>!r || !str(r.reason,80) || !str(r.key,121)) ||
+        new Set(e.related.map(r=>r.key)).size !== e.related.length
+      )) ||
       !str(e.name, 100) ||
       !Array.isArray(e.tags) ||
       e.tags.length > 16 ||
@@ -329,8 +341,20 @@ export function parsePack(data: string): Pack {
       kind: e.kind,
       tags: e.tags,
       prompts: e.prompts,
+      ...(e.when ? {when:e.when}:{}),
+      ...(e.task ? {task:e.task}:{}),
+      ...(e.check ? {check:e.check}:{}),
+      ...(e.related ? {related:e.related.map(({key,reason})=>({key,reason}))}:{}),
     };
   });
+  // Relations stay usable after export. Packs can depend only on their own
+  // entries or a built-in item, never on a URL or a script supplied by a file.
+  for(const e of entries) for(const r of e.related??[]) {
+    const [target,id,...extra]=r.key.split("/");
+    const valid = target===p.id ? ids.has(id) && id!==e.id
+      : target==="core" && core.entries.some(v=>v.id===id);
+    if(extra.length || !valid) throw Error("相关资料必须指向包内其他条目或内置资料。");
+  }
   return {
     format: p.format,
     id: p.id,
@@ -343,7 +367,11 @@ export function install(s: Shelf, p: Pack): Shelf {
   if (p.id === "core") throw Error("内置资料不可替换，请使用独立的资料包 ID");
   const old = s.packs.find((x) => x.id === p.id);
   if (old && old.version >= p.version) throw Error("本机已有相同或更高版本");
-  const next = { ...s, packs: [...s.packs.filter((x) => x.id !== p.id), p] };
+  const kept=new Set(p.entries.map(e=>p.id+"/"+e.id));
+  const next = {
+    ...s, packs: [...s.packs.filter((x) => x.id !== p.id), p],
+    stars:old ? s.stars.filter(k=>!k.startsWith(p.id+"/") || kept.has(k)) : s.stars,
+  };
   if (next.packs.length > 50 || JSON.stringify(next).length > 6000000)
     throw Error("资料包过多，请先导出并移除不常用的资料包");
   return next;
@@ -370,9 +398,13 @@ export function catalog(s: Shelf) {
         key: p.id + "/" + e.id,
         source: p.title,
         pack: p.id,
-        search: [e.name, e.kind, ...e.tags, ...e.prompts, p.title]
+        search: [e.name, e.kind, ...e.tags, ...e.prompts, p.title,
+          e.when, tasks[taskFor(e)], e.check && checks[e.check],
+          e.check==="hand" ? "开局 手牌 发牌 起手不足 卡不够" : "",
+          e.check==="bank" ? "启动资金 初始金币" : "",
+          e.check==="scale" ? "打印机 缩放 百分比" : ""]
           .join(" ")
-          .toLowerCase(),
+          .normalize("NFKC").toLowerCase(),
       })),
     );
 }
@@ -383,23 +415,29 @@ export function find(
   pack: string,
   stars?: string[],
 ) {
-  const terms = q.trim().toLowerCase().split(/\s+/);
+  const trimmed=q.trim().normalize("NFKC").toLowerCase();
+  const terms = trimmed.split(/\s+/);
   const saved = stars && new Set(stars);
-  return entries.filter(
+  const hits = entries.filter(
     (e) =>
       (!kind || e.kind === kind) &&
       (!pack || e.pack === pack) &&
       (!saved || saved.has(e.key)) &&
       terms.every((t) => e.search.includes(t)),
   );
+  if (!trimmed) return hits;
+  const exact=hits.findIndex(e=>e.name.normalize("NFKC").toLowerCase()===trimmed);
+  if (exact>0) hits.unshift(...hits.splice(exact,1));
+  return hits;
 }
 export function template(e: Method) {
   return { name: e.name, prompts: [...e.prompts] };
 }
 
-export function checklist(entries:ReturnType<typeof catalog>){
+export function checklist(entries:ReturnType<typeof catalog>,observations?:ReadonlyMap<string,string>){
   return ["# 桌游设计检查清单", ...entries.map(e=>[
     "## "+e.name, "来源 · "+e.source+" / "+e.key,
-    e.prompts.map(t=>"- [ ] "+t).join("\n"),"观察记录 ________"
+    e.prompts.map(t=>"- [ ] "+t).join("\n"),
+    ...(observations?.has(e.key)?["试算 · "+observations.get(e.key)]:[]),"观察记录 ________"
   ].join("\n\n"))].join("\n\n");
 }

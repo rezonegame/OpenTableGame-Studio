@@ -8,9 +8,11 @@ const props = defineProps<{
   section:number;
   lesson: number;
   compact: boolean;
+  suggestion:{key:string;title:string;reason:string};
 }>();
 const emit = defineEmits<{
   help: [];
+  knowledge: [];
   dismiss: [];
   complete: [];
   go: [tool: number];
@@ -218,6 +220,7 @@ const tip = computed<Tip>(() => {
     >
     <span v-else class="marker" aria-hidden="true">✦</span>
     <span class="hintText" aria-live="polite">{{ tip.text }}</span>
+    <button v-if="lesson<0 && !compact" class="knowledgeTip" :title="suggestion.reason" @click="emit('knowledge')">相关知识 · {{suggestion.title}}</button>
     <button :class="{ primary: lesson >= 0 }" @click="tip.run()">
       {{ tip.label }} →
     </button>
@@ -267,6 +270,7 @@ const tip = computed<Tip>(() => {
   background: transparent;
   border-color: transparent;
 }
+.coach .knowledgeTip:not(.primary) {color:#185c50;font-weight:600;border-left:1px solid #e4d8bf;border-radius:0}
 .coach button:hover {
   text-decoration: underline;
 }

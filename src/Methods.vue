@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import type { IdeaSeed } from "./ideaLab";
 import {editorContext} from "./editorContext";
 import { ref, computed, watch, onBeforeUnmount } from "vue";
 import {exercise} from "./practice";
@@ -9,7 +10,7 @@ import Resources from "./Resources.vue";
 import { methods, insert } from "./methods";
 import type { Draft, Method, Piece } from "./model";
 const props = defineProps<{ d: Draft }>();
-const emit = defineEmits<{ go:[tool:number];collect:[text:string]; board: [p: Piece]; issue: [p: Piece] }>();
+const emit = defineEmits<{ prototype:[seed:IdeaSeed]; go:[tool:number];collect:[text:string]; board: [p: Piece]; issue: [p: Piece] }>();
 const browsing = ref(false),
   mode = ref(editorContext(props.d).methodMode ?? (props.d.exercises?.length && !props.d.methodDraft ? 1 : 0)),
   name = ref(""),
@@ -108,7 +109,7 @@ function create() {
 }
 </script>
 <template>
-  <Resources v-if="browsing" @collect="text=>emit('collect',text)" @use="take" @close="browsing = false" />
+  <Resources v-if="browsing" :d="d" @prototype="seed=>{browsing=false;emit('prototype',seed)}" @go="tool=>{browsing=false;emit('go',tool)}" @collect="text=>emit('collect',text)" @use="take" @close="browsing = false" />
   <div class="actions">
     <button data-studio="头脑风暴" :aria-pressed="!mode" @click="mode = 0">头脑风暴</button
     ><button data-studio="引导练习" :aria-pressed="mode===1" @click="mode = 1">引导练习</button
@@ -117,7 +118,7 @@ function create() {
   </div>
   <Practice
     v-if="mode === 1"
-    :m="draft"
+    :m="draft" @prototype="seed=>emit('prototype',seed)"
     :d="d"
     @go="emit('go',$event)" @board="(p) => emit('issue', p)"
   />
@@ -138,7 +139,10 @@ function create() {
       <div class="workStrip">
         <b>从问题开始</b>
         <small>逐步填写答案，选择一条带去试算。也可以直接把下方步骤铺到画板，最后一步列为待验证问题。</small>
-        <div class="actions"><button class="primary" :disabled="!draft.name || !draft.prompts.length" @click="mode=1;newExercise()">用此方法练习</button></div>
+        <div class="actions"><button class="primary" :disabled="!draft.name || !draft.prompts.length" @click="mode=1;newExercise()">用此方法练习</button>
+          <button data-studio="创意原型" :disabled="!draft.prompts.length"
+            @click="emit('prototype',{source:'设计方法 · '+draft.name,text:draft.prompts[0]})">带问题做原型</button>
+        </div>
       </div>
       <div v-for="(_, i) in prompts" :key="i" class="line">
         <b>{{ i + 1 }}</b

@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import type { IdeaSeed } from "./ideaLab";
 import {trialDraft} from "./handoff";
 import {editorContext} from "./editorContext";
 import { watch, ref, computed, onBeforeUnmount } from "vue";
@@ -7,7 +8,7 @@ import type { Draft, Piece, Method } from "./model";
 import Resources from "./Resources.vue";
 import { output } from "./io";
 const props = defineProps<{ d: Draft; m: Method }>();
-const emit = defineEmits<{ go:[tool:number]; board: [p: Piece] }>();
+const emit = defineEmits<{ prototype:[seed:IdeaSeed]; go:[tool:number]; board: [p: Piece] }>();
 const saved=editorContext(props.d).practice;
 const pairing = ref(false),
   index = ref(saved?.index??0),
@@ -139,6 +140,7 @@ function send() {
     <section class="workStrip">
       <small>将本步问题和回答追加到试玩草稿，原回答和其他笔记都会保留。</small>
       <div class="actions">
+        <button :disabled="!x.answers[step].trim()" @click="emit('prototype',{source:'引导练习 · '+x.name,text:x.answers[step]})">用回答做原型</button>
         <button :disabled="!x.answers[step].trim()" @click="verify(3)">带到实验室</button>
         <button :disabled="!x.answers[step].trim()" @click="verify(5)">带到试玩</button>
       </div>

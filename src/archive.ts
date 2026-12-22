@@ -140,7 +140,8 @@ export function restorePlan(
   const docs = new Map<string, string>(),
     projects = new Map<string, string>(),
     stock = new Map<string, string>(),
-    assets = new Map<string, string>();
+    assets = new Map<string, string>(),
+    sets = new Map<string, string>();
   function id(map: Map<string, string>, key: string) {
     if (!map.has(key)) map.set(key, makeId());
     return map.get(key)!;
@@ -154,6 +155,7 @@ export function restorePlan(
     for (const b of d.bindings ?? []) b.source = id(docs, b.source);
     for (const p of d.items) {
       if (p.reference) p.reference.doc = id(docs, p.reference.doc);
+      if (p.setLink) p.setLink.id = sets.get(p.setLink.id) ?? p.setLink.id;
       if (p.assetLink) p.assetLink.id = assets.get(p.assetLink.id) ?? p.assetLink.id;
     }
     for (const s of d.setup?.supplies ?? [])
@@ -172,6 +174,7 @@ export function restorePlan(
   const known = new Set(next.library.map((x) => JSON.stringify(x)));
   const conflicts: string[] = [];
   const occupied = new Set(next.library.flatMap(r=>r.card?[r.card.id]:[]));
+  const occupiedSets = new Set(next.library.flatMap(r=>r.set?[r.set.id]:[]));
   const restored = new Set(a.rows.map(r=>r.doc.id));
   for (const entry of incoming.library) {
     const r = structuredClone(entry);
@@ -186,6 +189,17 @@ export function restorePlan(
         r.card.id=id(assets,r.card.id);
       }
       occupied.add(r.card.id);
+    } else if (r.set) {
+      const source=r.set.source;
+      if (restored.has(source.doc)) source.doc=id(docs,source.doc);
+      if (r.previousSet) r.previousSet.set.source.doc=source.doc;
+      if (known.has(JSON.stringify(r))) continue;
+      if (occupiedSets.has(r.set.id)) {
+        conflicts.push("整组已另存 · "+r.name);
+        r.set.id=id(sets,r.set.id);
+        if (r.previousSet) r.previousSet.set.id=r.set.id;
+      }
+      occupiedSets.add(r.set.id);
     } else if (known.has(JSON.stringify(r))) continue;
     next.library.push(r);
   }

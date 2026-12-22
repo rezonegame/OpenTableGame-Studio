@@ -28,7 +28,7 @@ const props = defineProps<{
 }>();
 const emit = defineEmits<{
   revealControl: [el:HTMLElement]; properties: []; help: []; review: []; objects: [];
-  settings:[];assist:[];
+  settings:[];assist:[];prototype:[];
   workspace:[prefs:Prefs, automatic:boolean];resources:[];inventory:[];library:[];
   go: [n: number];
   open: [d: Draft];
@@ -258,8 +258,9 @@ const tabs = computed(() =>
 const keywords: Record<string,string> = Object.fromEntries(catalog.map(t=>[t.title,t.aliases]));
 const directory=computed(()=>!pageOnly.value && !query.value.trim());
 const resources=computed<Action[]>(()=>[
-  {title:"设计资源库",tag:"资料",run:()=>emit("resources")},
-  {title:"个人资料库",tag:props.d?"卡牌资产 · 模板 · 图片":"卡牌资产",run:()=>emit("library")},
+  {title:"创意原型",tag:"快速试作 · 灵感",run:()=>emit("prototype")},
+  {title:"设计资源库",tag:"知识 · 设计方法",run:()=>emit("resources")},
+  {title:"个人资料库",tag:props.d?"卡牌资产 · 整组 · 模板":"卡牌资产 · 整组",run:()=>emit("library")},
   {title:"实体库存",tag:"个人配件库",run:()=>emit("inventory")},
 ]);
 const actions = computed(() => {

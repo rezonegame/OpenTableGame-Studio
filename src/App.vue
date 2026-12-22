@@ -244,6 +244,9 @@ const destination=ref<{anchor:string}>();
 function fromGuide(i:number,anchor?:string){
   guideOpen.value=false;
   if(anchor==="assets"){showLibrary();return}
+  if(anchor==="sets"){showSets();return}
+  if(anchor==="idea"){ideaFromSelection();return}
+  if(anchor==="knowledge"){showResources(true);return}
   if(doc.value)go(i);
   else startTask(i);
   if(anchor)destination.value={anchor};
@@ -258,7 +261,7 @@ function startTask(tool:number){
 function convertFirst(){ fromObject(doc.value?.items[0]); }
 function showDirectory(){drawer.value="";menu.value?.show()}
 const AssetDesk = defineAsyncComponent(()=>import("./AssetDesk.vue"));
-const assetDesk=ref<{id:string;file?:File;temp?:Draft}>();
+const assetDesk=ref<{id:string;file?:File;temp?:Draft;sets?:string[]}>();
 const libraryRevision=ref(0);
 function showLibrary(p?:Piece, file?:File){
   const temp=doc.value ? undefined : create(1);
@@ -267,6 +270,10 @@ function showLibrary(p?:Piece, file?:File){
   journal();
   assetDesk.value={id:(p??current.value)?.id??"",file,temp};
 }
+function showSets(ids:string[]=[],file?:File){
+  showLibrary(undefined,file);
+  if(assetDesk.value)assetDesk.value.sets=ids;
+}
 function closeLibrary(){
   assetDesk.value=undefined;
   libraryRevision.value++;
@@ -274,7 +281,7 @@ function closeLibrary(){
 async function assetDone(p:Piece,message:string){
   const temp=assetDesk.value?.temp;
   if(temp && !doc.value && temp.items.includes(p)) {
-    temp.title=p.title || "未命名 · 卡牌";
+    if(temp.title==="从资产新建")temp.title=p.title || "未命名 · 卡牌";
     open(temp);
   } else journal();
   closeLibrary();
@@ -383,7 +390,40 @@ function promote(batch: Piece[], shape: Shape) {
   editTile(tiles[0].id);
 }
 const Resources = defineAsyncComponent(() => import("./Resources.vue"));
-const resourcesOpen = ref(false);
+const resourcesOpen = ref(false), knowledgeKey=ref("");
+import { suggestKnowledge } from "./knowledge";
+const suggestion=computed(()=>suggestKnowledge(doc.value));
+function showResources(contextual=false){
+  drawer.value="";
+  knowledgeKey.value=contextual?suggestion.value.key:"";
+  resourcesOpen.value=true;
+}
+function knowledgeGo(tool:number){
+  resourcesOpen.value=false;
+  if(doc.value)go(tool);
+  else startTask(tool);
+}
+const IdeaLab=defineAsyncComponent(()=>import("./IdeaLab.vue"));
+import type { IdeaSeed } from "./ideaLab";
+const idea=ref<IdeaSeed>();
+function startIdea(seed:IdeaSeed={}){
+  resourcesOpen.value=false;
+  prototyping.value=false;
+  drawer.value="";
+  idea.value=seed;
+}
+function ideaFromSelection(notes?:Piece[]){
+  const chosen=notes ?? (current.value?.kind==="note" ? [current.value] : []);
+  if(!chosen.length){startIdea();return}
+  const first=chosen[0];
+  startIdea({title:first.title==="新想法"?"":first.title,
+    text:chosen.map(p=>p===first?p.text:[p.title,p.text].filter(Boolean).join(" · ")).filter(Boolean).join("\n"),
+    source:"便签 · "+(doc.value?.title||"灵感画板")});
+}
+function acceptIdea(d:Draft){
+  idea.value=undefined;
+  open(d);
+}
 function fromChecklist(text:string){
   resourcesOpen.value=false;
   if(doc.value){fromText("设计检查清单",text,"追加规则");return;}
@@ -1338,6 +1378,8 @@ async function load(e: Event) {
       importFile.value=file;
       if(data.format==="otgs.archive/1") backupOpen.value=true;
       else projects.value=true;
+    } else if(data?.format==="otgs.card-set/1"){
+      showSets([],file);
     } else if(data?.format==="otgs.card/1"){
       showLibrary(undefined,file);
     } else if(data?.format==="otgs.resources/1") {
@@ -1370,6 +1412,7 @@ async function exportDoc(
           ...d.items,
           { layout: d.back },
           ...d.items.map((p) => ({ layout: p.back })),
+          ...d.items.flatMap(p=>p.setLink?[{layout:p.setLink.base.layout},{layout:p.setLink.base.back}]:[]),
           ...d.items.flatMap(p=>p.assetLink?[{layout:p.assetLink.base.layout},{layout:p.assetLink.base.back}]:[]),
           ...(d.atlas?.tiles ?? []),
           ...(d.templates ?? []),
@@ -1499,6 +1542,7 @@ function duplicateObject(p: Piece) {
   delete c.sourceId;
   delete c.reference;
   delete c.assetLink;
+  delete c.setLink;
   doc.value!.items.push(c);
   selected.value = c.id;
 }
@@ -1766,16 +1810,17 @@ const dockStyle = computed(() => professional.value ?
     </section>
     <p role="status">{{ rescueMessage }}</p>
   </dialog>
+  <IdeaLab v-if="idea" :seed="idea" @create="acceptIdea" @close="idea=undefined" />
   <Resources
-    v-if="resourcesOpen"
+    v-if="resourcesOpen" :d="doc" :initial-key="knowledgeKey" @prototype="startIdea" @go="knowledgeGo"
     @close="resourcesOpen = false"
     @use="fromResource"
     @collect="fromChecklist"
   />
-  <AssetDesk v-if="assetDesk" :d="doc ?? assetDesk.temp!" :docs="docs" :origin="assetDesk.id" :file="assetDesk.file" :blank="!!assetDesk.temp"
+  <AssetDesk v-if="assetDesk" :d="doc ?? assetDesk.temp!" :docs="docs" :origin="assetDesk.id" :sets="assetDesk.sets" :file="assetDesk.file" :blank="!!assetDesk.temp"
     @checkpoint="journal()" @close="closeLibrary" @done="assetDone" />
   <Inventory headless ref="inventoryPanel"/>
-  <StudioMenu :automatic="!useDefault" @workspace="applySpace" @resources="resourcesOpen=true"
+  <StudioMenu :automatic="!useDefault" @workspace="applySpace" @resources="showResources()" @prototype="ideaFromSelection()"
     @inventory="inventoryPanel?.open()" @library="showLibrary"
     @reveal-control="revealControl" @properties="showProperties" @review="review=true" @objects="shelf=true" @help="help" :enabled="enabled" @settings="showAssistant(true)" @assist="showAssistant()"
     ref="menu"
@@ -1927,6 +1972,8 @@ const dockStyle = computed(() => professional.value ?
       <div class="toolGrid" @click.capture="($event.target as Element).closest('button') && more?.close()">
         <button v-if="professional" @click="split">关闭分屏</button>
         <button v-if="tabs.length>1" @click="closeTab(doc!.id)">关闭当前标签</button>
+        <button @click="showResources(true)">相关知识</button>
+        <button @click="ideaFromSelection()">创意原型</button>
         <button @click="review = true">设计检查</button>
         <button @click="shelf = true">设计对象</button>
         <button v-if="enabled" @click="showAssistant()">设计助手</button>
@@ -1940,7 +1987,7 @@ const dockStyle = computed(() => professional.value ?
       </div>
     </dialog>
   </div>
-  <Coach :section="sequenceTab" v-if="doc && (!muted || lesson>=0) && !focus" :d="doc" :current="current" :lesson="lesson" :compact="compactUI"
+  <Coach :suggestion="suggestion" @knowledge="showResources(true)" :section="sequenceTab" v-if="doc && (!muted || lesson>=0) && !focus" :d="doc" :current="current" :lesson="lesson" :compact="compactUI"
     @help="help" @go="go" @focus="pointTo" @compare="compareOpen=true" @convert="convertFirst"
     @dismiss="dismissCoach()" @complete="dismissCoach(true)"/>
   <div class="notice" role="alert" v-if="notice">
@@ -1970,8 +2017,8 @@ const dockStyle = computed(() => professional.value ?
       :problem="!!unreadable.length || !!failures.size || storageIssue" :desktop="desktop"
       :muted="muted" :lesson-state="lessonState" :completed-lessons="completedLessons"
       @start="startTask" @open="open" @learn="continueLesson" @import-file="input?.click()"
-      @backup="backupOpen=backupAvailable()" @projects="projects=backupAvailable()" @resources="resourcesOpen=true"
-      @help="help" @settings="showAssistant(true)" @space="menu?.show('工作空间')" @tools="showDirectory"/>
+      @backup="backupOpen=backupAvailable()" @projects="projects=backupAvailable()" @resources="showResources()" @prototype="startIdea()" @assets="showLibrary()"
+      @help="help" @settings="showAssistant(true)" @tools="showDirectory"/>
     <div class="intro" style="display:none"><input ref="input" type="file" accept=".json" @change="load" /></div>
       <Backup v-if="backupOpen" :initial-file="importFile" :docs="docs" @close="backupOpen = false;importFile=undefined"
         @restored="(group, space) => { incorporate(group); if (space) applySpace(space); }" />
@@ -2082,6 +2129,7 @@ const dockStyle = computed(() => professional.value ?
             <button @click="editing=current">排版</button>
             <button :disabled="busy" title="仅导出这一张 PDF，不计入制作批次" @click="proofCard(current)">单卡试印</button>
             <button @click="go(8)">批量调整</button>
+            <button v-if="current.setLink" class="assetCommand" @click="showSets()">核对整组 · v{{current.setLink.version}}</button>
             <button v-if="current.assetLink" class="assetCommand" @click="showLibrary(current)">核对引用 · v{{current.assetLink.version}}</button>
           </div>
           <div v-if="quickOpen" class="cardFields" @keydown.esc="e=>{if(!e.isComposing){e.stopPropagation();quickOpen=false}}">
@@ -2362,14 +2410,14 @@ const dockStyle = computed(() => professional.value ?
           <button :disabled="!chance.endsWith('%')" data-studio="起手概率带到试玩" @click="useOdds">带到试玩</button>
         </article></template
       >
-      <Methods :key="methodRevision" @collect="fromChecklist"
+      <Methods @prototype="startIdea" :key="methodRevision" @collect="fromChecklist"
         @issue="locate"
         v-if="doc.tool === 9"
         :d="doc"
         @board="locate"
         @go="go"
       />
-      <Batch ref="batchEditor" :library-revision="libraryRevision" @assets="(p)=>showLibrary(p)"
+      <Batch ref="batchEditor" :library-revision="libraryRevision" @assets="(p)=>showLibrary(p)" @sets="(ids)=>showSets(ids)"
         v-if="doc.tool === 8"
         :d="doc" :plan="pendingCounts.get(doc)"
         :active-id="professional && layout.pane==='card' ? selected : undefined" @inspect="selected=$event"
@@ -2506,7 +2554,7 @@ const dockStyle = computed(() => professional.value ?
       "
     />
     <Prototype
-      v-if="prototyping"
+      v-if="prototyping" @idea="ideaFromSelection"
       :picked="picked"
       :initial-shape="initialShape"
       :d="doc"

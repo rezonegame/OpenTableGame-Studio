@@ -153,6 +153,7 @@ def run(browser, portable, width, out, shots):
         action = button("切换极简模式" if minimal else "切换标准模式")
         return hit(action, ".workspace[data-focus]" if minimal else ".workspace:not([data-focus])")
 
+    name = "启动台"
     try:
         page.route("**/*", serve)
         page.context.set_offline(portable)

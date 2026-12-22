@@ -32,9 +32,10 @@ const emit = defineEmits<{
   backup: [];
   projects: [];
   resources: [];
+  prototype: [];
+  assets: [];
   help: [];
   settings: [];
-  space: [];
   tools: [];
 }>();
 
@@ -163,7 +164,7 @@ function lessonHint(i: number) {
 
     <div class="groupTitle">
       <h2 id="newTools" tabindex="-1">开始创作</h2>
-      <small>选择任务，新建独立作品</small>
+      <button class="makeIdea" @click="emit('prototype')" aria-label="创意原型" title="从一个想法做出第一局能玩的游戏"><Glyph :i="9"/>创意原型</button>
       <button @click="emit('tools')">全部工具</button>
     </div>
     <div class="tiles tasks">
@@ -211,8 +212,8 @@ function lessonHint(i: number) {
     <div class="support">
       <button @click="emit('projects')">项目与素材</button>
       <button @click="emit('resources')">设计资源库</button>
+      <button @click="emit('assets')">个人资料库</button>
       <Inventory />
-      <button @click="emit('space')">自定义工作空间</button>
     </div>
     <p class="footnote" v-if="!desktop">草稿保存在此浏览器中。清除站点数据前，请用「备份与恢复」导出整库。</p>
     <p class="footnote" v-else-if="!muted">单份作品用「导出 JSON」。换设备前，请用「备份与恢复」保留项目和历史。</p>
@@ -273,6 +274,9 @@ function lessonHint(i: number) {
 .groupTitle { margin: 18px 0 8px; }
 .groupTitle h2 { margin: 0 auto 0 0; font-size: 19px; }
 .groupTitle input { width: min(245px, 100%); }
+.groupTitle button.makeIdea {display:flex;align-items:center;justify-content:center;gap:6px;color:#125843;background:#e1f2e9;border:1px solid #a6caba;font-weight:650}
+.groupTitle .makeIdea .glyph {width:18px;height:18px}
+@media(max-width:420px){.groupTitle button.makeIdea{padding-inline:8px}.groupTitle .makeIdea .glyph{display:none}.groupTitle h2{font-size:17px}.groupTitle{gap:4px}}
 .groupTitle small, .footnote, .tasks small, .row small { font-size: 13px; color: #536b62; }
 .tiles.tasks {
   display: grid; grid-template-columns: repeat(3,minmax(0,1fr)); gap: 12px; margin-bottom: 0;

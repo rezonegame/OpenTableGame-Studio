@@ -1,5 +1,5 @@
 import { validateDraft, type Draft } from "./model.ts";
-import { libraryValid } from "./layout.ts";
+import { validEntries } from "./asset.ts";
 import { type Snapshot, preferences } from "./workspace.ts";
 import { parseCalculator } from "./extensions.ts";
 import { readShelf } from "./resources.ts";
@@ -35,19 +35,7 @@ export function personal(
     new Set(stock.map((r) => r.id)).size !== stock.length
   )
     throw Error("个人配件库无效");
-  if (
-    !Array.isArray(library) ||
-    !library.every(
-      (r) =>
-        r &&
-        typeof r.name === "string" &&
-        r.media &&
-        libraryValid({
-          media: r.media,
-          templates: r.template ? [r.template] : [],
-        } as Draft),
-    )
-  )
+  if (!validEntries(library))
     throw Error("个人素材库无效");
   if (!Array.isArray(calculators)) throw Error("计算工具列表无效");
   return {
@@ -147,12 +135,14 @@ export function restorePlan(
   a: Archive,
   local: Archive["personal"],
   withSpace: boolean,
+  makeId: () => string = () => crypto.randomUUID(),
 ) {
   const docs = new Map<string, string>(),
     projects = new Map<string, string>(),
-    stock = new Map<string, string>();
+    stock = new Map<string, string>(),
+    assets = new Map<string, string>();
   function id(map: Map<string, string>, key: string) {
-    if (!map.has(key)) map.set(key, crypto.randomUUID());
+    if (!map.has(key)) map.set(key, makeId());
     return map.get(key)!;
   }
   function remap(d: Draft) {
@@ -162,8 +152,10 @@ export function restorePlan(
       if (d.project.source) d.project.source = id(docs, d.project.source);
     }
     for (const b of d.bindings ?? []) b.source = id(docs, b.source);
-    for (const p of d.items)
+    for (const p of d.items) {
       if (p.reference) p.reference.doc = id(docs, p.reference.doc);
+      if (p.assetLink) p.assetLink.id = assets.get(p.assetLink.id) ?? p.assetLink.id;
+    }
     for (const s of d.setup?.supplies ?? [])
       if (s.stockId) s.stockId = id(stock, s.stockId);
     return d;
@@ -178,9 +170,25 @@ export function restorePlan(
     else next.stock.push({ ...r, id: id(stock, r.id) });
   }
   const known = new Set(next.library.map((x) => JSON.stringify(x)));
-  for (const r of incoming.library)
-    if (!known.has(JSON.stringify(r))) next.library.push(r);
   const conflicts: string[] = [];
+  const occupied = new Set(next.library.flatMap(r=>r.card?[r.card.id]:[]));
+  const restored = new Set(a.rows.map(r=>r.doc.id));
+  for (const entry of incoming.library) {
+    const r = structuredClone(entry);
+    if (r.card) {
+      // A restored source is a new document. Never let it publish to an
+      // existing collection, even when the two snapshots look identical.
+      const source=r.card.source;
+      if (restored.has(source.doc)) source.doc=id(docs,source.doc);
+      if (known.has(JSON.stringify(r))) continue;
+      if (occupied.has(r.card.id)) {
+        conflicts.push("卡牌已另存 · "+r.name);
+        r.card.id=id(assets,r.card.id);
+      }
+      occupied.add(r.card.id);
+    } else if (known.has(JSON.stringify(r))) continue;
+    next.library.push(r);
+  }
   function merge<T extends { id: string; title: string }>(
     items: T[],
     extra: T[],

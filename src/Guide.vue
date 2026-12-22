@@ -14,6 +14,7 @@ const modal = ref<HTMLDialogElement>(),
   query = ref(""),
   index = ref(props.tool ?? 0);
 const shortcuts: [string,number,string,string,RegExp][] = [
+ ["跨游戏复用卡牌",1,"assets","先在原稿存入个人库，再在另一稿中复制或引用。来源更新后，在「本稿引用」勾选要接收的修改。",/资产|复用|个人库|卡牌引用|更新引用|跨游戏/],
  ["发起手牌与设置手牌上限",11,"hand","选手牌来源，再填每人起手张数和上限。",/手牌|起手|发.*牌|手里|开局.*抽/],
  ["弃牌洗回与抽牌触发",11,"discard","先使用一个牌堆，再选择哪些弃牌可以洗回。",/弃牌|回收|洗牌|洗回|重洗|抽.*触发|触发/],
  ["行动中抽牌、补牌或出牌",11,"moves","选一个阶段，在行动中指定牌堆或要打出的牌。",/摸牌|补牌|抽牌|出牌|打出|行动|阶段/],
@@ -24,7 +25,7 @@ const shortcuts: [string,number,string,string,RegExp][] = [
  ["起手抽到目标牌的概率",3,"odds","选择牌堆中的目标牌，带入实际数量。",/概率|几率|抽中/],
 ];
 const hits=computed(()=>query.value.trim()?shortcuts.filter(x=>x[4].test(query.value.trim()) || x[0].includes(query.value.trim())):[]);
-const showKeys=computed(()=>(!query.value.trim() && props.tool!==undefined) || /快捷|键盘|操作|命令|属性|撤销|侧栏|分屏|专业|副视图|会话|布局|固定卡牌|定位|校样|翻页|F9/i.test(query.value));
+const showKeys=computed(()=>(!query.value.trim() && props.tool!==undefined) || /快捷|键盘|操作|命令|属性|撤销|侧栏|分屏|专业|副视图|会话|布局|固定卡牌|定位|校样|翻页|资产|复用|F9/i.test(query.value));
 const showPrint=computed(()=>/试印|分批|批次|1200|1,200|补页|补打|拼接|双面|校准|纸样|资料库|清单/.test(query.value));
 const showBindings=computed(()=>/张数|公式|绑定|变量|批量|例外/.test(query.value));
 const showConflict=computed(()=>/冲突|合并|外部|恢复|保存失败|窗口|隔离|导入中断/.test(query.value));
@@ -80,6 +81,7 @@ function choose(i: number) {
         <b>各组件通用操作</b>
         <p>点标签栏「本页操作」或按 Ctrl / ⌘ + /，查找当前可用操作。Ctrl / ⌘ K 可搜索全部组件和草稿。</p>
         <p>按 F9 或点「专业分屏」，在批量表中点一行看卡面。「固定」保留一张对照牌，「布局」可换搭配、改停靠或单独导出布局。两个视图一起保存、撤销。按 F6 在两侧的输入位置之间切换。窄屏点「主视图」「副视图」切换。</p>
+        <p>想在另一款游戏复用卡牌，可从「卡牌设计」打开「卡牌资产」，把当前牌存进个人库。在另一稿中选「复制」或「引用」。原牌有改动时先发布新版，再去使用它的文档勾选要接收的字段。</p>
         <p>在卡牌校样输入卡名、牌堆或 #序号，回车选本页第一张。点「定位」跳到主表或画廊，筛选挡住目标时，可点「返回原筛选」。固定卡牌后点其他行，能同时对照两张牌。</p>
         <p>打开多份作品后可在启动台恢复上次会话。关闭标签会清除这份作品的临时撤销记录，保留草稿和已保存的版本。</p>
         <p>F4 收放属性，F8 切换专注。宽屏拖动属性栏左边缘，双击恢复默认宽度。键盘聚焦分隔条后用左右键调整，Enter 复位。</p>
@@ -109,7 +111,7 @@ function choose(i: number) {
       <button @click="emit('assist')">{{tool===undefined?'设置':'设计助手'}}</button></article>
       <article class="topic" v-for="[title,i,anchor,hint] in hits" :key="title">
         <small>{{tools[i]}} · 直接操作</small><p>{{hint}}</p>
-        <button class="primary" @click="emit('go',i,anchor)">{{tool===undefined?'新建文档 · ':''}}{{title}} ↗</button>
+        <button class="primary" @click="emit('go',i,anchor)">{{tool===undefined&&anchor!=='assets'?'新建文档 · ':''}}{{title}} ↗</button>
       </article>
       <template v-if="!query.trim()">
         <article class="topic">

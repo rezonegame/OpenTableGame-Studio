@@ -205,10 +205,10 @@ async fn read_stock(app: tauri::AppHandle) -> Result<String, String> {
 }
 
 #[tauri::command]
-async fn write_stock(app: tauri::AppHandle, data: String) -> Result<(), String> {
+async fn write_stock(app: tauri::AppHandle, data: String, expected: Option<String>) -> Result<(), String> {
     let _: Vec<serde_json::Value> = serde_json::from_str(&data).map_err(|e| e.to_string())?;
     let _disk = disk_lock(&app)?;
-    updates::atomic(&stock_path(&app)?, data.as_bytes())
+    write_personal(&stock_path(&app)?, data, expected, "[]")
 }
 fn library_path(app: &tauri::AppHandle) -> Result<PathBuf, String> {
     Ok(app
@@ -229,10 +229,26 @@ async fn read_library(app: tauri::AppHandle) -> Result<String, String> {
 }
 
 #[tauri::command]
-async fn write_library(app: tauri::AppHandle, data: String) -> Result<(), String> {
+async fn write_library(app: tauri::AppHandle, data: String, expected: Option<String>) -> Result<(), String> {
     let _: Vec<serde_json::Value> = serde_json::from_str(&data).map_err(|e| e.to_string())?;
     let _disk = disk_lock(&app)?;
-    updates::atomic(&library_path(&app)?, data.as_bytes())
+    write_personal(&library_path(&app)?, data, expected, "[]")
+}
+
+// Call with the process-wide on-disk lock held. A restore must never
+// overwrite edits made between preflight and publishing personal data.
+fn write_personal(path: &std::path::Path, data: String, expected: Option<String>, empty: &str) -> Result<(), String> {
+    if let Some(previous) = expected {
+        let current = match fs::read_to_string(path) {
+            Ok(value) => value,
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound => empty.into(),
+            Err(e) => return Err(e.to_string()),
+        };
+        if previous != current {
+            return Err("本机资料已在其他窗口更改，请重新打开后再试。".into());
+        }
+    }
+    updates::atomic(path, data.as_bytes())
 }
 fn resources_path(app: &tauri::AppHandle) -> Result<PathBuf, String> {
     Ok(app
@@ -252,11 +268,11 @@ async fn read_resources(app: tauri::AppHandle) -> Result<String, String> {
 }
 
 #[tauri::command]
-async fn write_resources(app: tauri::AppHandle, data: String) -> Result<(), String> {
+async fn write_resources(app: tauri::AppHandle, data: String, expected: Option<String>) -> Result<(), String> {
     let _: serde_json::Map<String, serde_json::Value> =
         serde_json::from_str(&data).map_err(|e| e.to_string())?;
     let _disk = disk_lock(&app)?;
-    updates::atomic(&resources_path(&app)?, data.as_bytes())
+    write_personal(&resources_path(&app)?, data, expected, "")
 }
 
 fn versions_path(app: &tauri::AppHandle, id: &str) -> Result<PathBuf, String> {

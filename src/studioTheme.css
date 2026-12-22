@@ -82,6 +82,20 @@
   .workStrip .cardFields input { min-height: 40px }
 }
 #app .workspace .cardActions { gap: 6px; margin: 8px 0 }
+#app .workspace .cardSecondary {
+  display:flex;align-items:center;justify-content:space-between;gap:6px 14px;flex-wrap:wrap;margin:8px 0
+}
+#app .workspace .cardSecondary :is(.cardStats,.cardActions) { margin:0;min-width:0 }
+#app .workspace .cardSecondary .cardStats { font-size:13px;gap:8px }
+#app .workspace .cardSecondary button { font-size:13px }
+#app .workspace button.assetCommand { color:#195b50; border-color:#aac8bd; font-weight:600 }
+#app .workspace .cardStrip .assetCommand { background:#eff7f4 }
+#app .workspace .playing.active { box-shadow:0 2px 6px #153d3514 }
+#app .workspace .galleryBar { border-color:var(--line) }
+@media (max-width:600px) {
+  #app .workspace .cardSecondary {gap:5px}
+  #app .workspace .cardSecondary .cardStats {gap:5px}
+}
 #app .workspace .cardStats { background: transparent; padding: 0; margin: 10px 0; color: #405b55 }
 #app .workspace .galleryBar { margin-top: 8px; padding: 10px 12px 6px }
 #app .workspace .galleryBar .filters { row-gap: 6px }

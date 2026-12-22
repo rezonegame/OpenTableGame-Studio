@@ -1,9 +1,7 @@
 <script setup lang="ts">
-import { localStorage } from "./storage.ts";
-import { ref, onMounted } from "vue";
-import { invoke } from "@tauri-apps/api/core";
-import { desktop } from "./io";
-import { libraryValid, type Template } from "./layout";
+import { openLibrary, writeLibrary } from "./personalLibrary";
+import { ref, computed, onMounted } from "vue";
+import { type Template } from "./layout";
 import { clone } from "./batch";
 import type { Draft } from "./model";
 const props = defineProps<{ d: Draft }>();
@@ -11,48 +9,22 @@ import { useAsset, type Entry } from "./asset";
 const list = ref<Entry[]>([]),
   message = ref(""),
   busy = ref(true);
-const key = "otgs.personal.v1";
+const visible=computed(()=>list.value.map((r,i)=>({r,i})).filter(({r})=>!r.card));
 let previous = "[]";
-async function read(): Promise<string> {
-  return desktop
-    ? await invoke<string>("read_library")
-    : (localStorage.getItem(key) ?? "[]");
-}
 onMounted(async () => {
   try {
-    previous = await read();
-    const data = JSON.parse(previous);
-    if (
-      !Array.isArray(data) ||
-      !data.every(
-        (r) =>
-          r &&
-          typeof r.name === "string" &&
-          r.media &&
-          libraryValid({
-            media: r.media,
-            templates: r.template ? [r.template] : [],
-          } as Draft),
-      )
-    )
-      throw Error("资料库格式有误，已停止写入");
-    list.value = data;
+    const state=await openLibrary();
+    previous=state.raw;
+    list.value = state.entries;
     busy.value = false;
-  } catch (e) {
-    message.value = String(e);
-  }
+  } catch (e) { message.value = String(e) }
 });
 async function persist(next: Entry[]) {
   if (busy.value) return;
   busy.value = true;
   try {
-    const raw = JSON.stringify(next);
-    if ((await read()) !== previous)
-      throw Error("资料库已在其他窗口更改，请重新进入批量设计");
-    if (desktop) await invoke("write_library", { data: raw });
-    else localStorage.setItem(key, raw);
+    previous=await writeLibrary(previous,next);
     list.value = next;
-    previous = raw;
     message.value = "个人资料库已保存";
   } catch (e) {
     message.value = "保存失败 · " + String(e);
@@ -83,12 +55,13 @@ function remove(i: number) {
 }
 </script>
 <template>
-  <h3>个人资料库</h3>
+  <h3>{{$slots.default?'个人资料库':'模板与图片'}}</h3>
+  <slot />
   <p>仅保存在本机。复制到文档后，修改互不影响。</p>
   <p v-if="message" role="status">{{ message }}</p>
   <details open>
-    <summary>本机收藏 · {{ list.length }}</summary>
-    <div v-for="(r, i) in list" :key="i" class="entry">
+    <summary>本机收藏 · {{ visible.length }}</summary>
+    <div v-for="{r,i} in visible" :key="i" class="entry">
       <img v-if="!r.template" :src="Object.values(r.media)[0]" alt="" /><b
         >{{ r.template ? "模板" : "图片" }} · {{ r.name }}</b
       >

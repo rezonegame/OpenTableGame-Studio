@@ -243,6 +243,7 @@ const sequenceTab=ref(0);
 const destination=ref<{anchor:string}>();
 function fromGuide(i:number,anchor?:string){
   guideOpen.value=false;
+  if(anchor==="assets"){showLibrary();return}
   if(doc.value)go(i);
   else startTask(i);
   if(anchor)destination.value={anchor};
@@ -256,12 +257,32 @@ function startTask(tool:number){
 }
 function convertFirst(){ fromObject(doc.value?.items[0]); }
 function showDirectory(){drawer.value="";menu.value?.show()}
-function showLibrary(){
-  if(!doc.value)return;
-  go(8);
-  if(compactUI.value)drawer.value="props";
-  else { setMinimal(false); hideProps.value=false; inspecting.value=professional.value; }
-  nextTick(()=>document.querySelector<HTMLElement>("#batchLibrary")?.focus());
+const AssetDesk = defineAsyncComponent(()=>import("./AssetDesk.vue"));
+const assetDesk=ref<{id:string;file?:File;temp?:Draft}>();
+const libraryRevision=ref(0);
+function showLibrary(p?:Piece, file?:File){
+  const temp=doc.value ? undefined : create(1);
+  if(temp){temp.items=[];temp.title="从资产新建";}
+  drawer.value="";
+  journal();
+  assetDesk.value={id:(p??current.value)?.id??"",file,temp};
+}
+function closeLibrary(){
+  assetDesk.value=undefined;
+  libraryRevision.value++;
+}
+async function assetDone(p:Piece,message:string){
+  const temp=assetDesk.value?.temp;
+  if(temp && !doc.value && temp.items.includes(p)) {
+    temp.title=p.title || "未命名 · 卡牌";
+    open(temp);
+  } else journal();
+  closeLibrary();
+  if(!doc.value || !doc.value.items.includes(p))return;
+  if(![1,8].includes(doc.value.tool)) go(1);
+  await nextTick();
+  await locateProof(p.id);
+  notice.value=message;
 }
 async function pointTo(target:string){
   if(!doc.value)return;
@@ -1317,6 +1338,8 @@ async function load(e: Event) {
       importFile.value=file;
       if(data.format==="otgs.archive/1") backupOpen.value=true;
       else projects.value=true;
+    } else if(data?.format==="otgs.card/1"){
+      showLibrary(undefined,file);
     } else if(data?.format==="otgs.resources/1") {
       notice.value="这是资料包，请打开「设计资源库」导入。";
     } else open(validateDraft(data));
@@ -1347,6 +1370,7 @@ async function exportDoc(
           ...d.items,
           { layout: d.back },
           ...d.items.map((p) => ({ layout: p.back })),
+          ...d.items.flatMap(p=>p.assetLink?[{layout:p.assetLink.base.layout},{layout:p.assetLink.base.back}]:[]),
           ...(d.atlas?.tiles ?? []),
           ...(d.templates ?? []),
         ].flatMap(
@@ -1474,6 +1498,7 @@ function duplicateObject(p: Piece) {
   if (p.kind==="note")delete c.issue;
   delete c.sourceId;
   delete c.reference;
+  delete c.assetLink;
   doc.value!.items.push(c);
   selected.value = c.id;
 }
@@ -1747,6 +1772,8 @@ const dockStyle = computed(() => professional.value ?
     @use="fromResource"
     @collect="fromChecklist"
   />
+  <AssetDesk v-if="assetDesk" :d="doc ?? assetDesk.temp!" :docs="docs" :origin="assetDesk.id" :file="assetDesk.file" :blank="!!assetDesk.temp"
+    @checkpoint="journal()" @close="closeLibrary" @done="assetDone" />
   <Inventory headless ref="inventoryPanel"/>
   <StudioMenu :automatic="!useDefault" @workspace="applySpace" @resources="resourcesOpen=true"
     @inventory="inventoryPanel?.open()" @library="showLibrary"
@@ -2031,6 +2058,7 @@ const dockStyle = computed(() => professional.value ?
           <button @click="go(11)">机制编排</button>
           <button @click="go(10)">虚拟试摆</button>
         </template>
+        <button v-if="doc.tool===1 || doc.tool===8" data-studio="卡牌资产" class="assetCommand" @click="showLibrary()" title="存入个人库，在其他桌游中复制或引用">卡牌资产</button>
         <button data-studio="新增卡牌" v-if="doc.tool === 1" class="primary" @click="add(); current && quickEdit(current)">
           ＋ 新卡牌</button
         ><button data-studio="导出 Markdown" v-if="doc.tool === 2" @click="exportDoc('md')">
@@ -2054,6 +2082,7 @@ const dockStyle = computed(() => professional.value ?
             <button @click="editing=current">排版</button>
             <button :disabled="busy" title="仅导出这一张 PDF，不计入制作批次" @click="proofCard(current)">单卡试印</button>
             <button @click="go(8)">批量调整</button>
+            <button v-if="current.assetLink" class="assetCommand" @click="showLibrary(current)">核对引用 · v{{current.assetLink.version}}</button>
           </div>
           <div v-if="quickOpen" class="cardFields" @keydown.esc="e=>{if(!e.isComposing){e.stopPropagation();quickOpen=false}}">
             <label>卡名<input ref="quickTitle" v-model="current.title" aria-label="快速编辑卡名" /></label>
@@ -2062,6 +2091,7 @@ const dockStyle = computed(() => professional.value ?
             <small v-if="current.countLink">修改张数会局部覆盖公式 {{current.countLink.formula}}，可在属性恢复。</small>
           </div>
         </section>
+        <div v-if="current?.kind === 'card' || cardStats" class="cardSecondary">
         <div class="actions cardActions" v-if="current?.kind === 'card'">
           <button data-studio="转化与预览" @click="fromObject(current)">转化与预览</button>
           <button data-copy data-studio="复制当前卡牌" title="复制当前卡牌 · Ctrl / ⌘ D" @click="duplicateObject(current)">复制当前卡牌</button
@@ -2088,6 +2118,7 @@ const dockStyle = computed(() => professional.value ?
           >
             关联阶段 · {{ entry.name }} ↗
           </button>
+        </div>
         </div>
         <div class="galleryBar" v-if="cards.length">
           <button v-if="previousGallery" @click="restoreGallery">← 返回原筛选</button>
@@ -2338,7 +2369,7 @@ const dockStyle = computed(() => professional.value ?
         @board="locate"
         @go="go"
       />
-      <Batch ref="batchEditor"
+      <Batch ref="batchEditor" :library-revision="libraryRevision" @assets="(p)=>showLibrary(p)"
         v-if="doc.tool === 8"
         :d="doc" :plan="pendingCounts.get(doc)"
         :active-id="professional && layout.pane==='card' ? selected : undefined" @inspect="selected=$event"

@@ -394,22 +394,34 @@ fn backup_files(base: &Path, dest: &Path) -> Result<()> {
         }
         Ok(())
     }
-    fs::create_dir_all(dest).map_err(err)?;
+    // Never overwrite an existing (possibly complete) snapshot on a name collision.
+    fs::create_dir_all(dest.parent().ok_or("缺少备份目录")?).map_err(err)?;
+    fs::create_dir(dest).map_err(err)?;
     for name in ["inventory.json", "personal-library.json", "design-resources.json"] {
         let src = base.join(name);
         if src.try_exists().map_err(err)? {
             copy_checked(&src, &dest.join(name), false)?;
         }
     }
-    for name in ["drafts","draft-history"] {
+    // Quarantine holds raw journals, including damaged or non-UTF8 data.
+    // Copy those byte-for-byte, without treating them as live v1 drafts.
+    for name in ["drafts", "draft-history", "draft-quarantine"] {
         let from = base.join(name);
         if !from.try_exists().map_err(err)? { continue; }
+        if !fs::symlink_metadata(&from).map_err(err)?.is_dir() {
+            return Err("无法确认本机资料目录，升级已暂停".into());
+        }
         let draft = name == "drafts";
+        let ext = if name == "draft-quarantine" { "pending" } else { "json" };
         let to = if draft { dest.to_path_buf() } else { dest.join(name) };
         for entry in fs::read_dir(from).map_err(err)? {
             let entry = entry.map_err(err)?;
-            if entry.path().extension().and_then(|e| e.to_str()) == Some("json") {
-                copy_checked(&entry.path(), &to.join(entry.file_name()), draft)?;
+            if entry.path().extension().and_then(|e| e.to_str()) == Some(ext) {
+                let target = to.join(entry.file_name());
+                if !entry.file_type().map_err(err)?.is_file() || target.try_exists().map_err(err)? {
+                    return Err("备份文件类型异常或重名，升级已暂停".into());
+                }
+                copy_checked(&entry.path(), &target, draft)?;
             }
         }
     }
@@ -549,6 +561,70 @@ mod tests {
 #[cfg(test)]
 mod backup_checks {
     use super::*;
+    #[test]
+    fn rollback_snapshot_preserves_card_links_media_history_and_raw_quarantine() {
+        let root = tempfile::tempdir().unwrap();
+        let base = root.path().join("data");
+        let snapshot = root.path().join("backups").join("rollback");
+        let draft = br#"{"version":1,"items":[{"assetLink":{"id":"snow","version":1},"price":4}],"media":{"img":"data:image/png;base64,YQ=="}}"#;
+        let library = br#"[{"name":"snow","media":{},"card":{"id":"snow","version":2}}]"#;
+        let history = br#"[{"locked":true,"data":"exact bytes"}]"#;
+        let raw = b"\xff\x00interrupted journal";
+        let files: [(&str, &str, &[u8]); 4] = [
+            ("drafts/snow.json", "snow.json", draft),
+            ("draft-history/snow.json", "draft-history/snow.json", history),
+            ("personal-library.json", "personal-library.json", library),
+            ("draft-quarantine/bad.pending", "draft-quarantine/bad.pending", raw),
+        ];
+        for (source, _, bytes) in files {
+            atomic(&base.join(source), bytes).unwrap();
+        }
+        atomic(&base.join("draft-quarantine/incomplete.tmp"), b"temp").unwrap();
+        backup_files(&base, &snapshot).unwrap();
+        assert_eq!(fs::read(snapshot.join("COMPLETE")).unwrap(), VERSION.as_bytes());
+        assert!(!snapshot.join("draft-quarantine/incomplete.tmp").exists());
+
+        let mut writes = vec![];
+        let prior = State { current: 7, previous: Some(6) };
+        let failed = switch(
+            6,
+            7,
+            prior,
+            |n, p| { writes.push((n, p)); Ok(()) },
+            |_| Err("old version failed to boot".into()),
+        );
+        assert!(failed.is_err());
+        assert_eq!(writes, vec![(6, Some(7)), (7, Some(6))]);
+        for (source, target, bytes) in files {
+            assert_eq!(fs::read(base.join(source)).unwrap(), bytes);
+            assert_eq!(fs::read(snapshot.join(target)).unwrap(), bytes);
+        }
+        atomic(&base.join("personal-library.json"), b"[]").unwrap();
+        assert!(backup_files(&base, &snapshot).is_err());
+        assert_eq!(fs::read(snapshot.join("personal-library.json")).unwrap(), library.as_slice());
+    }
+
+    #[test]
+    fn failed_snapshot_does_not_publish_an_incomplete_or_ambiguous_backup() {
+        let root = tempfile::tempdir().unwrap();
+        let base = root.path().join("data");
+        let draft = base.join("drafts/snow.json");
+        atomic(&draft, br#"{"version":2}"#).unwrap();
+        let unsupported = root.path().join("unsupported");
+        assert!(backup_files(&base, &unsupported).is_err());
+        assert!(!unsupported.join("COMPLETE").exists());
+
+        // A draft file placed by hand must never overwrite a personal file
+        // with the same name in the existing flat snapshot format.
+        atomic(&draft, br#"{"version":1}"#).unwrap();
+        atomic(&base.join("personal-library.json"), b"[]").unwrap();
+        atomic(&base.join("drafts/personal-library.json"), br#"{"version":1}"#).unwrap();
+        let collision = root.path().join("collision");
+        assert!(backup_files(&base, &collision).is_err());
+        assert!(!collision.join("COMPLETE").exists());
+        assert_eq!(fs::read(collision.join("personal-library.json")).unwrap(), b"[]".as_slice());
+    }
+
     #[test]
     fn checked_backup_includes_history_and_excludes_incomplete_files() {
         let root = std::env::temp_dir().join(format!("studio-backup-{}-{}",std::process::id(),now()));

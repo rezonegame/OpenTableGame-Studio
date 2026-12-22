@@ -1,8 +1,10 @@
+import { archiveStamp, previousRestore, restoreSession } from "./restoreSession.ts";
+import { prefix } from "./draftGroup.ts";
 import { localStorage } from "./storage.ts";
 import { invoke } from "@tauri-apps/api/core";
-import { personal, parseArchive, type Archive, restorePlan } from "./archive";
+import { personal, parseArchive, type Archive } from "./archive";
 import { desktop, flushWrites, saveGroup } from "./io";
-import { versions, restoreHistory } from "./versions";
+import { versions, restoreHistory, flushVersions } from "./versions";
 import type { Draft } from "./model";
 import { inventory, inventoryError } from "./stock";
 
@@ -20,14 +22,6 @@ async function read(k: Key) {
   return native(k)
     ? await invoke<string>("read_" + k)
     : localStorage.getItem(keys[k]);
-}
-async function write(k: Key, data: string | null) {
-  if (native(k))
-    await invoke("write_" + k, {
-      data: data || (k === "resources" ? "{}" : "[]"),
-    });
-  else if (data === null) localStorage.removeItem(keys[k]);
-  else localStorage.setItem(keys[k], data);
 }
 async function state() {
   const raw = {
@@ -59,50 +53,57 @@ export async function backup(docs: Draft[]) {
   parseArchive(raw);
   return raw;
 }
-export async function prepareRestore(a: Archive, space: boolean) {
-  const { raw, data } = await state();
-  const { rows, next, conflicts } = restorePlan(a, data, space);
-  async function commit() {
-    const undo: (() => Promise<unknown>)[] = [];
-    try {
-      for (const row of rows)
-        if (row.history.length) {
-          await restoreHistory(row.doc.id, row.history);
-          undo.push(() => restoreHistory(row.doc.id, [], row.history));
-        }
-      for (const k of Object.keys(keys) as Key[]) {
-        const value = JSON.stringify(next[k]);
-        if (value === JSON.stringify(data[k])) continue;
-        if ((await read(k)) !== raw[k])
-          throw Error("个人资料已更改，请重新选择备份");
-        await write(k, value);
-        undo.push(async () => {
-          if ((await read(k)) !== value) throw Error("资料有新变更");
-          await write(
-            k,
-            raw[k] || (native(k) ? JSON.stringify(data[k]) : raw[k]),
-          );
-        });
-      }
-      const group = rows.map((r) => r.doc);
-      if (group.length) await saveGroup(group);
-      inventory.value = next.stock;
-      inventoryError.value = "";
-      return { group, space: next.space };
-    } catch (e) {
-      let partial = false;
-      for (const revert of undo.reverse())
-        try {
-          await revert();
-        } catch {
-          partial = true;
-        }
-      if (partial)
-        throw Error(
-          "未恢复草稿，部分资料未能回退，请核对个人资料库。" + String(e),
-        );
-      throw e;
-    }
+export async function restoreStatus(a: Archive) {
+  return previousRestore(localStorage, await archiveStamp(a));
+}
+async function inspect() {
+  if (desktop) {
+    type Rows = [string, string, string][];
+    const result = await invoke<Rows | { rows: Rows; pending: unknown }>(
+      "read_drafts", { replay: null },
+    );
+    const rows = Array.isArray(result) ? result : result.rows;
+    return {
+      pending: !Array.isArray(result) && !!result.pending,
+      ids: new Set(rows.map(([id]) => id.toLowerCase())),
+    };
   }
-  return { conflicts, commit };
+  const names = localStorage.keys();
+  return {
+    pending: names.some(k => k.startsWith("otgs.pending.v1:")),
+    ids: new Set(names.filter(k => k.startsWith(prefix)).map(k => k.slice(prefix.length))),
+  };
+}
+
+export async function prepareRestore(
+  a: Archive, space: boolean, startOver = false,
+) {
+  await Promise.all([flushWrites(), flushVersions()]);
+  const { raw, data } = await state();
+  const stamp = await archiveStamp(a);
+  const plan = await restoreSession(a, space, data, raw, {
+    read, inspect, history: versions, putHistory: restoreHistory,
+    storage: localStorage, publish: saveGroup,
+    async replace(k, value, expected) {
+      if (native(k)) {
+        if (await read(k) !== expected) throw Error("个人资料已在其他窗口更改。");
+        await invoke("write_" + k, {
+          data: value || JSON.stringify(data[k]), expected,
+        });
+      } else {
+        if (localStorage.getItem(keys[k]) !== expected) throw Error("个人资料已在其他窗口更改。");
+        if (value === null) localStorage.removeItem(keys[k]);
+        else localStorage.setItem(keys[k], value);
+      }
+    },
+  }, stamp, startOver);
+  async function commit() {
+    const result = typeof globalThis.navigator?.locks?.request === "function"
+      ? await navigator.locks.request(localStorage.name("otgs.restore"), plan.commit)
+      : await plan.commit();
+    inventory.value = result.stock;
+    inventoryError.value = "";
+    return result;
+  }
+  return { ...plan, commit };
 }

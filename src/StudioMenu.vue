@@ -259,7 +259,7 @@ const keywords: Record<string,string> = Object.fromEntries(catalog.map(t=>[t.tit
 const directory=computed(()=>!pageOnly.value && !query.value.trim());
 const resources=computed<Action[]>(()=>[
   {title:"设计资源库",tag:"资料",run:()=>emit("resources")},
-  ...(props.d ? [{title:"个人资料库",tag:"资料",run:()=>emit("library")}] : []),
+  {title:"个人资料库",tag:props.d?"卡牌资产 · 模板 · 图片":"卡牌资产",run:()=>emit("library")},
   {title:"实体库存",tag:"个人配件库",run:()=>emit("inventory")},
 ]);
 const actions = computed(() => {

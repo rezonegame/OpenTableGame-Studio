@@ -22,8 +22,8 @@ import { output } from "./io";
 import Library from "./Library.vue";
 import {editorContext} from "./editorContext";
 import {planCounts,reviewCounts,type QuantityPlan} from "./quantityPlan";
-const props = defineProps<{ d: Draft; activeId?:string; plan?:QuantityPlan }>();
-const emit=defineEmits<{ inspect:[id:string]; edit: [t: Target]; kit: []; card:[p:Piece]; stage:[plan?:QuantityPlan]; confirm:[plan:QuantityPlan] }>();
+const props = defineProps<{ d: Draft; libraryRevision?:number; activeId?:string; plan?:QuantityPlan }>();
+const emit=defineEmits<{ assets:[p?:Piece]; inspect:[id:string]; edit: [t: Target]; kit: []; card:[p:Piece]; stage:[plan?:QuantityPlan]; confirm:[plan:QuantityPlan] }>();
 const all = computed(() => targets(props.d));
 const groupName = ref("");
 function assignGroup() {
@@ -343,6 +343,7 @@ function restore(t: Target) {
       <button @click="stage(-1)">各减 1 张</button>
       <button @click="stage(1)">各加 1 张</button>
       <button v-if="selectedCards.length===1" @click="emit('card',selectedCards[0])">编辑单卡</button>
+      <button v-if="selectedCards.length===1" @click="emit('assets',selectedCards[0])">存入或更新资产</button>
     </div>
   </section>
   <details v-if="selection.some(t=>!('shape' in t))">
@@ -501,7 +502,7 @@ function restore(t: Target) {
       </div></template
     >
   </dialog>
-  <Teleport to="#batchLibrary" defer><Library :d="d" /></Teleport>
+  <Teleport to="#batchLibrary" defer><Library :key="libraryRevision" :d="d"><button @click="emit('assets')">打开卡牌资产库</button></Library></Teleport>
 </template>
 <style scoped>
 select,

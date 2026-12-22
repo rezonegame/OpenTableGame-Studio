@@ -45,3 +45,11 @@ test("Only Windows builds native code, and both deliverables gate publication",(
  assert.match(workflow,/needs: \[desktop, portable\]/);
  assert.match(workflow,/npm run portable/);
 });
+
+test("Main publishes one current release at the existing update URL", () => {
+  assert.match(workflow, /STUDIO_CHANNEL: nightly/);
+  assert.match(workflow, /--prerelease=false --latest /);
+  assert.doesNotMatch(workflow, /--prerelease(?: |$)|--latest=false/);
+  assert.match(workflow, /git\/refs\/tags\/\$tag.*sha="\$GITHUB_SHA"/);
+  assert.doesNotMatch(releasePage("org/studio", "nightly", ""), /预览版|预发布|Nightly/);
+});

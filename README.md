@@ -149,13 +149,13 @@
 
 ## 0.6.2 · 单文件便携版与更新
 
-[下载 Nightly 便携版](https://github.com/rezonegame/OpenTableGame-Studio/releases/download/studio-nightly/Studio-Portable.html)。保存 Studio-Portable.html 后直接用浏览器打开。0.6.1 及更早的 HTML 需要先手动下载新版。
+[下载便携版](https://github.com/rezonegame/OpenTableGame-Studio/releases/download/studio-nightly/Studio-Portable.html)。保存 Studio-Portable.html 后直接用浏览器打开。0.6.1 及更早的 HTML 需要先手动下载新版。
 
 1. 在启动台点「版本与更新 → 检查更新」。默认不联网，可勾选「启动时自动检查更新」。检查只向 GitHub 请求当前通道的公开发布信息，无需账号。
 2. 换文件前点「导出全部草稿」，确认项目包下载成功。它会把当前浏览器中可读取的设计文档和内嵌素材合为一个项目，不保留原项目分组、编辑历史或偏好。需要保留分组时请从「项目与素材」分别导出。
 3. 发现新版后点「下载新版 HTML」。保留旧文件，打开新文件。浏览器可能按路径隔离数据，如看不到原草稿，从「项目与素材 → 导入项目包」恢复。请勿在确认恢复前清除浏览器数据。
 
-发布工作流为 Nightly、Beta、Stable 各自构建并上传 Studio-Portable.html，与桌面升级包独立。官方便携版按构建编号检查更新，本地构建按版本号比较。运行 `python tests/portable_update.py` 可在本地便携版上验证断网、更新提示和项目包恢复。
+发布工作流构建并上传 Studio-Portable.html，与桌面升级包独立。官方便携版按构建编号检查更新，本地构建按版本号比较。运行 `python tests/portable_update.py` 可在本地便携版上验证断网、更新提示和项目包恢复。
 
 ## 0.6.1 · 画板原位编辑
 
@@ -384,8 +384,8 @@
 从 0.1.0 过渡时先导出 JSON，把 0.1.1 或更高版本的程序放在独立位置并启动一次。应用标识未变，同一账户的桌面草稿沿用原目录。浏览器版的草稿要先导出再导入。单文件浏览器版继续手动替换。
 
 1. 关闭编辑文档回到启动台，打开「版本与更新」。初始状态不检查网络。勾选启动检查后只查询所选通道，安装仍需确认。
-2. Nightly 是 main 分支通过测试和两版打包后发布的开发构建。Beta 与 Stable 仅在维护者手动发布后可用。切换通道不会降级。比较顺序为应用版本、构建号。
-3. 离线环境可从 [Nightly 发布页](https://github.com/rezonegame/OpenTableGame-Studio/releases/tag/studio-nightly) 获取对应系统和架构的 `.otgs` 文件，复制到目标设备后点「导入离线包」。无需复制 `.signed`。离线包只接受兼容且更新的已签名版本。
+2. 保留原有 Nightly 通道即可接收 main 的最新发布。比较顺序为应用版本、构建号。
+3. 离线环境可从 [当前发布页](https://github.com/rezonegame/OpenTableGame-Studio/releases/tag/studio-nightly) 获取对应系统和架构的 `.otgs` 文件，复制到目标设备后点「导入离线包」。无需复制 `.signed`。离线包只接受兼容且更新的已签名版本。
 4. 核对说明和通道，关闭其他 Studio 窗口，确认后等待程序重启。请始终使用原始入口启动，保留它和应用数据。新版本未能在 30 秒内读入草稿并响应时，原程序保留。若新版可用但体验有问题，在同一面板点击「回到上一版本」。
 5. 自 0.3.1 起，更新器在启动成功并确认版本后，后台清理早于保留版本的旧程序。只保留当前版和上一次使用的版本，手动回退时两者互换。原始启动入口、草稿、库存与升级备份单独保留。正在下载的新版、校验异常、包含其他文件或被占用的目录可能暂留。
 6. 回退只切换程序，保留当前草稿。更新和回退前复制并校验本地草稿，备份在系统本地数据目录的 `com.rezonegame.opentablegame/versions/backups`。Windows 可从 `%LOCALAPPDATA%` 查找，日常桌面草稿位于 `%APPDATA%/com.rezonegame.opentablegame/drafts`。需要恢复时，先备份当前成果再从备份 JSON 导入副本。外部文件请另行备份。
@@ -394,9 +394,9 @@
 
 ## 发布与验证
 
-- 自动构建限 main。仅改动 `docs/**` 或 `**.md` 的推送跳过自动构建和发布，包括单独修改 `RELEASE.md`。同时改动代码等其他文件仍触发构建。手动发布需在 main 执行 Desktop 工作流并选择通道。仅所有平台均通过才发布。各通道使用独立的滚动预发布页或正式发布页，构建号对应 Desktop 工作流运行编号。
+- 自动构建限 main。仅改动 `docs/**` 或 `**.md` 的推送跳过自动构建和发布，包括单独修改 `RELEASE.md`。同时改动代码等其他文件仍触发构建。手动发布需在 main 执行 Desktop 工作流。两版均通过后更新同一个正式发布页，构建号对应 Desktop 工作流运行编号。
 - 发布作业用仓库密钥 STUDIO_RELEASE_KEY 对平台、说明、版本、大小及 SHA-256 摘要进行 Ed25519 签名。公钥在 src-tauri/update.pub。禁止把私钥放入源码、构建产物或日志。变更公钥需要专门的过渡版本。
-- 不要修改旧版 OpenCard 更新配置指向 Studio。程序、知识资料和模板的更新独立规划，目前更新器只负责桌面主程序。
+- 程序、知识资料和模板的更新独立规划，目前更新器只负责桌面主程序。
 
 ## 开发
 
@@ -413,9 +413,3 @@ npm run portable
 ```
 
 最后一条生成 portable/index.html。Windows 已装 Edge、Python Playwright 与 PyMuPDF 时，可运行 `python tests/offline.py` 验证离线编辑、PDF 尺寸、补打与重新打开。运行 `python tests/flow.py` 验证资源分析和快速原型。运行 `python tests/press.py` 验证双面坐标、出血、裁切线及牌背图片往返保存。运行 `python tests/network.py` 验证笔迹、转移规则、回合回放和试玩记录。
-
-## OpenCard 归档
-
-[0.6.1 离线便携包与校验值](https://github.com/rezonegame/OpenTableGame-Studio/releases/tag/opencard-v0.6.1) · [原始代码](https://github.com/rezonegame/OpenTableGame-Studio/tree/archive/opencard-0.6.1)
-
-旧更新器请勿指向 main。归档发行包已关闭联网更新。保留历史与许可说明。

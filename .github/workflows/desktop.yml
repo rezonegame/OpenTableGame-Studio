@@ -6,17 +6,11 @@ on:
       - 'docs/**'
       - '**.md'
   workflow_dispatch:
-    inputs:
-      channel:
-        description: Release channel
-        type: choice
-        options: [nightly, beta, stable]
-        default: nightly
 env:
   STUDIO_BUILD: ${{ github.run_number }}
-  STUDIO_CHANNEL: ${{ inputs.channel || 'nightly' }}
+  STUDIO_CHANNEL: nightly
 concurrency:
-  group: studio-${{ inputs.channel || 'nightly' }}
+  group: studio-nightly
   cancel-in-progress: false
 permissions:
   contents: read
@@ -103,7 +97,7 @@ jobs:
           node scripts/release-page.mjs > "$RUNNER_TEMP/release-page.md"
           tag="studio-$STUDIO_CHANNEL"
           version=$(node -p "require('./package.json').version")
-          title="OpenTableGame Studio $version · $STUDIO_CHANNEL · build $STUDIO_BUILD"
+          title="OpenTableGame Studio $version · build $STUDIO_BUILD"
           if ! gh release view "$tag" >/dev/null 2>&1; then
             gh release create "$tag" --target "$GITHUB_SHA" --title "$title" --draft --notes-file "$RUNNER_TEMP/release-page.md"
           fi
@@ -111,8 +105,8 @@ jobs:
           cp payload/windows-x86_64 Studio-Windows-x64.exe
           gh release upload "$tag" Studio-Windows-x64.exe payload/Studio-Portable.html --clobber
           gh release upload "$tag" publish/*.signed --clobber
-          if [ "$STUDIO_CHANNEL" = stable ]; then
-            gh release edit "$tag" --title "$title" --draft=false --prerelease=false --latest --notes-file "$RUNNER_TEMP/release-page.md"
-          else
-            gh release edit "$tag" --title "$title" --draft=false --prerelease --latest=false --notes-file "$RUNNER_TEMP/release-page.md"
+          # Keep the built-in update URL and point source downloads to the shipped commit.
+          if gh api "repos/$GITHUB_REPOSITORY/git/ref/tags/$tag" --silent; then
+            gh api --method PATCH "repos/$GITHUB_REPOSITORY/git/refs/tags/$tag" -f sha="$GITHUB_SHA" --silent
           fi
+          gh release edit "$tag" --target "$GITHUB_SHA" --title "$title" --draft=false --prerelease=false --latest --notes-file "$RUNNER_TEMP/release-page.md"

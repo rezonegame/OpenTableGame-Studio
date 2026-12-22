@@ -4,7 +4,7 @@ import { pathToFileURL } from "node:url";
 export function releasePage(repo, channel, notes) {
   if (!/^[\w.-]+\/[\w.-]+$/.test(repo)) throw Error("Invalid repository");
   const channels = {
-    nightly: "Nightly · 预览版",
+    nightly: "当前版本",
     beta: "Beta · 测试版",
     stable: "Stable · 正式版",
   };

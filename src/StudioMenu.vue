@@ -29,7 +29,7 @@ const props = defineProps<{
 const emit = defineEmits<{
   revealControl: [el:HTMLElement]; properties: []; help: []; review: []; objects: [];
   settings:[];assist:[];prototype:[];
-  workspace:[prefs:Prefs, automatic:boolean];resources:[];inventory:[];library:[];
+  workspace:[prefs:Prefs, automatic:boolean];resources:[];inventory:[];library:[];specialty:[category:"parts"|"behavior"];experiment:[];
   go: [n: number];
   open: [d: Draft];
   restore: [d: Draft];
@@ -273,6 +273,14 @@ const actions = computed(() => {
       run:()=>emit("go",i),
     });
     out.push(...resources.value);
+    if(query.value.trim()){
+      const commands:Action[]=[
+        {title:"配件资产",tag:"复用版图 · 标记 · 板块",run:()=>emit("specialty","parts")},
+        {title:"行为资产",tag:"复用机制 · 行动 · 阶段",run:()=>emit("specialty","behavior")},
+      ];
+      if(props.d?.sequence)commands.push({title:"行动试验台",tag:"单独验证 · 资源门槛",run:()=>emit("experiment")});
+      out.push(...commands.filter(v=>!pageActions.value.some(a=>a.title===v.title)));
+    }
     if (props.d)
       out.push(
         { title: "回到启动台", tag: "", run: () => emit("home") },

@@ -1,5 +1,13 @@
 # 技术实施与数据迁移
 
+## 1.5.0 实现位置
+
+- [partAsset.ts](../src/partAsset.ts) 和 [behaviorAsset.ts](../src/behaviorAsset.ts) 分别处理 `otgs.part/1`、`otgs.behavior/1`。用类型专属校验和隔离的预览稿解析依赖，确认后一次写入。配件保留引用、局部覆盖和上版快照。行为按个人或共享作用域显式映射，写成独立的推演配置。
+- [asset.ts](../src/asset.ts) 拒绝混合类型和重复来源。[archive.ts](../src/archive.ts) 恢复副本时重映射来源、历史与引用。作品沿用 v1，库文件与作品各自导出。
+- [actionBench.ts](../src/actionBench.ts) 采用 [engine.ts](../src/engine.ts) 的开局、费用、行动和即时失败判定。只在请求批量试发时启动本地 [worker](../src/actionBench.worker.ts)，不支持时分段运行。两端共用发牌编号和取样策略。保留原单局随机序列。
+- [replay.ts](../src/replay.ts) 从原推演的场景、发牌编号、选择和裁定重建指定步骤。先验证记录和规则快照，再允许试算。历史场景不能写回当前规则。继续旧步骤前检查当前稿与分支上限。
+- [场景测试](../tests/integration150.test.mjs) 覆盖示例、批量试发、备份和导入。[双端演练](../tests/lightkeeper150.py) 导入真实作品、验证历史选择、输出散件与面板 PDF，再导出核对原局。
+
 ## 1.4.0 实现位置
 
 - [牌组引擎](../src/cardSet.ts) 收集指定牌和依赖，预览在暂存区计算。提交时复核目标稿和来源，再对选中行检查张数、模板、媒体与打印尺寸。独立的 `setLink` 保存逐牌来源、修订、基准值和映射。作品仍可单独使用。

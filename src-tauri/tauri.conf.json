@@ -1,6 +1,6 @@
 {
   "productName": "OpenTableGame Studio",
-  "version": "1.4.0",
+  "version": "1.5.0",
   "identifier": "com.rezonegame.opentablegame",
   "build": {
     "beforeDevCommand": "npm run dev",
@@ -19,7 +19,7 @@
       }
     ],
     "security": {
-      "csp": "default-src 'self'; connect-src ipc: http://ipc.localhost; img-src 'self' data: blob:; style-src 'self' 'unsafe-inline'; object-src 'none'; base-uri 'none'",
+      "csp": "default-src 'self'; worker-src 'self' blob:; connect-src ipc: http://ipc.localhost; img-src 'self' data: blob:; style-src 'self' 'unsafe-inline'; object-src 'none'; base-uri 'none'",
       "capabilities": [
         {
           "identifier": "workspace",

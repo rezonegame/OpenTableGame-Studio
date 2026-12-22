@@ -244,6 +244,8 @@ const destination=ref<{anchor:string}>();
 function fromGuide(i:number,anchor?:string){
   guideOpen.value=false;
   if(anchor==="assets"){showLibrary();return}
+  if(anchor==="parts"||anchor==="behavior"){showSpecialty(anchor);return}
+  if(anchor==="experiment"){experiment();return}
   if(anchor==="sets"){showSets();return}
   if(anchor==="idea"){ideaFromSelection();return}
   if(anchor==="knowledge"){showResources(true);return}
@@ -261,7 +263,17 @@ function startTask(tool:number){
 function convertFirst(){ fromObject(doc.value?.items[0]); }
 function showDirectory(){drawer.value="";menu.value?.show()}
 const AssetDesk = defineAsyncComponent(()=>import("./AssetDesk.vue"));
-const assetDesk=ref<{id:string;file?:File;temp?:Draft;sets?:string[]}>();
+type Specialty="parts"|"behavior";
+const assetDesk=ref<{id:string;file?:File;temp?:Draft;sets?:string[];category?:Specialty;focusId?:string;collect?:boolean}>();
+const atlasEditor=ref<{locate(id:string):void}>();
+const sequenceEditor=ref<{locateBehavior(id:string):void}>();
+const ActionBench=defineAsyncComponent(()=>import("./ActionBench.vue"));
+const testingAction=ref<{doc:string;stage:number;action:number}>();
+function experiment(stage=0,action=0){
+  if(doc.value?.sequence)testingAction.value={doc:doc.value.id,stage,action};
+  else if(doc.value)go(11);
+  else startTask(11);
+}
 const libraryRevision=ref(0);
 function showLibrary(p?:Piece, file?:File){
   const temp=doc.value ? undefined : create(1);
@@ -273,6 +285,41 @@ function showLibrary(p?:Piece, file?:File){
 function showSets(ids:string[]=[],file?:File){
   showLibrary(undefined,file);
   if(assetDesk.value)assetDesk.value.sets=ids;
+}
+function showSpecialty(category:Specialty,focusId?:string,file?:File,collect=false){
+  showLibrary(undefined,file);
+  const desk=assetDesk.value!;
+  desk.category=category;
+  desk.focusId=focusId;
+  desk.collect=collect;
+}
+async function applySpecialty(category:Specialty,message:string,id?:string){
+  const d=assetDesk.value?.temp??doc.value;
+  if(!d)return;
+  const parts=category==="parts";
+  const tool=parts?7:11;
+  if(assetDesk.value?.temp){
+    if(d.title==="从资产新建")d.title=parts?d.atlas?.tiles[0]?.title||"新配件":d.sequence?.phases[0]?.name||"新机制";
+    d.tool=tool;
+    open(d);
+  }else{
+    journal();
+    if(d.tool!==tool)go(tool);
+  }
+  closeLibrary();
+  if(id){
+    if(parts)tileId.value=id;
+    else {
+      const [stage,action]=id.split(":").map(Number);
+      if(Number.isInteger(stage)&&Number.isInteger(action))targetMove.value={stage,action};
+    }
+    await nextTick();
+    if(doc.value?.id===d.id){
+      if(parts)atlasEditor.value?.locate(id);
+      else sequenceEditor.value?.locateBehavior(id);
+    }
+  }
+  notice.value=message;
 }
 function closeLibrary(){
   assetDesk.value=undefined;
@@ -1378,6 +1425,8 @@ async function load(e: Event) {
       importFile.value=file;
       if(data.format==="otgs.archive/1") backupOpen.value=true;
       else projects.value=true;
+    } else if(data?.format==="otgs.part/1" || data?.format==="otgs.behavior/1"){
+      showSpecialty(data.format==="otgs.part/1"?"parts":"behavior",undefined,file);
     } else if(data?.format==="otgs.card-set/1"){
       showSets([],file);
     } else if(data?.format==="otgs.card/1"){
@@ -1818,10 +1867,16 @@ const dockStyle = computed(() => professional.value ?
     @collect="fromChecklist"
   />
   <AssetDesk v-if="assetDesk" :d="doc ?? assetDesk.temp!" :docs="docs" :origin="assetDesk.id" :sets="assetDesk.sets" :file="assetDesk.file" :blank="!!assetDesk.temp"
+    :category="assetDesk.category" :focus-id="assetDesk.focusId" :collect="assetDesk.collect" @applied="applySpecialty"
     @checkpoint="journal()" @close="closeLibrary" @done="assetDone" />
+  <ActionBench v-if="doc?.sequence && testingAction && testingAction.doc===doc.id" :d="doc" :initial="testingAction"
+    @close="testingAction=undefined"
+    @edit="(s,a)=>{testingAction=undefined;editMove(s,a)}"
+    @transfer="text=>{testingAction=undefined;fromText('来自行动试验台',text,'待验证问题')}"
+    @save="(s,a)=>{testingAction=undefined;showSpecialty('behavior',s+':'+a,undefined,true)}" />
   <Inventory headless ref="inventoryPanel"/>
   <StudioMenu :automatic="!useDefault" @workspace="applySpace" @resources="showResources()" @prototype="ideaFromSelection()"
-    @inventory="inventoryPanel?.open()" @library="showLibrary"
+    @inventory="inventoryPanel?.open()" @library="showLibrary()" @specialty="showSpecialty" @experiment="experiment()"
     @reveal-control="revealControl" @properties="showProperties" @review="review=true" @objects="shelf=true" @help="help" :enabled="enabled" @settings="showAssistant(true)" @assist="showAssistant()"
     ref="menu"
     :prefs="prefs"
@@ -2113,7 +2168,7 @@ const dockStyle = computed(() => professional.value ?
         </button>
       </div>
       <TrialPath v-if="[9,3,10,5].includes(doc.tool)" :d="doc" @go="go" @locate="locate" />
-      <SequencePanel @transfer="(title,text)=>conversion={label:'来自机制编排 · '+title,title,text,to:'新增卡牌'}" @section="sequenceTab=$event" @compare="compareOpen=true"
+      <SequencePanel ref="sequenceEditor" @assets="id=>showSpecialty('behavior',id)" @experiment="experiment" @transfer="(title,text)=>conversion={label:'来自机制编排 · '+title,title,text,to:'新增卡牌'}" @section="sequenceTab=$event" @compare="compareOpen=true"
         v-if="doc.tool === 11" @checkpoint="journal()" @write-rules="(index)=>{writtenIndex=index;ruleMode=0;go(2)}"
         :target="targetMove" :destination="destination"
         :d="doc"
@@ -2365,7 +2420,8 @@ const dockStyle = computed(() => professional.value ?
         </div></template
       >
       <template v-if="doc.tool === 3"
-        ><Analysis :d="doc" @checkpoint="journal()" @go="go" /><Extensions :d="doc" /><FlowLab @checkpoint="journal()" @go="go"
+        ><button v-if="doc.sequence" class="actionTest" data-studio="行动试验台" @click="experiment()">行动试验台 · 单独验证一条行动</button>
+        <Analysis :d="doc" @checkpoint="journal()" @go="go" /><Extensions :d="doc" /><FlowLab @checkpoint="journal()" @go="go"
           :inspect="inspect"
           :d="doc"
           @edit="locate"
@@ -2427,7 +2483,7 @@ const dockStyle = computed(() => professional.value ?
         @kit="go(4)"
         @edit="(t) => (editing = t)"
       />
-      <Atlas
+      <Atlas ref="atlasEditor" @assets="id=>showSpecialty('parts',id)"
         @layout="(t) => (editing = t)"
         v-if="doc.tool === 7 && doc.atlas"
         :d="doc"

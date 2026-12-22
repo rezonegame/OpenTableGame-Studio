@@ -141,7 +141,9 @@ export function restorePlan(
     projects = new Map<string, string>(),
     stock = new Map<string, string>(),
     assets = new Map<string, string>(),
-    sets = new Map<string, string>();
+    sets = new Map<string, string>(),
+    parts = new Map<string, string>(),
+    behaviors = new Map<string, string>();
   function id(map: Map<string, string>, key: string) {
     if (!map.has(key)) map.set(key, makeId());
     return map.get(key)!;
@@ -157,6 +159,9 @@ export function restorePlan(
       if (p.reference) p.reference.doc = id(docs, p.reference.doc);
       if (p.setLink) p.setLink.id = sets.get(p.setLink.id) ?? p.setLink.id;
       if (p.assetLink) p.assetLink.id = assets.get(p.assetLink.id) ?? p.assetLink.id;
+    }
+    for (const tile of d.atlas?.tiles ?? []) {
+      if(tile.partLink)tile.partLink.id=parts.get(tile.partLink.id)??tile.partLink.id;
     }
     for (const s of d.setup?.supplies ?? [])
       if (s.stockId) s.stockId = id(stock, s.stockId);
@@ -175,6 +180,8 @@ export function restorePlan(
   const conflicts: string[] = [];
   const occupied = new Set(next.library.flatMap(r=>r.card?[r.card.id]:[]));
   const occupiedSets = new Set(next.library.flatMap(r=>r.set?[r.set.id]:[]));
+  const occupiedParts = new Set(next.library.flatMap(r=>r.part?[r.part.id]:[]));
+  const occupiedBehaviors = new Set(next.library.flatMap(r=>r.behavior?[r.behavior.id]:[]));
   const restored = new Set(a.rows.map(r=>r.doc.id));
   for (const entry of incoming.library) {
     const r = structuredClone(entry);
@@ -200,6 +207,26 @@ export function restorePlan(
         if (r.previousSet) r.previousSet.set.id=r.set.id;
       }
       occupiedSets.add(r.set.id);
+    } else if (r.part) {
+      const source=r.part.source;
+      if(restored.has(source.doc))source.doc=id(docs,source.doc);
+      if(r.previousPart)r.previousPart.part.source.doc=source.doc;
+      if(known.has(JSON.stringify(r)))continue;
+      if(occupiedParts.has(r.part.id)){
+        conflicts.push("配件已另存 · "+r.name);
+        r.part.id=id(parts,r.part.id);
+        if(r.previousPart)r.previousPart.part.id=r.part.id;
+      }
+      occupiedParts.add(r.part.id);
+    } else if (r.behavior) {
+      const source=r.behavior.source;
+      if(restored.has(source.doc))source.doc=id(docs,source.doc);
+      if(known.has(JSON.stringify(r)))continue;
+      if(occupiedBehaviors.has(r.behavior.id)){
+        conflicts.push("行为已另存 · "+r.name);
+        r.behavior.id=id(behaviors,r.behavior.id);
+      }
+      occupiedBehaviors.add(r.behavior.id);
     } else if (known.has(JSON.stringify(r))) continue;
     next.library.push(r);
   }

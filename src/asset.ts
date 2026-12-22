@@ -1,3 +1,5 @@
+import { validPart, type PartAsset, type PartEntry } from "./partAsset.ts";
+import { validBehavior, type BehaviorAsset } from "./behaviorAsset.ts";
 import { validSet, type CardSet, type SetEntry } from "./cardSet.ts";
 import { libraryValid } from "./layout.ts";
 import { validCardAsset, type CardAsset, type CardEntry } from "./cardAsset.ts";
@@ -11,9 +13,12 @@ export type Entry = {
   card?: CardAsset;
   set?: CardSet;
   previousSet?: SetEntry;
+  part?: PartAsset;
+  previousPart?: PartEntry;
+  behavior?: BehaviorAsset;
 };
 export function useAsset(d: Draft, r: Entry) {
-  if(r.card || r.set) throw Error("请在卡牌资产库中选择复制或引用。");
+  if(r.card || r.set || r.part || r.behavior) throw Error("请在个人资料库中选择对应的资产类型。");
   const ids = new Map<string, string>();
   for (const [k, url] of Object.entries(r.media)) {
     d.media ??= {};
@@ -38,10 +43,31 @@ export function useAsset(d: Draft, r: Entry) {
 }
 
 export function validEntries(input:unknown):input is Entry[] {
-  const ids=new Set<string>(),sets=new Set<string>();
+  const ids=new Set<string>(),sets=new Set<string>(),parts=new Set<string>(),behaviors=new Set<string>();
   return Array.isArray(input) && input.every((r:Entry)=>{
     if(!r || typeof r.name!=="string" || !r.media ||
       !libraryValid({media:r.media,templates:r.template?[r.template]:[]} as Draft)) return false;
+    // A single entry has one material type. Reject mixed files before
+    // they reach a renderer or a restore that would choose just one key.
+    if([r.part,r.behavior,r.card,r.set,r.template].filter(v=>v!==undefined).length>1) return false;
+    if((r.previousSet!==undefined && !r.set)||(r.previousPart!==undefined && !r.part))return false;
+    if(r.behavior!==undefined){
+      if(!r.name.trim()||!validBehavior(r.behavior,r.media)||behaviors.has(r.behavior.id))return false;
+      behaviors.add(r.behavior.id);
+      return true;
+    }
+    if(r.part!==undefined){
+      if(!r.name.trim()||!validPart(r.part,r.media)||parts.has(r.part.id))return false;
+      if(r.previousPart!==undefined){
+        const old=r.previousPart;
+        if(!old || typeof old.name!=="string" || !old.name.trim() ||
+           Object.keys(old).some(k=>!["name","media","part"].includes(k)) ||
+           !validPart(old.part,old.media) || old.part.id!==r.part.id ||
+           old.part.source.doc!==r.part.source.doc || old.part.version>=r.part.version)return false;
+      }
+      parts.add(r.part.id);
+      return true;
+    }
     if(r.previousSet!==undefined) {
       const old=r.previousSet;
       if(!r.set || !old || typeof old.name!=="string" || !old.name.trim() ||

@@ -59,7 +59,7 @@ export async function compareProfiles(
     n = 0;
   for (const row of rows) {
     if (!row.game || row.warnings.length) continue;
-    const batch = survey(row.game, seed, count, policy);
+    const batch = survey(row.game, seed, count, policy, "spread");
     for (let i = 0; i < count; i++) {
       if (cancelled()) return;
       batch.run(i);

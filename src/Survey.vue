@@ -8,6 +8,7 @@ const props = defineProps<{ d: Draft; c: Scenario; invalid: boolean }>();
 const emit = defineEmits<{
   replay: [run: { seed: number; choices: number[] }];
 }>();
+const sampling = ref<"spread"|"sequential">("spread");
 const policy = ref<Policy>("random"),
   count = ref(100),
   seed = ref(42),
@@ -17,7 +18,7 @@ const policy = ref<Policy>("random"),
 const result = shallowRef<ReturnType<ReturnType<typeof survey>["summary"]>>();
 const pct = (v: number) => (v * 100).toFixed(1) + "%";
 const key = computed(() =>
-  JSON.stringify([props.c, policy.value, count.value, seed.value]),
+  JSON.stringify([props.c, policy.value, count.value, seed.value, sampling.value]),
 );
 let token = 0;
 function stop() {
@@ -41,6 +42,7 @@ async function run() {
     seed.value,
     count.value,
     policy.value,
+    sampling.value,
   );
   progress.value = 0;
   busy.value = true;
@@ -70,7 +72,7 @@ const inputs = computed(() =>
     props.c.players + " 人",
     count.value + " 局",
     policy.value === "random" ? "随机合法行动" : "首项优先",
-    "种子 " + seed.value,
+    (sampling.value==="spread"?"分散取样":"连续编号")+" · 起始种子 " + seed.value,
     props.c.rotate ? "轮换先手" : "固定先手",
     "价格 " + props.d.price,
   ].join(" · "),
@@ -174,7 +176,14 @@ async function download() {
       可以直接点「运行批量试算」。所有玩家用同一种方式选行动。先看不同座位的结果，再看哪个阶段最常没有可选行动。软件只执行你编排的效果，不会自动理解卡面文字。
     </p>
     <details class="plainHelp"><summary>策略、种子和获胜份额是什么意思？</summary>
-    <p>随机合法行动会从能做的事里随机选一个。按行动顺序优先会选列表中第一个能做的行动。相同规则、策略和种子可以复测。</p>
+    <p>随机合法行动会从能做的事里随机选一个。按行动顺序优先会选列表中第一个能做的行动。从起始种子分散取样，保持规则、策略和起始种子不变即可复测这批对局。</p>
+    <label>发牌编号取样
+      <select v-model="sampling" aria-label="发牌编号取样">
+        <option value="spread">分散取样</option>
+        <option value="sequential">连续编号 · 复测 1.4 及以前的结果</option>
+      </select>
+    </label>
+    <p>相邻编号可能发出相似的起手牌。对照历史结果时，请采用与原试算相同的取样方式。</p>
     <p>获胜份额按全部试算局数计算。两人并列第一时，各记半局。没有可选行动会自动跳过，必须执行的阶段会停住。</p></details>
     <div class="actions">
       <select v-model="policy" aria-label="试算策略">
@@ -182,6 +191,7 @@ async function download() {
         <option value="priority">按行动顺序优先</option></select
       ><Qty v-model="count" :min="1" :max="500">试算局数</Qty
       ><Qty v-model="seed" :min="1" :max="999999">起始种子</Qty>
+      <small v-if="sampling==='sequential'">沿用旧版连续编号</small>
       <button v-if="busy" @click="stop">
         停止 · {{ progress }} / {{ count }}</button
       ><button v-else class="primary" @click="run" :disabled="invalid">

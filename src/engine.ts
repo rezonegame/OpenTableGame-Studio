@@ -156,7 +156,7 @@ function list<T>(a: T[], limit: number, test: (x: T) => boolean) {
     a.every((x) => x != null && test(x))
   );
 }
-function validTrace(r: Trace) {
+export function validTrace(r: Trace) {
   return (
     !!r &&
     str(r.key) &&
@@ -512,6 +512,13 @@ export type Obstruction = {
   phase: number; action: number; reason: string; count: number;
   seed: number; round: number; player: number;
 };
+export type ActionCheck = { label: string; detail: string; ok: boolean };
+// Only the on-demand inspector asks for this data. Survey runs keep their fast path.
+export type Inspection = {
+  visit?: (round: number, phase: number, actor: number, choice: number) => void;
+  checks?: ActionCheck[][];
+  lastOnly?: boolean;
+};
 export function simulate(
   c: Scenario,
   seed: number,
@@ -519,6 +526,7 @@ export function simulate(
   policy?: Policy,
   bonus?: number[],
   obstacles?: Map<string, Obstruction>,
+  inspection?: Inspection,
 ) {
   let round = 1,
     phaseIndex = 0,
@@ -564,8 +572,17 @@ export function simulate(
     );
   const scores = () => Array.from({ length: c.players }, (_, i) => score(i));
   const log: string[] = [];
-  function reason(m: Move, all?: string[]) {
+  function reason(m: Move, all?: string[], checks?: ActionCheck[]) {
     const hand = hands[actor()];
+    if (checks && m.play) checks.push({
+      label: "指定手牌", ok: hand.includes(m.play),
+      detail: (hand.includes(m.play) ? "持有" : "缺少") + "「" +
+        (deck?.cards.find(v=>v.id===m.play)?.name ?? "缺失卡牌") + "」",
+    });
+    if (checks && c.hand && m.draw===c.hand.pile) {
+      const size=hand.length - (m.play ? 1 : 0) + m.amount;
+      checks.push({label:"手牌上限", ok:size<=c.hand.limit, detail:"行动后 "+size+" 张，最多 "+c.hand.limit+" 张"});
+    }
     if (m.play && !hand.includes(m.play)) {
       if(!all) return "手中没有这张牌";
       all.push("缺少指定手牌");
@@ -584,6 +601,15 @@ export function simulate(
       if (i === undefined) return "资源已删除";
       const r = c.resources[i],
         v = slots[i][r.shared ? 0 : actor()];
+      if(checks){
+        const need=Math.max(e.min,-e.delta), next=v+e.delta;
+        const limit=r.limit ? "，上限 "+r.limit : "";
+        const short=v<need ? "，还差 "+(need-v) : "";
+        const over=r.limit && next>r.limit ? "，超出 "+(next-r.limit) : "";
+        checks.push({ label:(r.shared?"全桌 · ":"")+r.name,
+          ok:v>=need && !over,
+          detail:"当前 "+v+"，至少 "+need+short+(short||over?"。预计 ":"。变化后 ")+next+limit+over });
+      }
       if (v < e.min || v + e.delta < 0)
       {
         if(!all) return r.name + " 还差 " + (Math.max(e.min, -e.delta) - v);
@@ -596,14 +622,14 @@ export function simulate(
     }
     if (m.draw) {
       const p = piles.find((v) => v.name === m.draw);
-      if (
-        !p ||
-        p.left +
-          (c.recycle?.includes(m.draw)
-            ? p.discarded + (m.play && deck === p ? 1 : 0)
-            : 0) <
-          m.amount
-      )
+      const recycled = p && c.recycle?.includes(m.draw)
+        ? p.discarded + (m.play && deck===p ? 1 : 0) : 0;
+      const enough=!!p && p.left+recycled>=m.amount;
+      if(checks)checks.push({
+        label:m.draw+" · 抽牌", ok:enough,
+        detail:"需 "+m.amount+" 张，余 "+(p?.left??0)+" 张"+(recycled?"，可洗回 "+recycled+" 张":""),
+      });
+      if (!enough)
         return m.draw + " 余牌不足";
     }
     return "";
@@ -682,6 +708,8 @@ export function simulate(
       invalid = true;
       break;
     }
+    inspection?.visit?.(round,phaseIndex,actor(),choice);
+    const record=!policy && (!inspection?.lastOnly || step===choices.length-1);
     visits[phaseIndex]++;
     const player = actor(),
       cards: string[] = [];
@@ -709,7 +737,7 @@ export function simulate(
         (c.resources[rewardIndex].limit || Infinity) - reward[win.player],
       );
       reward[win.player] += gain;
-      if (!policy)
+      if (record)
         log.push(
           "第 " +
             round +
@@ -744,7 +772,7 @@ export function simulate(
             0,
             Math.min(resource.limit || Infinity, old + t.delta),
           );
-          if (!policy)
+          if (record)
             cards.push(resource.name + " " + old + "→" + slots[ri][who]);
         }
       }
@@ -763,18 +791,18 @@ export function simulate(
             pile.discard.fill(0);
             pile.left = pile.discarded;
             pile.discarded = 0;
-            if (!policy) cards.push("洗回 " + pile.name);
+            if (record) cards.push("洗回 " + pile.name);
           }
           const j = take(pile);
           if (pile === deck) hands[player].push(pile.cards[j].id);
           else {
-            if (!policy) cards.push(pile.cards[j].name);
+            if (record) cards.push(pile.cards[j].name);
             discard(pile, j);
           }
         }
       }
     }
-    if (!policy && !phase.bid)
+    if (record && !phase.bid)
       log.push(
         "第 " +
           round +
@@ -843,6 +871,11 @@ export function simulate(
           .map((v, i) => "P" + (i + 1) + " " + (v > 0 ? "+" : "") + v)
           .join(" / "),
     );
+  if(inspection?.checks) for(const m of c.phases[phaseIndex]?.moves ?? []){
+    const checks: ActionCheck[]=[];
+    reason(m,[],checks);
+    inspection.checks.push(checks);
+  }
   return {
     hands,
     failure,
@@ -867,12 +900,19 @@ export function simulate(
   };
 }
 
+// Neighboring LCG seeds often deal the same first card. Walk the seed space
+// with a coprime stride, keeping the first deal and all stored traces intact.
+export function sampleSeed(first:number,index:number) {
+  return ((first-1 + index*104729) % 999999) + 1;
+}
+
 // Batch runs share the exact same legality, turn and draw logic as manual replay.
 export function survey(
   c: Scenario,
   seed: number,
   count: number,
   policy: Policy,
+  sampling: "sequential" | "spread" = "sequential",
 ) {
   const scores = Array<number>(c.players).fill(0),
     wins = [...scores],
@@ -888,7 +928,7 @@ export function survey(
     example: { seed: number; choices: number[] } | undefined;
   const obstacles=new Map<string,Obstruction>();
   function run(i: number) {
-    const n = ((seed - 1 + i) % 999999) + 1,
+    const n = sampling==="spread"?sampleSeed(seed,i):((seed-1+i)%999999)+1,
       g = simulate(c, n, [], policy, undefined, obstacles);
     if (g.invalid || !g.done)
       throw Error("单局超过 4096 步，请减少玩家数或阶段数");

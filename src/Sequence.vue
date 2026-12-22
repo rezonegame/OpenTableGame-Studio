@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import Routes from "./Routes.vue";
 import { ruleCopy, ruleTargets, rulePatch } from "./handoff";
-import { ref, computed, watch, nextTick, onBeforeUnmount } from "vue";
+import { ref, computed, watch, nextTick, onBeforeUnmount, defineAsyncComponent } from "vue";
 import { editorContext } from "./editorContext";
 import { resolved, type Draft } from "./model";
 import {
@@ -29,7 +29,9 @@ const props = defineProps<{
   destination?: {anchor:string};
   target?: { stage: number; action: number };
 }>();
-const emit = defineEmits<{ transfer:[string,string];section:[number]; compare:[]; go: [number]; checkpoint: []; writeRules: [number] }>();
+const Replay=defineAsyncComponent(()=>import("./Replay.vue"));
+const inspector=ref<"review"|"check">();
+const emit = defineEmits<{ assets:[origin?:string];experiment:[stage:number,action:number];transfer:[string,string];section:[number]; compare:[]; go: [number]; checkpoint: []; writeRules: [number] }>();
 const s = computed(() => props.d.sequence),
   c = computed(() => s.value && scenario(props.d, s.value));
 const errors = computed(() => (c.value ? concerns(c.value) : []));
@@ -60,6 +62,21 @@ function locate(key:string){
   const node=document.querySelector<HTMLElement>('.seq [data-jump="'+key+'"]');
   node?.focus({preventScroll:true});node?.scrollIntoView({block:"center"});
  });
+}
+function locateBehavior(origin:string){
+ const [stage,action]=origin.split(":").map(Number);
+ if(!Number.isInteger(stage) || !stages.value[stage])return;
+ step.value=stage;
+ tab.value=0;
+ pendingGuide.value="";
+ const hasMove=Number.isInteger(action)&&stages.value[stage].moves[action];
+ editIndex.value=hasMove?action:0;
+ locate(hasMove?"action"+action:"moves");
+}
+defineExpose({locateBehavior});
+function assets(){
+ const stage=tab.value===2 && game.value?game.value.phaseIndex:index.value;
+ emit("assets",stages.value[stage]?stage+":"+(stage===index.value?editIndex.value:0):undefined);
 }
 function route(){
  const key=pendingGuide.value;
@@ -173,6 +190,18 @@ function undo() {
   status.value = "";
   handoff.value = false;
   bonus.value = [];
+}
+function continueFrom(name:string){
+  inspector.value=undefined;
+  bonus.value=[];
+  handoff.value=!!game.value?.submitted;
+  status.value="已保留「"+name+"」。可在推演分支中找回，或撤销本次操作。";
+}
+function inspectAction(i:number) {
+  inspector.value=undefined;
+  emit("checkpoint");
+  choose(i);
+  emit("checkpoint");
 }
 function confirmScore() {
   if (!game.value?.pending) return;
@@ -328,6 +357,7 @@ async function report() {
       <div class="actions">
         <button data-studio="试用交易机制" class="primary" @click="init(true)">试用交易机制</button
         ><button data-studio="从空白编排" @click="init(false)">从空白编排</button>
+        <button @click="assets">行为资产</button>
       </div>
     </section>
     <template v-else-if="c">
@@ -337,6 +367,7 @@ async function report() {
           <span>{{ s.phases.length }} 阶段 · {{ s.resources.length }} 资源</span>
           <span v-if="c.hand">{{c.hand.pile}} · 每人 {{c.hand.start}} 张</span>
         </div>
+        <button data-studio="行为资产" @click="assets">行为资产</button>
         <button @click="emit('go', 6)">调整开局</button
         ><button data-studio="对照开局方案" v-if="d.setup" @click="emit('compare')">对照开局方案</button><button :disabled="linkedIndex===undefined && !!errors.length" @click="link">
           {{
@@ -490,8 +521,9 @@ async function report() {
             </button>
           </div>
           <section
-            class="studioBox"
+            class="studioBox actionEdit"
             v-for="(m, i) in active.moves"
+            @focusin="editIndex=i"
             :key="i"
             v-show="!compactMoves || i === editIndex"
           >
@@ -499,7 +531,8 @@ async function report() {
               <input :data-jump="'action'+i" aria-label="行动名称" v-model="m.name" /><span>{{
                 effectText(c, c.phases[index].moves[i])
               }}</span
-              ><button @click="emit('transfer',m.name,effectText(c,c.phases[index].moves[i]))">转化行动</button><button
+              ><button @click="emit('experiment',index,i)">单独验证</button>
+              <button @click="emit('transfer',m.name,effectText(c,c.phases[index].moves[i]))">转化行动</button><button
                 :disabled="active.moves.length >= 32"
                 @click="duplicate(m)"
               >
@@ -743,11 +776,16 @@ async function report() {
         <div class="bar seedBar">
           <Qty v-model="seed" :min="1" :max="999999">下局随机种子</Qty>
           <button class="primary" :disabled="!!errors.length" @click="start">
-            {{ run ? "重新推演" : "开始推演" }}</button
-          ><small>种子是洗牌用的编号。保持编号、配置和行动相同，就能重现抽牌顺序。</small>
+            {{ run ? "重新推演" : "开始推演" }}</button>
+          <button v-if="game && !game.invalid && (!game.done || game.stalled) && !(bidPhase && handoff)" @click="inspector='check'">行动验证</button>
+          <button v-if="run" @click="inspector='review'">局内回放</button>
+          <small>种子是洗牌用的编号。保持编号、配置和行动相同，就能重现抽牌顺序。</small>
         </div>
+        <Replay v-if="run && inspector" :s="s" :c="c" :initial="inspector"
+          @checkpoint="emit('checkpoint')" @fork="continueFrom" @act="inspectAction" @close="inspector=undefined" />
+        <p v-if="status" role="status" class="ruling">{{status}}</p>
         <p class="warn" v-if="changed">
-          {{changeSummary}}旧推演已暂停。恢复原参数可继续，也可以重新推演。
+          {{changeSummary}}旧推演已暂停。可以打开「局内回放」查看旧规则下的过程，恢复原参数可继续，也可以重新推演。
         </p>
         <p class="warn" v-if="game?.invalid">推演步骤不匹配，请重新推演。</p>
         <template v-if="game && !game.invalid && run">
@@ -895,7 +933,6 @@ async function report() {
             :scores="game.scores"
             @resume="resume"
           />
-          <p role="status">{{ status }}</p>
           <details v-if="game.log.length > 1">
             <summary>
               近期记录 · {{ game.log.length }} 条，导出可查看全部
@@ -917,6 +954,10 @@ async function report() {
   </div>
 </template>
 <style scoped>
+.seedBar>small {flex:1 1 245px}
+.seq .actionEdit .bar:first-child input {min-width:0;flex:1 1 125px}
+.seq .actionEdit .bar:first-child {row-gap:6px}
+.seq .actionEdit .bar:first-child span {min-width:105px}
 .copyDialog {
   width: min(580px, 94vw);
   max-height: 90dvh;

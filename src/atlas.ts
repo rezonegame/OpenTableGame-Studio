@@ -25,7 +25,24 @@ export type Placement = {
   h: number;
 };
 export type Free = { width: number; height: number; objects: Placement[] };
+// The comparison baseline holds scalar or serialized field values in the local
+// namespace. It never needs access to the library or a second copy of an image.
+export type PartLink = {
+  id: string;
+  item: string;
+  version: number;
+  base: Record<string,string>;
+  mapping?: Record<string,string>;
+};
+function validPartLink(v: PartLink) {
+  const id=(x:string)=>typeof x==="string"&&!!x&&!(x in Object.prototype);
+  const record=(x:Record<string,string>)=>!!x && typeof x==="object" && !Array.isArray(x)
+    && Object.entries(x).every(([k,v])=>id(k)&&typeof v==="string");
+  return !!v && id(v.id) && id(v.item) && Number.isSafeInteger(v.version) && v.version>0 &&
+    record(v.base) && (v.mapping===undefined || record(v.mapping));
+}
 export type Tile = {
+  partLink?: PartLink;
   part?: Part;
   perPlayer?: boolean;
   cut?: boolean;
@@ -323,6 +340,7 @@ export function validAtlas(a: Atlas | undefined) {
     if (
       !t ||
       !validBase(t.baseline) ||
+      (t.partLink !== undefined && !validPartLink(t.partLink)) ||
       (t.part !== undefined &&
         (typeof t.part !== "string" ||
           !Object.hasOwn(parts, t.part) ||

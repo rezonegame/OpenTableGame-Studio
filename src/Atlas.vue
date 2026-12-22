@@ -21,6 +21,7 @@ import type { Draft } from "./model";
 import Qty from "./Qty.vue";
 const props = defineProps<{ d: Draft; initial: string }>();
 const emit = defineEmits<{
+  assets: [id?:string];
   layout: [t: Tile];
   kit: [];
   source: [id: string];
@@ -31,7 +32,7 @@ const brushes=ref({...saved?.brushes});
 const partId=ref(props.initial && props.initial!=="@free" ? props.initial : saved?.part);
 const shape = ref<Shape>(
   a.value.tiles.find((t) => t.id === props.initial)?.shape ??
-    saved?.shape ?? a.value.tiles[0]?.shape ??
+    saved?.shape ?? a.value.tiles.find(t=>!t.part)?.shape ??
     "square",
 );
 const list = computed(() =>
@@ -43,8 +44,11 @@ const selected = computed(
   () => list.value.find((t) => t.id === id.value) ?? list.value[0],
 );
 const cells = computed(() => a.value[shape.value]);
+// A standalone panel or token set has no grid to edit. Keep any explicit
+// destination and the user's last view ahead of this first-open default.
+const partsOnly = !!a.value.free && a.value.tiles.length > 0 && a.value.tiles.every(t=>t.part);
 const free = ref(
-  (!props.initial && !!saved?.free) || props.initial === "@free" ||
+  (!props.initial && (saved?.free ?? partsOnly)) || props.initial === "@free" ||
     !!a.value.tiles.find((t) => t.id === props.initial)?.part,
 );
 const counts=computed(()=>placedCounts(cells.value));
@@ -188,10 +192,27 @@ function style(i: number) {
 function add(copy = false) {
   const t = tile(shape.value);
   if (copy && selected.value) Object.assign(t, JSON.parse(JSON.stringify(selected.value)), {id:t.id});
+  delete t.partLink;
   a.value.tiles.push(t);
   id.value = t.id;
   erase.value = false;
 }
+const activePart=computed(()=>free.value?
+  (a.value.tiles.find(t=>t.id===partId.value)??a.value.tiles[0]):selected.value);
+const freeKey=ref(0);
+function locate(key:string){
+  const t=a.value.tiles.find(t=>t.id===key);
+  if(!t)return;
+  if(t.part){
+    partId.value=t.id;
+    free.value=true;
+    freeKey.value++;
+  }else{
+    changeShape(t.shape);
+    id.value=t.id;
+  }
+}
+defineExpose({locate});
 function remove() {
   const t = selected.value;
   if (!t || !confirm("移除此板块并清空它在版图中的所有位置？")) return;
@@ -213,9 +234,10 @@ function remove() {
     ><button data-studio="自由版图与配件" :aria-pressed="free" @click="free = true">
       自由版图与配件</button
     ><button data-studio="新建板块" v-if="!free" @click="add()">＋ 新建板块</button
+    ><button data-studio="配件资产" @click="emit('assets',activePart?.id)">配件资产<span v-if="activePart?.partLink"> · v{{ activePart.partLink.version }}</span></button
     ><button data-studio="查看制作清单" @click="emit('kit')">查看制作清单 ↗</button>
   </div>
-  <FreeBoard
+  <FreeBoard :key="freeKey"
     v-if="free"
     :d="d"
     :initial="partId || ''" @selected="partId=$event"

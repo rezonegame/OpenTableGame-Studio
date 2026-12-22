@@ -10,12 +10,17 @@ import Glyph from "./Glyph.vue";
 import FacePreview from "./FacePreview.vue";
 
 const CardSets=defineAsyncComponent(()=>import("./CardSets.vue"));
-const props=defineProps<{d:Draft;docs:Draft[];origin:string;file?:File;blank?:boolean;sets?:string[]}>();
-const emit=defineEmits<{close:[];done:[p:Piece,message:string];checkpoint:[]}>();
+const PartAssets=defineAsyncComponent(()=>import("./PartAssets.vue"));
+const BehaviorAssets=defineAsyncComponent(()=>import("./BehaviorAssets.vue"));
+type Specialty="parts"|"behavior";
+const props=defineProps<{d:Draft;docs:Draft[];origin:string;file?:File;blank?:boolean;sets?:string[];category?:Specialty;focusId?:string;collect?:boolean}>();
+const emit=defineEmits<{close:[];done:[p:Piece,message:string];applied:[type:Specialty,message:string,id?:string];checkpoint:[]}>();
 const panel=ref<HTMLDialogElement>(), picker=ref<HTMLInputElement>(), body=ref<HTMLElement>();
-const tab=ref<"cards"|"links"|"media"|"sets">(props.sets?"sets":"cards");
+const tab=ref<"cards"|"links"|"media"|"sets"|Specialty>(props.category??(props.sets?"sets":"cards"));
+const pendingAsset=shallowRef<File|undefined>(props.category?props.file:undefined);
+const specific=computed(()=>tab.value==="parts"||tab.value==="behavior");
 const pendingSet=shallowRef<File|undefined>(props.sets?props.file:undefined);
-async function storeSets(next: Entry[]){
+async function storeEntries(next: Entry[]){
   if (busy.value) throw Error("正在保存，请稍后再试。");
   busy.value=true;
   try{
@@ -31,6 +36,8 @@ const incoming=shallowRef<CardEntry>();
 const useShared=ref(false), usePile=ref(""), amount=ref(1), reverse=ref(false);
 let raw="";
 const origin=computed(()=>props.d.items.find(p=>p.id===props.origin && p.kind==="card"));
+const partLinks=computed(()=>props.d.atlas?.tiles.filter(t=>t.partLink)??[]);
+const setLinks=computed(()=>props.d.items.filter(p=>p.setLink));
 const links=computed(()=>props.d.items.filter(p=>p.assetLink && p.kind==="card"));
 const cards=computed(()=>entries.value.filter((r):r is CardEntry=>!!r.card));
 const byId=computed(()=>new Map(cards.value.map(r=>[r.card.id,r])));
@@ -193,7 +200,7 @@ function saveFile(){
   if(!item)return;
   void guard(async()=>{
     if(await output(item.name+"-v"+item.card.version+".card","json",packCard(item)))
-      status.value="已提交导出。另一台设备可在卡牌资产库中导入。";
+      status.value="已提交导出。另一台设备可在「个人资料库 → 卡牌资产」中导入。";
   });
 }
 function insert(linked:boolean){
@@ -232,7 +239,7 @@ onMounted(async()=>{
   panel.value?.showModal();
   await refresh();
   if(!ready.value)return;
-  if(props.sets)return;
+  if(props.sets||props.category)return;
   if(props.file) await readFile(props.file);
   else if(origin.value?.assetLink)view("links",origin.value.id);
   else if(owned.value)select(owned.value.card.id);
@@ -240,17 +247,19 @@ onMounted(async()=>{
 });
 </script>
 <template>
-  <dialog class="assetDesk" aria-label="卡牌资产库" ref="panel" @close="emit('close')" @cancel="busy && $event.preventDefault()">
+  <dialog class="assetDesk" :class="{specialty:specific}" aria-label="个人资料库" ref="panel" @close="emit('close')" @cancel="busy && $event.preventDefault()">
     <div class="assetHead">
-      <Glyph :i="1" data-tone="make" />
+      <Glyph :i="tab==='parts'?7:tab==='behavior'?11:1" :data-tone="tab==='behavior'?'test':'make'" />
       <strong>个人资料库</strong>
-      <span :title="d.title">{{d.title}}</span>
+      <span :title="d.title">{{blank?'确认使用后新建作品':d.title}}</span>
       <button aria-label="关闭个人资料库" :disabled="busy" @click="close">×</button>
     </div>
-    <div class="assetTabs" v-if="action==='browse'">
+    <div class="assetTabs" :class="{local:!blank}" v-if="action==='browse'" role="group" aria-label="资产类型">
       <button :aria-pressed="tab==='cards'" :disabled="busy" @click="view('cards',owned?.card.id)">卡牌资产</button>
       <button :aria-pressed="tab==='sets'" :disabled="busy" @click="view('sets')">整组资产</button>
-      <button v-if="!blank" :aria-pressed="tab==='links'" :disabled="busy" @click="view('links',origin?.id)">本稿引用 {{links.length}}</button>
+      <button :aria-pressed="tab==='parts'" :disabled="busy" @click="view('parts')">配件资产</button>
+      <button :aria-pressed="tab==='behavior'" :disabled="busy" @click="view('behavior')">行为资产</button>
+      <button v-if="!blank" :aria-pressed="tab==='links'" :disabled="busy" @click="view('links',origin?.id)">本稿引用 {{links.length+partLinks.length+setLinks.length}}</button>
       <button :aria-pressed="tab==='media'" :disabled="busy" v-if="!blank" @click="view('media')">模板与图片</button>
     </div>
     <div class="assetAlert" v-if="error" role="alert">
@@ -259,7 +268,15 @@ onMounted(async()=>{
     <p class="assetReport" v-else-if="status" role="status">{{status}}</p>
     <div class="assetBody" ref="body">
       <div class="assetMedia" v-if="tab==='media'"><Library :d="d"/></div>
-      <CardSets v-else-if="tab==='sets' && ready" :entries="entries" :store="storeSets" :d="d" :docs="docs"
+      <PartAssets v-else-if="tab==='parts' && ready" :entries="entries" :store="storeEntries" :d="d" :docs="docs"
+        :origin="category==='parts'?focusId:partLinks[0]?.id" :blank="blank" :file="category==='parts'?pendingAsset:undefined" :check="check"
+        @read="pendingAsset=undefined" @done="(s,id)=>emit('applied','parts',s,id)" @checkpoint="emit('checkpoint')"
+        @top="body?.scrollTo(0,0)" />
+      <BehaviorAssets v-else-if="tab==='behavior' && ready" :entries="entries" :store="storeEntries" :d="d" :docs="docs"
+        :origin="category==='behavior'?focusId:undefined" :start-collect="collect" :blank="blank" :file="category==='behavior'?pendingAsset:undefined" :check="check"
+        @read="pendingAsset=undefined" @done="(s,id)=>emit('applied','behavior',s,id)" @checkpoint="emit('checkpoint')"
+        @top="body?.scrollTo(0,0)" />
+      <CardSets v-else-if="tab==='sets' && ready" :entries="entries" :store="storeEntries" :d="d" :docs="docs"
         :origin="origin" :selection="sets" :blank="blank" :file="pendingSet" :check="check"
         @read="pendingSet=undefined" @done="(p,s)=>emit('done',p,s)" @checkpoint="emit('checkpoint')"
         @top="body?.scrollTo(0,0)" />
@@ -274,7 +291,13 @@ onMounted(async()=>{
           <input hidden type="file" accept=".json" ref="picker" aria-label="选择卡牌资产文件"
             @change="e=>{const el=e.target as HTMLInputElement;readFile(el.files?.[0]);el.value=''}" />
         </div>
-        <div v-if="action==='browse' && !(tab==='cards'? cards.length:links.length)" class="assetEmpty">
+        <div v-if="tab==='links' && action==='browse' && (setLinks.length||partLinks.length)" class="linkedKinds">
+          <b>本稿的关联</b>
+          <button v-if="setLinks.length" @click="view('sets')">核对整组 · {{setLinks.length}} 款牌</button>
+          <button v-if="partLinks.length" @click="view('parts')">核对配件 · {{partLinks.length}} 款</button>
+          <small v-if="links.length">下方是单张引用的卡牌</small>
+        </div>
+        <div v-if="action==='browse' && !(tab==='cards'? cards.length:links.length)" class="assetEmpty" v-show="tab!=='links'||!(setLinks.length||partLinks.length)">
           <b>{{tab==='cards'?'把一张常用牌留给下一款游戏':'这份作品还没有引用卡牌'}}</b>
           <p>{{tab==='cards'?'在「卡牌设计」中选择一张牌存入个人库。其他游戏可以复制这张牌，也可以引用它，再逐项接收修改。':'从卡牌资产中选择「引用到本稿」，以后在这里对比新版，保留自己的费用、张数或排版。'}}</p>
           <button v-if="tab==='links'" @click="view('cards')">选择卡牌资产</button>
@@ -387,6 +410,10 @@ onMounted(async()=>{
 </template>
 <style scoped>
 #app .assetDesk {width:min(838px,96vw);max-height:92dvh;padding:0;border:1px solid var(--line);border-radius:16px;color:var(--ink);background:white;overflow:hidden;font-size:14px;line-height:1.55}
+@media(min-width:721px){
+  #app .assetDesk.specialty {width:min(950px,96vw)}
+}
+.linkedKinds {display:flex;align-items:center;gap:10px;flex-wrap:wrap;padding:12px 18px;background:#f0f6f3;border-bottom:1px solid var(--line)}
 #app .assetDesk[open] {display:flex;flex-direction:column}
 .assetHead,.assetTabs,.assetLine,.assetSource,.assetAlert {display:flex;align-items:center;gap:8px}
 .assetHead {padding:12px 20px;border-bottom:1px solid var(--line)}
@@ -394,7 +421,7 @@ onMounted(async()=>{
 .assetHead span {white-space:nowrap;overflow:hidden;text-overflow:ellipsis;color:var(--muted);margin-left:6px}
 .assetHead .glyph {width:32px;height:32px;padding:6px;border-radius:9px}
 #app .assetHead button {margin-left:auto;min-width:44px;padding-inline:6px;font-size:20px}
-.assetTabs {gap:18px;padding:0 20px;border-bottom:1px solid var(--line)}
+.assetTabs {gap:clamp(10px,2vw,22px);padding:0 20px;border-bottom:1px solid var(--line)}
 #app .assetTabs button {border:0;border-radius:0;background:white;min-height:46px;padding:0 2px;color:var(--muted);font-weight:600}
 #app .assetTabs button[aria-pressed=true] {box-shadow:inset 0 -3px var(--green);color:var(--green)}
 #app .assetDesk :is(h3,h4,p,small,strong,span,b,summary) {overflow-wrap:anywhere}
@@ -476,6 +503,10 @@ onMounted(async()=>{
   .assetSource b {display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
   #app .assetSource small {display:inline;margin-right:6px}
   .assetTabs {padding:0 12px;justify-content:space-between;gap:4px}
+  #app .assetDesk .assetTabs.local {display:grid;grid-template-columns:repeat(3,minmax(0,1fr));width:100%;gap:0}
+  #app .assetTabs.local button {min-height:44px;line-height:1.25;white-space:normal}
+  #app .assetTabs.local button:nth-child(-n+3) {border-bottom:1px solid #edf2f0}
+  #app .assetTabs.local button[aria-pressed=true] {background:#edf6f1}
   #app .assetTabs button {font-size:13px}
   .assetIndex {border-right:0;border-bottom:1px solid var(--line)}
   .assetOverview {grid-template-columns:90px minmax(0,1fr);gap:12px}

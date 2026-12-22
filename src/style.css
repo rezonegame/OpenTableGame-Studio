@@ -445,23 +445,7 @@ hr {
   outline: 2px solid #39816b;
   outline-offset: 3px;
 }
-.floating {
-  position: absolute;
-  bottom: 15px;
-  left: 50%;
-  transform: translateX(-50%);
-  background: white;
-  border-radius: 12px;
-  padding: 5px;
-  box-shadow: 0 3px 12px #24423418;
-  white-space: nowrap;
-  gap: 2px;
-}
-.floating button {
-  font-size: 12px;
-  padding: 7px;
-  border: none;
-}
+.floating button { border: none }
 .deck {
   display: grid;
   grid-template-columns: repeat(auto-fill, minmax(160px, 1fr));
@@ -873,14 +857,6 @@ main > .paper {
 .memo.isCard small {
   color: var(--green);
 }
-.floating {
-  padding: 6px;
-  box-shadow: 0 3px 15px #123b3a18;
-  border: 1px solid var(--line);
-}
-.floating button {
-  padding: 8px 10px;
-}
 .workspace.focused {
   grid-template-columns: 1fr;
 }
@@ -979,9 +955,6 @@ main > .paper {
   }
   .floating button {
     padding: 6px 4px;
-  }
-  .workspace .plane .floating {
-    max-width: 100%;
   }
   .sample .port {
     right: -48px;
@@ -1264,8 +1237,8 @@ main .seg button,
   border: 0;
   color: #536b67;
   background: transparent;
-  min-height: 28px !important;
-  padding: 4px 12px !important;
+  min-height: 28px;
+  padding: 4px 12px;
   white-space: nowrap;
   border-radius: 7px;
 }
@@ -1598,7 +1571,7 @@ main .ruleInsert button {
     padding: 4px 5px;
   }
   .seg button {
-    padding: 4px 6px !important;
+    padding: 4px 6px;
   }
   .cardRows button small {
     display: none;
@@ -1651,22 +1624,12 @@ main .ruleInsert button {
     -webkit-user-select: none;
     user-select: none;
   }
-  .plane .floating {
-    width: max-content;
-    max-width: calc(100% - 16px);
-    white-space: normal;
-    flex-wrap: wrap;
-    justify-content: center;
-    bottom: 9px;
-  }
-  .plane .floating button,
   .plane .groupTools button,
   .plane .pens button,
   .docTabs button {
     min-height: 34px;
     min-width: 34px;
   }
-  .plane .floating button,
   .plane .groupTools button {
     padding: 6px 9px;
   }

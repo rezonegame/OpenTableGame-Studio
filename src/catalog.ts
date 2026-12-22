@@ -23,6 +23,17 @@ export const groups = [
   { title: "制作", ids: [1, 8, 7, 4] },
   { title: "实验与试玩", ids: [3, 10, 5] },
 ] as const;
+// Tool 10/11 share the original workspace/flow icons, not the command key.
+export function toolGlyph(id: number) {
+  return id === 11 ? 15 : id === 10 ? 11 : id;
+}
+const tones = ["idea", "rules", "make", "test"] as const;
+const toolTones = new Map<number, string>();
+groups.forEach((group, index) => {
+  for (const id of group.ids) toolTones.set(id, tones[index]);
+});
+export function toolTone(id: number) { return toolTones.get(id); }
+
 export function isTool(n: unknown): n is number {
   return typeof n === "number" && toolById.has(n);
 }

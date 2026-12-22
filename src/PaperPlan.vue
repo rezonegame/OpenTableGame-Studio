@@ -9,11 +9,11 @@ function jump(id:string){
  el?.focus({preventScroll:true});
  el?.scrollIntoView({block:"start"});
 }
-import {type Draft,manifest} from "./model";
+import type {Draft,manifest} from "./model";
 import {plan,sizeOf} from "./atlas";
 import {sheetGrid,defaults} from "./press";
 import {tokenPlan} from "./setup";
-const props=defineProps<{d:Draft}>();
+const props=defineProps<{d:Draft;rows:ReturnType<typeof manifest>}>();
 const saved=editorContext(props.d).paper;
 const only=ref(saved?.only??false);
 const expanded=ref(new Set(saved?.expanded));
@@ -39,7 +39,7 @@ function sheets(rows:{key:string;n:number;per:number}[]){
 const paper=computed(()=>{
  const d=props.d, spec=d.press??defaults(), atlas=plan(d),tokens=tokenPlan(d);
  try{
-  const cards=manifest(d).map(r=>({...r,total:only.value?r.n:r.total})).filter(r=>r.total);
+  const cards=props.rows.map(r=>({p:r.p,total:only.value?r.n:r.total})).filter(r=>r.total);
   const cardPages=sheets(cards.map(({p,total})=>{
     const {width:w,height:h}=p.layout??{width:63,height:88};
     return {key:w+"x"+h,n:total,per:sheetGrid(w,h,spec).per};

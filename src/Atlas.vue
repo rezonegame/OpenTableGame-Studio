@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed, ref, watch, watchEffect, onMounted, onBeforeUnmount, nextTick } from "vue";
 import {editorContext} from "./editorContext";
+import { trackPointer } from "./gesture";
 import PartStrip from "./PartStrip.vue";
 import FreeBoard from "./FreeBoard.vue";
 import {
@@ -48,6 +49,48 @@ const free = ref(
 );
 const counts=computed(()=>placedCounts(cells.value));
 const board=ref<HTMLElement>();
+const stroke = ref<string[]>();
+const displayed = computed(() => stroke.value ?? cells.value);
+let touchStart: number | undefined, suppressClick = false;
+function startStroke(e: PointerEvent, index: number) {
+  touchStart = e.pointerType === "touch" ? e.timeStamp : undefined;
+  suppressClick = !e.isPrimary;
+  // Fingers tap to place and can scroll over the board without painting.
+  if (touchStart !== undefined || suppressClick || e.button !== 0) return;
+  const source = cells.value;
+  const brush = erase.value ? "" : selected.value?.id;
+  if (brush === undefined) return;
+  trackPointer(
+    e,
+    (m) => {
+      if (!stroke.value) {
+        suppressClick = true;
+        stroke.value = source.slice();
+        stroke.value[index] = brush;
+      }
+      const cell = document.elementFromPoint(m.clientX, m.clientY)?.closest<HTMLElement>("[data-cell]");
+      if (cell && cell.parentElement === board.value) stroke.value[Number(cell.dataset.cell)] = brush;
+    },
+    () => { stroke.value = undefined; },
+    () => {
+      if (stroke.value && cells.value === source) a.value[shape.value] = stroke.value;
+      stroke.value = undefined;
+    },
+  );
+}
+function place(e: MouseEvent, index: number) {
+  if (e.detail && (suppressClick || (touchStart !== undefined && e.timeStamp - touchStart >= 550))) return;
+  if (erase.value) cells.value[index] = "";
+  else if (selected.value) cells.value[index] = selected.value.id;
+}
+function context(e: MouseEvent, index: number) {
+  // Mobile browsers can dispatch contextmenu followed by a synthetic click.
+  if (touchStart !== undefined || (e as PointerEvent).pointerType === "touch") {
+    suppressClick = true;
+    return;
+  }
+  if (e.button === 2) cells.value[index] = "";
+}
 function changeShape(k:Shape){
   brushes.value[shape.value]=selected.value?.id;
   shape.value=k;
@@ -112,7 +155,7 @@ watchEffect(() => {
 const cache = new Map<string, { key: string; url: string }>();
 const placed = computed(() => {
   const result = new Map<string, string>();
-  const used = new Set(cells.value);
+  const used = new Set(displayed.value);
   for (const key of cache.keys()) if (!used.has(key)) cache.delete(key);
   const c = document.createElement("canvas");
   for (const t of list.value)
@@ -210,39 +253,40 @@ function remove() {
     <PartStrip v-if="selected" :d="d" :t="selected" :placed="counts.get(selected.id) || 0" @layout="emit('layout',$event)" />
     <div class="studio">
       <div>
+        <div class="gridViewport">
         <div
           class="map" ref="board"
           :class="{ hex: shape === 'hex' }"
           :style="{
+            '--map-target': Math.ceil(45 * dim.width / Math.min(dim.w, dim.h)) + 'px',
             maxWidth: Math.max(110, (560 * dim.width) / dim.height) + 'px',
             aspectRatio: dim.width + '/' + dim.height,
           }"
         >
           <button
-            v-for="(v, i) in cells"
+            v-for="(v, i) in displayed"
             :key="i"
+            :data-cell="i"
             :style="style(i)"
             :data-guide="i===0?'port':undefined"
             :aria-label="'格位 ' + (i + 1)"
-            @click="cells[i] = erase ? '' : selected?.id || ''"
-            @mouseenter="
-              if ($event.buttons === 1)
-                cells[i] = erase ? '' : selected?.id || '';
-            "
-            @contextmenu.prevent="cells[i] = ''"
+            @pointerdown="startStroke($event, i)"
+            @click="place($event, i)"
+            @contextmenu.prevent="context($event, i)"
           >
-            <img v-if="v && placed.get(v)" :src="placed.get(v)" alt="" /><span
+            <img v-if="v && placed.get(v)" :src="placed.get(v)" draggable="false" alt="" /><span
               v-else
               >{{ v ? "文字溢出" : "+" }}</span
             >
           </button>
+        </div>
         </div>
         <p>
           {{ cells.filter(Boolean).length }} / {{ cells.length }} 格 · A4
           {{ pages(dim.width, dim.height).length }} 页 · {{ dim.width }} ×
           {{ dim.height.toFixed(1) }} mm
         </p>
-        <button :class="{ primary: erase }" @click="erase = !erase">
+        <button :class="{ primary: erase }" :aria-pressed="erase" @click="erase = !erase">
           {{ erase ? "返回放置" : "擦除模式" }}
         </button>
         <p>
@@ -252,7 +296,7 @@ function remove() {
           >
             填充空格
           </button>
-          点击或拖动放置，右键清除。每种网格各保留一张版图，空白格不打印。
+          点按放置，鼠标可拖动铺设。点「擦除模式」或用右键清除。每种网格各保留一张版图，空白格不打印。
         </p>
       </div>
       <Teleport to="#tileInspector" defer
@@ -324,6 +368,11 @@ function remove() {
   grid-template-columns: 1fr;
   gap: 24px;
 }
+.studio > div { min-width: 0 }
+.gridViewport { max-width: 100%; overflow: auto; overscroll-behavior-x: contain }
+@media (any-pointer: coarse), (max-width: 900px) {
+  .gridViewport .map { min-width: var(--map-target) }
+}
 .map {
   position: relative;
   width: 100%;
@@ -332,6 +381,8 @@ function remove() {
 }
 .map button {
   position: absolute;
+  -webkit-touch-callout: none;
+  user-select: none;
   padding: 0;
   border-radius: 0;
   border: none;

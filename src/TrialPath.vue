@@ -48,6 +48,6 @@ function jump(id:string){
 .goalPreview{background:#fff6df;padding:10px 12px;border-radius:10px;margin-top:9px;color:#724615}
 .goalPreview summary{cursor:pointer;line-height:1.55}
 .goalPreview div{white-space:pre-wrap;max-height:180px;overflow:auto;margin:8px 0}
-@container(max-width:420px){.trialSteps button{font-size:12px;padding:6px 1px}}
-@container(max-width:318px){.trialSteps{grid-template-columns:1fr 1fr}}
+@container(max-width:420px){.trialSteps{grid-template-columns:1fr 1.22fr 1fr 1fr}}
+@container(max-width:310px){.trialSteps{grid-template-columns:1fr 1fr}}
 </style>

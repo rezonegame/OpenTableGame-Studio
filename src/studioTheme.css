@@ -1,0 +1,221 @@
+/* Shared studio chrome. Tool colours describe the same four families in
+   the launcher, directory and editor. They never enter the print model. */
+#app {
+  --ink: #1b302f;
+  --paper: #f5f6f6;
+  --green: #10644f;
+  --line: #d6dfdd;
+  --muted: #506762;
+}
+[data-tone="idea"]  { --tone: #8a5019; --tint: #ffecd2 }
+[data-tone="rules"] { --tone: #68488c; --tint: #f0e9fa }
+[data-tone="make"]  { --tone: #35578c; --tint: #e5edfc }
+[data-tone="test"]  { --tone: #88402f; --tint: #fbe7df }
+#app :is(.glyph, .tasks i)[data-tone] { color: var(--tone); background: var(--tint) }
+#app :is(.toolTitle,.inspectorName,.choices) .glyph[data-tone] {
+  width: 32px; height: 32px; flex: none; padding: 6px; border-radius: 9px;
+}
+#app :is(.inspectorName,.choices) .glyph[data-tone] { width: 28px; height: 28px; padding: 5px }
+#app .workspace main .toolTitle { font-size: 21px; letter-spacing: 0; gap: 10px }
+#app .workspace > main > .line:first-child { border-color: var(--line); padding-bottom: 11px; margin-bottom: 12px }
+#app header:not(.editing) :is(.launch-update,.portable-update) { margin-left: 0 }
+@media (max-width: 420px) {
+  #app header:not(.editing) :is(.launch-update,.portable-update) { margin-left: auto }
+}
+#app header:not(.editing) .quick { color: var(--green); font-weight: 600 }
+#app header .name:focus { background: white; border-color: var(--green) }
+#app .docTabs { background: #edf1f1; border-color: var(--line) }
+#app .docTabs button { justify-content: center; font-size: 13px; border-radius: 7px }
+#app .docTabs .railToggle { font-size: 16px; width: 32px }
+#app .docTabs .journey button { background: transparent; color: #275f55; font-weight: 600 }
+#app .docTabs .journey button:hover { background: #dbe8e4 }
+#app .docTabs .guideButton { background: transparent; border-color: transparent }
+#app .docTabs .guideButton:hover { background: white }
+#app .docTabs .inspectorToggle[aria-pressed=true],
+#app .docTabs .railToggle[aria-expanded=true] { background: #d9ebe4; color: #104f3e }
+#app .docTabs .tabStrip .selected { background: white }
+#app .workspace > nav { background: #163839 }
+#app .workspace > nav .spaceName {
+  border: 1px solid #436261; color: #edf7f4; background: #214444; font-weight: 600;
+}
+#app .workspace > nav .spaceName:hover { background: #295554 }
+#app .workspace > nav button { border-radius: 8px; font-size: 14px }
+#app .workspace > nav button[aria-current] {
+  color: #103d33; background: #d7f2e5; box-shadow: inset 4px 0 #5ac29e;
+}
+#app .workspace > nav .browseTools { border-top: 1px solid #385757; border-radius: 0; margin-top: 12px }
+#app .workspace > nav :focus-visible { outline-color: #ffcf82 }
+#app .workspace aside :is(label,p) { font-size: 13px }
+#app .workspace .inspectorName { color: var(--ink); font-size: 14px; letter-spacing: 0 }
+#app .workspace .inspectorName small { color: var(--muted); font-size: 12px }
+#app .workspace :is(main,aside) :is(summary,.check) { min-height: 26px }
+#app .workspace aside .swatch { min-width: 28px; min-height: 28px }
+#app .workspace :is(main,aside) label:has(>input[type=checkbox]) { min-height: 26px; cursor: pointer }
+#app .workspace input[type=checkbox] { accent-color: var(--green) }
+#app .workspace :is(.bar,.actions,.tabs,.seg) > button[aria-pressed=true]:not(.primary) {
+  background: #e0efe9; border-color: #6a9d8c; color: #104737;
+  font-weight: 650; box-shadow: inset 0 -2px var(--green);
+}
+#app .workspace .seg { background: #e6ebeb; border-radius: 9px }
+#app .workspace .seg button[aria-pressed=true]:not(.primary) { background: white }
+#app .workspace .seg button { color: #405953 }
+#app .workspace .primary { font-weight: 600 }
+#app .workspace main :is(.ruleTools,.batchFilters,.playEntry) small { color: #46605a; line-height: 1.55 }
+#app .workspace :is(button.primary, .trialSteps button[aria-current]):focus-visible {
+  outline-color: #ffdc94; outline-offset: -4px;
+}
+#app .manager .cmd.highlight { box-shadow: inset 0 0 0 2px var(--green); background: #f5faf8 }
+#app .manager .cmd[aria-current] { color: #0c5944; background: #dcefe7 }
+#app .manager .cmd[aria-current] b { text-decoration: underline; text-underline-offset: 4px }
+#app .manager .cmd:focus-visible { outline-color: #af6313 }
+#app .workspace .workStrip {
+  border-color: #ccdcd7; border-radius: 11px; background: #fff; gap: 10px;
+  box-shadow: inset 3px 0 #88b9a8;
+}
+#app .workspace .workStrip .activeTitle { font-size: 15px; color: var(--ink) }
+#app .workspace .cardFields label { margin: 0; color: #435a56; align-content: start }
+#app .workspace .cardFields :is(input, textarea) { margin: 0; background: #fafbfb; font-size: 15px }
+#app .workspace .cardFields :is(input, textarea):focus { background: white }
+@container (min-width: 620px) {
+  .workStrip .cardFields { grid-template-columns: minmax(150px, 2fr) 96px minmax(230px, 3fr); gap: 12px }
+  .workStrip .cardFields label:last-of-type { grid-column: auto }
+  .workStrip .cardFields input { min-height: 40px }
+}
+#app .workspace .cardActions { gap: 6px; margin: 8px 0 }
+#app .workspace .cardStats { background: transparent; padding: 0; margin: 10px 0; color: #405b55 }
+#app .workspace .galleryBar { margin-top: 8px; padding: 10px 12px 6px }
+#app .workspace .galleryBar .filters { row-gap: 6px }
+#app .workspace .galleryBar .deckTools { margin-top: 4px }
+#app .workspace .deckTools input[type=range] { padding: 0; min-height: 26px }
+#app .workspace .workStrip :is(input,select,textarea) { border-color: #bdceca }
+#app .workspace .workStrip :is(input,select,textarea):focus { border-color: #377a67 }
+
+/* A separate dock keeps the controls out of the pointer surface, including
+   when the controls wrap or the on-screen keyboard changes the viewport. */
+.boardEditor { display: flex; flex-direction: column; min-height: 0; min-width: 0 }
+.boardEditor .plane { flex: 1; min-height: 0 }
+#app .workspace .boardEditor .floating {
+  position: static; transform: none; border-radius: 0; box-shadow: none; border: 0;
+  border-top: 1px solid #cbdad5; width: 100%; max-width: 100%; max-height: max(56px, 38%);
+  overflow: auto; background: white; justify-content: center; flex-wrap: wrap;
+  padding: 6px 8px max(6px, env(safe-area-inset-bottom)); gap: 4px 12px;
+}
+.boardEditor :is(.viewTools,.createTools) { display: flex; align-items: center; justify-content: center; flex-wrap: wrap; gap: 3px }
+#app .boardEditor .viewTools { background: #f0f4f3; border-radius: 9px }
+#app .boardEditor .viewTools button { background: transparent }
+#app .boardEditor .floating button { font-size: 13px; min-height: 36px; padding: 5px 10px; justify-content: center; align-items: center }
+#app .boardEditor .floating button[aria-pressed=true] { background: #d6f0e6; box-shadow: inset 0 -2px var(--green); color: #084132 }
+#app .boardEditor .floating button:enabled:hover:not(.primary,[aria-pressed=true]) { background: #dfebe6 }
+#app .boardEditor .floating button[aria-label$="画板"] { font-size: 17px; min-width: 36px; line-height: 1 }
+#app .boardEditor .floating [data-studio^="转"] { font-weight: 600; color: var(--green) }
+#app .coach { color: #634718; background: #fff9ed; gap: 6px; padding-block: 3px }
+#app .coach.lesson { background: #e5f3ed; color: #184e41 }
+#app .coach button:last-child { min-width: 32px; font-size: 18px; line-height: 1 }
+#app .coach button:last-child:hover { background: #00000008; text-decoration: none }
+@media (min-width: 901px) and (max-width: 1080px) {
+  #app .workspace:not(.folded) nav { padding-inline: 6px }
+  #app .workspace:not(.folded) nav button { font-size: 13px; padding-inline: 6px; gap: 6px }
+}
+@media (any-pointer: coarse), (max-width: 900px) {
+  #app .workspace .deckTools input[type=range],
+  #app header :is(button, .name), #app header .historyTools button,
+  #app .coach button, #app .coach button:last-child, #app .workspace .inspectorName button,
+  #app .workspace :is(.pens,.groupTools,.floating) :is(button, select),
+  #app .workspace .boardEditor .floating button,
+  #app .workspace :is(main,aside) button:not(.map button,.felt button,.playing,.surface button,.handle,.track button),
+  #app .workspace aside .swatch, #app .workspace .seg button,
+  #app .workspace :is(main,aside) :is(input:not([type=checkbox],[type=radio],[type=color]), select),
+  #app dialog :is(.tabs,.line,.commandScope,.toolGrid,.actionLine) button {
+    min-height: 44px; min-width: 44px;
+  }
+  #app .workspace :is(main,aside) :is(summary,.check),
+  #app .workspace :is(main,aside) label:has(>input[type=checkbox]) { min-height: 44px }
+  #app .workspace :is(main,aside) summary { padding-block: 10px; cursor: pointer }
+  #app .workspace :is(main,aside) :is(input:not([type=checkbox],[type=radio],[type=range]),select,textarea),
+  #app .manager input[type=search] { font-size: 16px }
+  #app .workspace :is(.trialPath,.opening,.seq) .seg { max-width: 100% }
+  #app .workspace .boardEditor .floating button { padding-inline: 7px }
+  #app .workspace .boardEditor .floating button[aria-label$="画板"] { min-width: 44px }
+  #app .workspace .boardEditor .floating { padding: 4px max(4px,env(safe-area-inset-right)) max(4px,env(safe-area-inset-bottom)) max(4px,env(safe-area-inset-left)) }
+  #app .workspace main { padding-bottom: max(24px,env(safe-area-inset-bottom)) }
+  #app .workspace :is(main,aside) .actions { row-gap: 6px; flex-wrap: wrap }
+}
+@media (max-width: 900px) {
+  #app header { padding-inline: 6px; gap: 4px }
+  #app header .historyTools { padding: 0 }
+  #app header .brand { padding: 4px }
+  #app header.editing input.name { font-size: 16px; text-overflow: ellipsis }
+  #app .workspace main .toolTitle { font-size: 18px; gap: 7px }
+  #app .docTabs { padding-block: 0 }
+  #app .docTabs > button, #app .docTabs .journey button { min-width: 44px; min-height: 44px }
+  #app .docTabs .toolGate { font-weight: 650; font-size: 13px; color: var(--ink); background: transparent }
+  #app .docTabs .journey { padding: 0; border: 0 }
+  #app .workspace .workStrip { padding: 10px 11px; gap: 8px }
+  #app .workspace .workStrip .activeTitle { font-size: 14px }
+  #app .workspace .cardFields { grid-template-columns: minmax(0, 1fr) 90px }
+  #app .coach { padding: 2px 5px 2px 10px; gap: 2px }
+}
+@media (max-width: 500px) {
+  #app .workspace .cardStrip .activeTitle { flex: 1 1 100% }
+  #app .workspace .cardStrip .actions { gap: 5px }
+  #app .workspace .cardStrip .actions button,
+  #app .workspace .cardActions button { padding-inline: 5px; flex: 1 0 auto }
+  #app .workspace .galleryBar .filters { display: grid; grid-template-columns: minmax(0, 1fr) auto }
+  #app .workspace .galleryBar .filters input { grid-column: 1/-1; width: 100% }
+  #app .workspace .galleryBar .filters .seg { grid-column: 1/-1; justify-self: start }
+  #app .workspace .galleryBar .filters .seg button { padding-inline: 14px }
+  #app .workspace .deckTools input { max-width: 32% }
+}
+@media (max-width: 420px) {
+  #app .docTabs { gap: 0; padding-inline: 2px }
+  #app .docTabs > button { font-size: 13px; padding-inline: 4px }
+  #app .docTabs .pageCommands span { display: none }
+  #app .docTabs > button.toolGate { padding-inline: 2px; max-width: none }
+  #app .workspace .boardEditor .floating button { padding-inline: 5px; font-size: 13px }
+  #app .workspace .boardEditor .viewTools { gap: 0 }
+}
+@media (max-width: 355px) {
+  #app .workspace .boardEditor .floating button { padding-inline: 3px; font-size: 12px }
+  #app .workspace .cardStrip .actions button { font-size: 12px }
+  #app .workspace .cardStrip .actions button, #app .workspace .cardActions button { padding-inline: 3px }
+  #app .workspace .cardFields { grid-template-columns: minmax(0,1fr) 80px }
+}
+
+/* Keep labels as phrases when the editing column narrows. */
+#app .workspace .seq .track button { flex: 1 1 108px; min-width: min(100%, 98px) }
+#app .workspace .trialSteps button { padding-inline: 3px }
+#app .manager .scopeNote { margin-block: 3px; text-overflow: ellipsis; white-space: nowrap; overflow: hidden }
+@media (min-width: 620px) {
+  #app .manager .results.directory { grid-template-columns: repeat(4,minmax(0,1fr)) }
+  #app .manager .directory .cmd { padding-inline: 6px; gap: 7px }
+}
+@media (max-width: 900px) {
+  #app .manager .results.directory { max-height: clamp(180px, 100dvh - 300px, 62dvh) }
+  #app .manager > .tabs button, #app .manager > .tabs button:last-child,
+  #app .manager .commandScope button { min-height: 44px; min-width: 44px }
+}
+@media (max-width: 560px) {
+  #app .workspace > main > .line:first-child { justify-content: flex-start; gap: 5px }
+  #app .workspace > main > .line:first-child > button { padding-inline: 7px }
+  #app .workspace > main[data-editor="setup"] > .line:first-child .toolTitle { flex-basis: 100%; margin-bottom: 4px }
+  #app .workspace > main[data-editor="setup"] > .line:first-child > button { flex: 1; min-width: max-content; padding-inline: 5px }
+  #app .workspace > main[data-editor="rules"] > .line:first-child :is(button,.designProfile) { flex: auto }
+  #app .workspace > main[data-editor="rules"] > .line:first-child .toolTitle { flex: 1 1 42% }
+  #app .workspace .trialSteps button { padding-inline: 2px; font-size: 13px }
+  #app .workspace .seq .track { gap: 6px; margin-block: 12px }
+  #app .workspace .seq .track button { flex-basis: 94px; min-width: 86px; padding: 8px }
+  #app .workspace .seq .track button:not([aria-pressed]) { text-align: center }
+  #app .workspace .profileTabs { display: grid; grid-template-columns: repeat(2, minmax(0,1fr)) }
+  #app .workspace .profileTabs button { margin: 0; overflow-wrap: anywhere }
+  #app .workspace .partStrip > .actions .activeTitle { flex-basis: 100% }
+  #app .workspace .partStrip > .actions button { flex: auto; padding-inline: 4px }
+  #app .workspace .batchFilters input, #app .workspace .batchTools select { flex: 1 1 100%; width: 100% }
+  #app .workspace .batchTools > button { flex: 1 1 40% }
+  #app .workspace .batchFilters small { margin-left: auto }
+  #app .workspace [aria-label="批量张数"] .actions small { flex-basis: 100% }
+  #app .workspace [aria-label="批量张数"] .actions button { flex: auto }
+}
+@media (max-width: 390px) {
+  #app .workspace > main[data-editor="rules"] > .line:first-child > button { font-size: 12px; padding-inline: 4px }
+  #app .workspace .profileTabs button { font-size: 13px }
+}

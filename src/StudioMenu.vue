@@ -18,7 +18,7 @@ import {
 import { versions, pin, checkpoint } from "./versions";
 import { guides, nextTools } from "./guide";
 import Glyph from "./Glyph.vue";
-import { catalog, groups } from "./catalog";
+import { catalog, groups, toolGlyph, toolTone } from "./catalog";
 const props = defineProps<{
   enabled:boolean;
   automatic:boolean;
@@ -135,7 +135,7 @@ function act(fn: () => void) {
 }
 let request = 0;
 const readFailed = ref(false);
-type Action={title:string;tag:string;run:()=>void;control?:HTMLElement};
+type Action={tool?:number;title:string;tag:string;run:()=>void;control?:HTMLElement};
 const pageOnly=ref(false);
 const pageActions=shallowRef<Action[]>([]);
 function collectActions():Action[] {
@@ -268,7 +268,7 @@ const actions = computed(() => {
   if(pageOnly.value)out.push(...pageActions.value);
   else {
     for(const group of groups)for(const i of group.ids)out.push({
-      title:tools[i],tag:props.d?(props.prefs.active.includes(i)?"切换组件":"临时打开"):"新建文档",
+      tool:i,title:tools[i],tag:props.d?(props.prefs.active.includes(i)?"切换组件":"临时打开"):"新建文档",
       run:()=>emit("go",i),
     });
     out.push(...resources.value);
@@ -363,6 +363,7 @@ const headings = computed(()=>{
         </div>
         <input
           ref="search"
+          :aria-describedby="actions.length ? 'command-selection' : undefined"
           type="search"
           :placeholder="pageOnly ? '查找本页可用操作' : '查找组件、草稿或操作'"
           v-model="query"
@@ -373,16 +374,18 @@ const headings = computed(()=>{
           @keydown.up="!$event.isComposing && ($event.preventDefault(), jump(-1))"
           @keydown.enter="!$event.isComposing && actions[cursor] && ($event.preventDefault(), $event.shiftKey ? revealControl(actions[cursor]) : act(actions[cursor].run))"
         />
-        <div class="results" :class="{directory}">
+        <span id="command-selection" class="commandSelection" role="status">{{actions[cursor]?.title}} {{actions[cursor]?.tag}}</span>
+        <div class="results" :class="{directory}" aria-label="命令结果" role="group">
           <p v-if="directory" class="scopeNote">{{ d ? '在当前作品中切换 · '+d.title : '选择工具新建作品' }}</p>
           <template v-for="(a, i) in actions" :key="i">
-          <b v-if="directory && headings[i]" class="directoryTitle">{{headings[i]}}</b>
-          <div class="actionLine">
+          <b v-if="directory && headings[i]" class="directoryTitle" :data-tone="a.tool===undefined ? undefined : toolTone(a.tool)">{{headings[i]}}</b>
+          <div class="actionLine" :class="{ toolAction: a.tool!==undefined }">
           <button
-            class="cmd" :aria-current="directory && d && tools[d.tool]===a.title ? 'page' : undefined"
+            class="cmd" :aria-current="a.tool!==undefined && d?.tool===a.tool ? 'page' : undefined"
             :class="{ highlight: i === cursor }"
             @click="act(a.run)"
           >
+            <Glyph v-if="a.tool!==undefined" :i="toolGlyph(a.tool)" :data-tone="toolTone(a.tool)"/>
             <b>{{ a.title }}</b
             ><small>{{ a.tag }}</small>
           </button>
@@ -418,7 +421,7 @@ const headings = computed(()=>{
               :value="i"
               v-model="draftSpace.active" @change="auto=false"
               :disabled="draftSpace.active.length === 1 && draftSpace.active.includes(i)"
-            /><Glyph :i="i===11?15:i===10?11:i" />{{ t }}</label
+            /><Glyph :i="toolGlyph(i)" :data-tone="toolTone(i)" />{{ t }}</label
           >
         </div>
         <label class="dense"
@@ -648,6 +651,20 @@ section button {
 .directoryTitle,.scopeNote {grid-column:1/-1;font-size:13px;color:#426557;margin:6px 0 2px;overflow-wrap:anywhere}
 .directory .cmd {justify-content:center;padding:8px 4px;min-height:44px;white-space:normal;text-align:center}
 .directory .cmd small{display:none}
-.directory .cmd[aria-current]{box-shadow:inset 0 -3px var(--green)}
+/* Current component and keyboard cursor are independent states. */
+.commandSelection {position:absolute;clip-path:inset(50%);width:1px;height:1px;overflow:hidden}
+.manager .directoryTitle{display:flex;align-items:center;gap:10px;color:var(--tone,#47665f);font-weight:650;margin-top:10px}
+.directoryTitle::after{content:"";height:1px;flex:1;background:var(--line)}
+.manager .toolAction .cmd{justify-content:flex-start;padding-inline:10px;gap:9px;text-align:left}
+.toolAction .cmd .glyph{width:27px;height:27px;border-radius:7px;padding:4px;flex:none}
+.toolAction .cmd small{margin-left:auto}
+.manager .directory .cmd[aria-current]{color:var(--green);background:#e2f1e9;box-shadow:inset 3px 0 var(--green)}
+.manager .directory .actionLine:not(.toolAction) .cmd{font-weight:400;justify-content:flex-start;padding-inline:10px}
+.manager .directory .actionLine:not(.toolAction) b{font-weight:500}
+.manager .directory .cmd:hover{background:#edf4f1}
+@media(max-width:400px){
+ .manager .toolAction .cmd{padding-inline:5px;gap:5px}
+ .toolAction .cmd .glyph{width:24px;height:24px;padding:3px}
+}
 @media(max-width:550px){.results.directory{grid-template-columns:repeat(2,minmax(0,1fr))}.manager{padding:14px}}
 </style>

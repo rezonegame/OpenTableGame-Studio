@@ -181,25 +181,23 @@ export function create(tool = 0, demo = false): Draft {
 }
 export const resolved = (d: Draft, p?: Piece) =>
   render(d, p?.text ?? rules(d), p?.price);
+export function manifestRow(d: Draft, p: Piece, total = runCount(d, p)) {
+  const front = expand(d, p) ?? [p.title, resolved(d, p)],
+    key = JSON.stringify(
+      d.press && d.press.flip !== "single" ? [front, backFace(d, p)] : front,
+    ),
+    old = d.made[p.id];
+  return {
+    p,
+    key,
+    total,
+    n: old?.key === key ? Math.max(0, total - old.n) : total,
+  };
+}
 export function manifest(d: Draft) {
   return d.items
     .filter((p) => p.kind === "card")
-    .map((p) => {
-      const front = expand(d, p) ?? [p.title, resolved(d, p)],
-        key = JSON.stringify(
-          d.press && d.press.flip !== "single"
-            ? [front, backFace(d, p)]
-            : front,
-        ),
-        old = d.made[p.id];
-      const total = runCount(d, p);
-      return {
-        p,
-        key,
-        total,
-        n: old?.key === key ? Math.max(0, total - old.n) : total,
-      };
-    });
+    .map((p) => manifestRow(d, p));
 }
 export function imported(data: string): Draft {
   return validateDraft(JSON.parse(data));

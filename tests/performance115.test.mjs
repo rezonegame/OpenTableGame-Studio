@@ -1,0 +1,104 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { computed, ref } from "vue";
+import { useCardRows } from "../src/cardRows.ts";
+import { indexCardTitles, rules } from "../src/design.ts";
+import { initialLayout } from "../src/layout.ts";
+import { create, piece, manifest } from "../src/model.ts";
+import { initial } from "../src/setup.ts";
+import { proposal, propose } from "../src/transfer.ts";
+
+test("Quantity checks only rewrite unique active titles and respect profile changes", () => {
+  const doc = ref(create(1)), d = doc.value;
+  const match = computed(() => indexCardTitles(doc.value));
+  d.items = ["木材", "木材商人", "木材商人", "🌲", ""].map(t => piece(t, "card"));
+  d.setup = initial(8);
+  const [short, first, second] = d.items;
+  assert.equal(match.value("木材商人牌"), undefined);
+  assert.equal(match.value("木材牌").p, short);
+  assert.equal(match.value("🌲牌").total, 1);
+  d.setup.profiles[0].cards[short.id] = 0;
+  assert.equal(match.value("木材商人牌"), undefined);
+  d.setup.profiles[0].cards[second.id] = 0;
+  d.setup.profiles[0].cards[first.id] = 3;
+  assert.equal(match.value("木材商人牌").total, 3);
+  d.rules = "[[牌库]] / [[牌库]]";
+  assert.equal(rules(d), "3 张木材商人、1 张🌲、1 张 / 3 张木材商人、1 张🌲、1 张");
+  d.rules = "[[数量:" + first.id + "]] 张[[" + first.id + "]]";
+  assert.equal(rules(d), "3 张木材商人");
+  d.setup.selected = 1;
+  assert.equal(match.value("木材商人牌"), undefined);
+  assert.equal(rules(d), "1 张木材商人");
+});
+
+test("Live card counts match the print snapshot after edits, overrides and undo", () => {
+  const doc = ref(create(1, true));
+  const rows = useCardRows(doc);
+  const d = doc.value, p = d.items[1];
+  p.layout = initialLayout();
+  p.text = "消耗 {价格} 单位，获得 {粮食} 份粮食";
+  d.variables = [{name: "粮食", value: 4}];
+  d.press = {flip: "long", marks: false, bleed: 0};
+  d.back = initialLayout();
+  d.back.layers[1].text = "共用牌背";
+  d.setup = initial(8);
+  d.setup.profiles[1].cards[p.id] = 5;
+  const check = () => assert.deepEqual(rows.value.map(r => ({...r})), manifest(doc.value));
+  check();
+  for (const row of rows.value) d.made[row.p.id] = {n: row.total, key: row.key};
+  assert.deepEqual(rows.value.map(r => r.n), [0, 0]);
+  const saved = JSON.stringify(d);
+  d.setup.selected = 1;
+  check();
+  assert.equal(rows.value[0].n, 4);
+  d.variables[0].value++;
+  check();
+  assert.equal(rows.value[0].n, 5);
+  d.variables[0].value--;
+  d.back.layers[1].text = "新牌背";
+  check();
+  assert.deepEqual(rows.value.map(r => r.n), [5, 1]);
+  d.items[0].kind = "card";
+  d.setup.mode = "multi";
+  check();
+  d.items.splice(1, 1);
+  check();
+  doc.value = JSON.parse(saved);
+  check();
+  assert.deepEqual(rows.value.map(r => r.n), [0, 0]);
+  doc.value = undefined;
+  assert.deepEqual(rows.value, []);
+});
+
+test("A 2,000-design deck only opens affected layouts for live counts and transfers", () => {
+  const d = create(1), touched = new Set();
+  d.items = Array.from({length: 2000}, (_, i) => {
+    const card = piece("航线 " + i, "card", 0, 0, "支付 {价格} 枚金币");
+    const layout = initialLayout();
+    return {...card, get layout() { touched.add(i); return layout; }};
+  });
+  const doc = ref(d), rows = useCardRows(doc);
+  const missing = computed(() => rows.value.filter(r => r.n).length);
+  assert.equal(missing.value, 2000);
+  assert.equal(touched.size, 0);
+  const target = doc.value.items[1999];
+  for (const i of [0, 1999]) {
+    const row = rows.value[i];
+    doc.value.made[row.p.id] = {n: 1, key: row.key};
+  }
+  assert.equal(missing.value, 1998);
+  assert.deepEqual([...touched], [0, 1999]);
+  touched.clear();
+  target.text = "修改后的牌文";
+  assert.equal(missing.value, 1999);
+  assert.deepEqual([...touched], [1999]);
+  touched.clear();
+  const source = {label: "试玩", text: "支付 {价格} 枚金币", to: "更新牌文", object: target};
+  const plan = propose(doc.value, source, proposal(doc.value, source));
+  assert.match(plan.impacts.join(" "), /待制作 1 → 0 张/);
+  assert.deepEqual([...touched], [1999]);
+  touched.clear();
+  const add = {...source, to: "新增卡牌"};
+  propose(doc.value, add, proposal(doc.value, add));
+  assert.equal(touched.size, 0);
+});

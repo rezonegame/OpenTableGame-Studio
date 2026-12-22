@@ -146,33 +146,32 @@ function center(q: Zone) {
   p.y = Math.max(0, q.y + (q.h - p.h) / 2);
 }
 function drag(e: PointerEvent, i: number) {
-  if (e.pointerType === "touch" && !e.isPrimary) return;
+  if (e.button !== 0 || !e.isPrimary) return;
   active.value = i;
   const p = sel.value,
     { x, y } = p,
     el = e.currentTarget as HTMLElement,
-    rect = el.parentElement!.getBoundingClientRect();
+    rect = el.parentElement!.getBoundingClientRect(),
+    { w, h } = t.value;
+  const px = rect.width / w, py = rect.height / h;
+  let left = x, top = y;
+  function clearPreview() {
+    el.style.removeProperty("transform");
+  }
 
+  // Move one button during the gesture. Collision checks and autosave only
+  // need a new document position after a successful drop.
   trackPointer(
     e,
     (m) => {
-      p.x = Math.min(
-        t.value.w - 1,
-        Math.max(
-          0,
-          Math.round(x + ((m.clientX - e.clientX) * t.value.w) / rect.width),
-        ),
-      );
-      p.y = Math.min(
-        t.value.h - 1,
-        Math.max(
-          0,
-          Math.round(y + ((m.clientY - e.clientY) * t.value.h) / rect.height),
-        ),
-      );
+      left = Math.min(w - 1, Math.max(0, Math.round(x + (m.clientX - e.clientX) / px)));
+      top = Math.min(h - 1, Math.max(0, Math.round(y + (m.clientY - e.clientY) / py)));
+      el.style.transform = `translate(${(left - x) * px}px, ${(top - y) * py}px)`;
     },
+    clearPreview,
     () => {
-      Object.assign(p, { x, y });
+      clearPreview();
+      if (items.value[i] === p) Object.assign(p, { x: left, y: top });
     },
   );
 }

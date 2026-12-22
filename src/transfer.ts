@@ -1,5 +1,5 @@
 import { countResult } from "./variables.ts";
-import { piece, manifest, type Draft, type Piece } from "./model.ts";
+import { piece, manifestRow, type Draft, type Piece } from "./model.ts";
 import { blank, tile, plan, type Shape } from "./atlas.ts";
 import {
   concerns,
@@ -91,6 +91,7 @@ export function propose(d: Draft, s: Source, v: Proposal) {
   const patch: Partial<Draft> = {},
     impacts: string[] = [],
     warnings: string[] = [];
+  let previousCard: Piece | undefined, changedCard: Piece | undefined;
   const result = {
     patch,
     impacts,
@@ -208,6 +209,8 @@ export function propose(d: Draft, s: Source, v: Proposal) {
     ensure(old, "请先选择要更新的卡牌");
     ensure(old.text !== text, "新旧牌文相同，无需修改");
     const card = { ...old, text };
+    previousCard = old;
+    changedCard = card;
     patch.items = d.items.map((p) => (p === old ? card : p));
     result.id = old.id;
     result.before = old.text || "空白牌文";
@@ -272,6 +275,7 @@ export function propose(d: Draft, s: Source, v: Proposal) {
       if (to === "新增卡牌") {
         ensure(!/[\]\r\n]/.test(v.pile), "牌堆名称不能包含右方括号或换行");
         item.pile = v.pile.trim();
+        changedCard = item;
       }
       patch.items = [...d.items, item];
       result.id = item.id;
@@ -287,9 +291,9 @@ export function propose(d: Draft, s: Source, v: Proposal) {
     }
   }
   const next = { ...d, ...patch };
-  if (to === "更新牌文" || to === "新增卡牌") {
-    const prev = manifest(d).find((r) => r.p.id === result.id);
-    const row = manifest(next).find((r) => r.p.id === result.id)!;
+  if (changedCard) {
+    const prev = previousCard && manifestRow(d, previousCard);
+    const row = manifestRow(next, changedCard);
     impacts.push(
       "制作清单 · 共 " +
         row.total +

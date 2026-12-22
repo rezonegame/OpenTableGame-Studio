@@ -4,7 +4,7 @@ import { resolved, type Draft } from "./model";
 import { currentSetup, problem } from "./setup";
 import { stacks, instructions, scenario } from "./engine";
 import { diagram } from "./diagram";
-import { objects, deck, ruleIssue, tableIssue } from "./design";
+import { objects, indexCardTitles, ruleIssue, tableIssue } from "./design";
 import type { Chapter } from "./design";
 import Qty from "./Qty.vue";
 import { output } from "./io";
@@ -38,10 +38,9 @@ const pages=computed(()=>Math.max(1, Math.ceil(results.value.length/60)));
 watch(referenceQuery,()=>referencePage.value=1);
 watch(pages,n=>referencePage.value=Math.min(n,referencePage.value));
 const choices=computed(()=>results.value.slice((referencePage.value-1)*60,referencePage.value*60));
-const deckRows=computed(()=>deck(props.d));
+const matchCard = computed(() => indexCardTitles(props.d));
 const mismatches = computed(() => {
-  const d = props.d,
-    cards = deckRows.value;
+  const d = props.d;
   const result: { label: string; fix: () => void }[] = [];
   for (const section of [
     {
@@ -59,9 +58,9 @@ const mismatches = computed(() => {
     for (const m of section.body.matchAll(/\d+\s*张\s*/g)) {
       const start = m.index!,
         tail = section.body.slice(start + m[0].length),
-        matches = cards.filter((v) => v.p.title && tail.startsWith(v.p.title));
-      if (matches.length !== 1 || matches[0].total === parseInt(m[0])) continue;
-      const { p, total } = matches[0];
+        match = matchCard.value(tail);
+      if (!match || match.total === parseInt(m[0])) continue;
+      const { p, total } = match;
       result.push({
         label: m[0] + p.title + " · 当前牌库 " + total + " 张",
         fix() {
@@ -79,18 +78,29 @@ const mismatches = computed(() => {
   }
   return result;
 });
+function addReferences(out: Set<string>, text: string) {
+  for (const m of text.matchAll(/\[\[.+?\]\]|\{[^}]+\}/g))
+    out.add("未解析的引用 " + m[0]);
+}
+// Typing in the rulebook does not invalidate the deck's reference checks.
+const itemIssues = computed(() => {
+  const out = new Set<string>(), d = props.d;
+  for (const p of d.items) addReferences(out, resolved(d, p));
+  return out;
+});
 const issues = computed(() => {
   const d = props.d,
     out = new Set<string>();
-  if (ruleIssue(d)) out.add(ruleIssue(d));
-  if (d.setup && problem(d.setup)) out.add(problem(d.setup));
-  for (const x of [resolved(d), ...d.items.map((v) => resolved(d, v))]) {
-    for (const m of x.matchAll(/\[\[.+?\]\]|\{[^}]+\}/g))
-      out.add("未解析的引用 " + m[0]);
-  }
+  const issue = ruleIssue(d), setupIssue = d.setup && problem(d.setup);
+  if (issue) out.add(issue);
+  if (setupIssue) out.add(setupIssue);
+  addReferences(out, resolved(d));
+  for (const item of itemIssues.value) out.add(item);
+  const counts = new Map<string, number>();
+  for (const t of d.terms ?? []) counts.set(t.name, (counts.get(t.name) ?? 0) + 1);
   for (const v of d.terms ?? []) {
     if (!v.name || !v.meaning) out.add("术语缺少名称或释义");
-    if (d.terms!.filter((t) => t.name === v.name).length > 1)
+    if (counts.get(v.name)! > 1)
       out.add("术语重复 " + v.name);
   }
   if (d.chapters?.some((c) => c.players) && !currentSetup(d))

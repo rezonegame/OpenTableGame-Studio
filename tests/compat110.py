@@ -1,11 +1,14 @@
 """Check RC1 document input, invalid preferences and unavailable browser storage in disposable profiles."""
 from pathlib import Path
-import json
+import json, sys
 from playwright.sync_api import sync_playwright, expect
 
 root = Path(__file__).resolve().parents[1]
 url = (root / "output/1.1-preview/Studio-1.1-preview.html").as_uri()
 prefix = "otgs.preview.1.1.0-dev.1:"
+if "--release" in sys.argv:
+    url = (root / "portable/index.html").as_uri()
+    prefix = ""
 with sync_playwright() as pw:
     b = pw.chromium.launch(channel="msedge", headless=True)
     page = b.new_page(offline=True)
@@ -13,7 +16,7 @@ with sync_playwright() as pw:
     errors = []
     page.on("pageerror", lambda e: errors.append(str(e)))
     page.goto(url)
-    # Seed only the preview namespace, including a deliberately broken record.
+    # Seed this disposable browser profile only, including a broken record.
     prefs = {"active": [11, 3, 0], "saved": [{"name":"旅程", "ids":[11, 0]}], "compact":False}
     page.evaluate("([k,raw])=>localStorage.setItem(k,raw)", [prefix+"otgs.space", json.dumps(prefs)])
     page.reload()

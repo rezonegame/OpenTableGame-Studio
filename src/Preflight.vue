@@ -2,13 +2,14 @@
 import Proof from "./Proof.vue";
 import PaperPlan from "./PaperPlan.vue";
 import { ref, computed } from "vue";
-import { manifest, resolved, type Draft, type Piece } from "./model";
+import { type manifest, resolved, type Draft, type Piece } from "./model";
+import { runCount } from "./setup";
 import { defaults, sheetGrid, backFace } from "./press";
 import { expand } from "./layout";
 import { resolution, draw, ready } from "./draw";
 import { paint } from "./paint";
 import { face } from "./atlas";
-const props = defineProps<{ d: Draft }>();
+const props = defineProps<{ d: Draft; rows: ReturnType<typeof manifest> }>();
 const proof=ref<InstanceType<typeof Proof>>();
 const emit = defineEmits<{ go:[tool:number]; edit: [v: Piece]; tile: [id: string] }>();
 const busy = ref(false),
@@ -57,8 +58,8 @@ async function check() {
   }
   let i = 0;
   try {
-    for (const { p, total } of manifest(d))
-      if (total)
+    for (const p of d.items)
+      if (p.kind === "card" && runCount(d, p))
         await inspect(p.id, p.title, async () => {
           const l = expand(d, p);
           sheetGrid(l?.width ?? 63, l?.height ?? 88, spec);
@@ -121,7 +122,7 @@ function locate(id: string) {
 }
 </script>
 <template>
-  <PaperPlan :d="d" @go="emit('go',$event)" @page="(id,n)=>proof?.showPage(id,n)"/>
+  <PaperPlan :d="d" :rows="rows" @go="emit('go',$event)" @page="(id,n)=>proof?.showPage(id,n)"/>
   <Proof ref="proof" :key="d.id" :d="d"/>
   <details class="studioBox">
     <summary>

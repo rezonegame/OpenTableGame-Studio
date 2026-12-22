@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed, ref, watch } from "vue";
 import { create, imported, tools, type Draft } from "./model";
-import { toolById } from "./catalog";
+import { toolById, toolGlyph as glyph, toolTone } from "./catalog";
 import { paths } from "./guide";
 import { beacons } from "./beacons";
 import { expedition } from "./expedition";
@@ -43,7 +43,7 @@ const fmt = new Intl.DateTimeFormat("zh-CN", { dateStyle: "medium", timeStyle: "
 function modifiedAt(value: number) {
   return Number.isFinite(new Date(value).getTime()) ? fmt.format(value) : "日期未知";
 }
-const glyph = (id: number) => id === 11 ? 15 : id === 10 ? 11 : id;
+
 const tasks = [
   { id: 0, label: "灵感画板", hint: "写便签、连线或转成卡牌" },
   { id: 2, label: "写规则", hint: "从游戏目标写到胜负条件" },
@@ -157,25 +157,25 @@ function lessonHint(i: number) {
 
     <div class="groupTitle">
       <h2 id="newTools" tabindex="-1">开始创作</h2>
-      <small>新建独立作品</small>
+      <small>选择任务，新建独立作品</small>
       <button @click="emit('tools')">全部工具</button>
     </div>
     <div class="tiles tasks">
-      <button class="task" @click="emit('start', 0)" :aria-label="tasks[0].label">
-        <i><Glyph :i="0" /></i>
-        <div><b>{{ tasks[0].label }}</b><small>{{ tasks[0].hint }}</small></div>
+      <button v-for="task in tasks.slice(0,2)" :key="task.id" class="task" :aria-label="task.label" @click="emit('start', task.id)">
+        <i :data-tone="toolTone(task.id)"><Glyph :i="task.id" /></i>
+        <div><b>{{ task.label }}</b><small>{{ task.hint }}</small></div>
       </button>
       <div class="parts">
-        <i><Glyph :i="1" /></i>
+        <i :data-tone="toolTone(1)"><Glyph :i="1" /></i>
         <b>设计配件</b>
-        <small>先选一种配件，随时能在同一作品里切换。</small>
+        <small>先选一种，之后可在作品里切换。</small>
         <div>
           <button @click="emit('start', 1)"><Glyph :i="1" /> 卡牌</button>
           <button @click="emit('start', 7)"><Glyph :i="7" /> 板块与版图</button>
         </div>
       </div>
-      <button v-for="task in tasks.slice(1)" :key="task.id" class="task" :aria-label="task.label" @click="emit('start', task.id)">
-        <i><Glyph :i="task.id" /></i>
+      <button v-for="task in tasks.slice(2)" :key="task.id" class="task" :aria-label="task.label" @click="emit('start', task.id)">
+        <i :data-tone="toolTone(task.id)"><Glyph :i="task.id" /></i>
         <div><b>{{ task.label }}</b><small>{{ task.hint }}</small></div>
       </button>
     </div>
@@ -193,7 +193,7 @@ function lessonHint(i: number) {
       </div>
       <div v-if="displayed.length" class="recentList">
         <button v-for="draft in displayed" :key="draft.id" class="row" @click="emit('open', draft)">
-          <Glyph :i="glyph(draft.tool)" />
+          <Glyph :i="glyph(draft.tool)" :data-tone="toolTone(draft.tool)" />
           <b>{{ draft.title || "未命名" }}</b>
           <span>{{ draft.project?.name ? draft.project.name + " · " : "" }}{{ tools[draft.tool] }}</span>
           <small>{{ modifiedAt(draft.date) }}</small>
@@ -229,7 +229,7 @@ function lessonHint(i: number) {
   display: flex; align-items: center; flex-wrap: wrap; gap: 8px;
 }
 .launchTop { margin-bottom: 12px; }
-.launchTop strong { margin-right: auto; font-size: 16px; }
+.launchTop strong { margin-right: auto; font-size: 18px; }
 .launchTop button, .support button, .examples button, .groupTitle button {
   color: #175a48; padding: 6px 12px; font-weight: 500;
 }
@@ -271,8 +271,8 @@ function lessonHint(i: number) {
   display: grid; grid-template-columns: repeat(3,minmax(0,1fr)); gap: 12px; margin-bottom: 0;
 }
 .tasks .parts {
-  display: grid; grid-column: 1; grid-row: 1 / span 2; align-content: space-between;
-  padding: 18px; gap: 8px; background: #e7efe7; border: 1px solid #d7e2d8; border-radius: 14px;
+  display: grid; grid-column: 3; grid-row: 1 / span 2; align-content: space-between;
+  padding: 18px; gap: 8px; background: #edf2fa; border: 1px solid #d4e0f0; border-radius: 14px;
 }
 .parts > div { display: grid; gap: 8px; grid-template-columns: 1fr 1.2fr; }
 .tasks .parts button {
@@ -286,23 +286,31 @@ function lessonHint(i: number) {
 .tasks small { display: block; margin-top: 4px; }
 .tasks i { flex-shrink: 0; width: 40px; height: 40px; border-radius: 11px; }
 .tasks i .glyph { height: 23px; width: 23px; }
-.tiles.tasks .parts i { background: #e5e9ff; color: #3e5289; }
-.tiles.tasks .task:first-child i { background: #ffecd7; color: #8c4e10; }
-.tiles.tasks .task:nth-child(3) i { background: #f0e6fa; color: #75528b; }
-.tiles.tasks .task:nth-child(4) i { background: #e5eedb; color: #506f3e; }
-.tiles.tasks .task:last-child i { background: #fee3dc; color: #985340; }
 .recentList { border-radius: 12px; overflow: hidden; border: 1px solid var(--line); }
 .recentList .row {
   flex-wrap: nowrap; text-align: left; border: 0; border-bottom: 1px solid var(--line);
   border-radius: 0; padding: 14px 18px; margin: 0;
 }
 .recentList .row:last-child { border: 0; }
-.recentList .row .glyph { flex-shrink: 0; }
+.recentList .row .glyph { flex-shrink: 0; width: 32px; height: 32px; padding: 6px; border-radius: 8px; }
 .recentList .row b, .recentList .row span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .recentList .row span { max-width: 35%; }
 .recentList .row small { flex-shrink: 0; }
 .paging { justify-content: center; margin: 8px 0; }
-.support { margin-top: 22px; }
+.support { margin-top: 16px; }
+.launchpad .support > :deep(button) { min-height: 44px; font-weight: 500; background: transparent; border-color: transparent; color: #275e54; padding-inline: 10px }
+.launchpad .support > :deep(button:hover) { background: white; border-color: var(--line) }
+.launchpad .support { padding-bottom: 6px; border-bottom: 1px solid var(--line) }
+.launchpad .firstSteps { background: #fff; border-color: var(--line); padding: 10px; border-radius: 12px }
+.launchpad .firstSteps button { border: 0; box-shadow: inset 1px 0 var(--line); border-radius: 0 }
+.launchpad .firstSteps button:hover { background: #eef5f1 }
+.launchpad .firstSteps strong { font-size: 15px }
+.launchpad .footnote { color: #48645c; line-height: 1.65 }
+@media(max-width: 760px) {
+ .launchpad .firstSteps button { box-shadow: inset 0 1px var(--line) }
+ .launchpad .support { gap: 4px; padding-block: 5px; margin-top: 10px; border-top: 1px solid var(--line) }
+ .launchpad .support > :deep(button) { padding-inline: 4px; font-size: 14px }
+}
 .footnote { margin: 10px 0; }
 .examples { margin-top: 16px; border-top: 1px solid var(--line); padding-top: 12px; }
 .examples .sample { display: inline-block; height: auto; width: auto; border-radius: 8px; }
@@ -320,10 +328,13 @@ function lessonHint(i: number) {
   .splash { min-height: 166px; padding: 18px; }
   .splash h1, .splash p { max-width: 100%; }
   .splash p { font-size: 13px; }
-  .splash::after { background: linear-gradient(90deg, #133c36, #133c3699); }
+  .splash::after { background: linear-gradient(90deg, #133c36, #133c36cc 38%, #133c3630); }
+  .splash p { white-space: normal; overflow-wrap: anywhere; max-width: min(85%, 20em); text-shadow: 0 1px 2px #133c36; }
+  .splash.caution p, .splash.loading p { max-width: 100%; text-shadow: none; }
   .splash button { margin-top: 12px; }
+  .splash h1 { max-width: 100% }
   .tiles.tasks { grid-template-columns: repeat(2,minmax(0,1fr)); gap: 8px; }
-  .tasks .parts { grid-column: 1/-1; grid-row: 1; padding: 12px; }
+  .tasks .parts { grid-column: 1/-1; grid-row: 2; padding: 12px; }
   .tasks .parts i, .tasks .parts small { display: none; }
   .tasks .parts button .glyph { display: inline; }
   .tasks .parts button { font-size: 14px; }

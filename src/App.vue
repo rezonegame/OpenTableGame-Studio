@@ -2,7 +2,7 @@
 import { reconcile } from "./reconcile";
 import { localStorage, previewVersion } from "./storage";
 import { useWorkspace } from "./useWorkspace";
-import { isTool } from "./catalog";
+import { isTool, toolTone, toolGlyph, toolById } from "./catalog";
 import { trialDraft } from "./handoff";
 import Launchpad from "./Launchpad.vue";
 import WorkspaceRail from "./WorkspaceRail.vue";
@@ -144,13 +144,13 @@ import {
   tools,
   create,
   validateDraft,
-  manifest,
   imported,
   piece,
   resolved,
   type Draft,
   type Piece,
 } from "./model";
+import { useCardRows } from "./cardRows";
 import { desktop, drafts, save, output } from "./io";
 import type { Target } from "./layout";
 import { clearImages } from "./draw";
@@ -177,6 +177,7 @@ import "./onboarding.css";
 import "./polish.css";
 import "./studio.css";
 import "./workspace110.css";
+import "./studioTheme.css";
 import Coach from "./Coach.vue";
 import { paths } from "./guide";
 const Guide = defineAsyncComponent(()=>import("./Guide.vue"));
@@ -282,7 +283,7 @@ async function pointTo(target:string){
   if(target!=="note")el.scrollIntoView({block:"center",inline:"nearest"});
   el.focus({preventScroll:true});
   if(el instanceof HTMLInputElement)el.select();
-  el.animate([{outline:"3px solid #dc8523",outlineOffset:"3px"},{outline:"3px solid transparent",outlineOffset:"5px"}],{duration:1900});
+  if (!window.matchMedia("(prefers-reduced-motion: reduce)").matches) el.animate([{outline:"3px solid #dc8523",outlineOffset:"3px"},{outline:"3px solid transparent",outlineOffset:"5px"}],{duration:1900});
 }
 function configureProfile(index:number){
   compareOpen.value=false;
@@ -448,7 +449,7 @@ const source = computed(() =>
     ? doc.value?.items.find((p) => p.id === current.value!.sourceId)
     : undefined,
 );
-const cards = computed(() => (doc.value ? manifest(doc.value) : []));
+const cards = useCardRows(doc);
 const piles = computed(() =>
   doc.value
     ? stacks(doc.value)
@@ -477,13 +478,14 @@ const cardStats = computed(() => {
 });
 const gallery = computed(() => {
   const q = cardQuery.value.trim().toLowerCase();
-  return cards.value.filter(
-    ({ p, n }) =>
-      (!cardGroup.value || pileName(p) === cardGroup.value) &&
-      (!pendingOnly.value || n > 0) &&
-      (!q ||
-        (p.title + " " + p.text + " " + pileName(p)).toLowerCase().includes(q)),
-  );
+  const group = cardGroup.value, only = pendingOnly.value;
+  if (!group && !only && !q) return cards.value;
+  return cards.value.filter((row) => {
+    const { p } = row;
+    return (!group || pileName(p) === group) &&
+      (!q || (p.title + " " + p.text + " " + pileName(p)).toLowerCase().includes(q)) &&
+      (!only || row.n > 0);
+  });
 });
 const pageSize = 72;
 const galleryPage = ref(0);
@@ -1019,9 +1021,33 @@ function submitPlay(e:KeyboardEvent) {
     recordNote(doc.value);
   }
 }
+function showNavigation() {
+  if (compactUI.value) toggleDrawer("nav");
+  else if (focus.value) {
+    setMinimal(false);
+    folded.value = false;
+  } else folded.value = !folded.value;
+}
+function toggleDrawer(panel: "nav" | "props") {
+  if (drawer.value === panel) return closeDrawer();
+  drawer.value = panel;
+  nextTick(() => {
+    if (drawer.value !== panel) return;
+    const first = document.querySelector<HTMLButtonElement>(
+      panel === "nav" ? "#studio-rail [aria-current]" : "#studio-inspector .closeProps",
+    );
+    first?.focus({ preventScroll: true });
+    first?.scrollIntoView({ block: "nearest" });
+  });
+}
+function closeDrawer() {
+  const trigger = drawer.value === "props" ? ".inspectorToggle" : ".railToggle";
+  drawer.value = "";
+  nextTick(() => document.querySelector<HTMLButtonElement>(trigger)?.focus({ preventScroll: true }));
+}
 function showProperties() {
   if(compactUI.value) {
-    drawer.value = drawer.value==="props" ? "" : "props";
+    toggleDrawer("props");
   } else if(focus.value) {
     setMinimal(false);
     hideProps.value = false;
@@ -1057,7 +1083,7 @@ function toggle() {
 window.addEventListener("keydown", (e) => {
   if (e.isComposing || document.querySelector("dialog[open]")) return;
   if (e.key === "Escape" && drawer.value) {
-    drawer.value = "";
+    closeDrawer();
     return;
   }
   if (e.key==="F1") {e.preventDefault();help();return;}
@@ -1568,7 +1594,7 @@ function selectCard(p: Piece) {
 </script>
 <template>
   <header :class="{ editing: doc }" v-show="!(compactUI && focus)">
-    <button class="brand" @click="home" aria-label="OpenTableGame Studio">
+    <button class="brand" title="回到启动台" @click="home" aria-label="OpenTableGame Studio">
       <img :src="icon" alt="" /><span>OpenTableGame <b>Studio</b></span>
     </button>
     <template v-if="doc">
@@ -1616,7 +1642,7 @@ function selectCard(p: Piece) {
         title="切换极简与标准模式 · F8" :aria-label="focus ? '切换标准模式' : '切换极简模式'" @click="toggle"
       ><span>{{focus?'极简':'标准'}}</span><Glyph :i="14"/>
       </button>
-      <button class="primary" @click="exportDoc('json')">导出 JSON</button>
+      <button class="primary" title="将当前作品保存为可在两个版本中打开的 JSON 文件" @click="exportDoc('json')">导出 JSON</button>
     </template>
     <small v-if="previewVersion" class="previewTag" :title="previewVersion+' · 独立存储，不接收更新'">1.1 预览</small>
     <Updates v-else-if="desktop" :home="!doc" :blocked="updateBlock" />
@@ -1718,16 +1744,17 @@ function selectCard(p: Piece) {
       }
     "
   />
-  <div v-if="doc" class="docTabs">
+  <div v-if="doc" class="docTabs" role="group" aria-label="文档与组件导航">
     <button
       title="收放导航"
       aria-label="收放导航"
-      :aria-pressed="compactUI ? drawer === 'nav' : folded"
-      @click="compactUI ? drawer = drawer === 'nav' ? '' : 'nav' : folded = !folded"
+      class="railToggle" aria-controls="studio-rail"
+      :aria-expanded="compactUI ? drawer === 'nav' : !folded && !focus"
+      @click="showNavigation"
     >
       ☰
     </button>
-    <button v-if="compactUI" class="toolGate" aria-label="切换组件" @click="showDirectory">{{ tools[doc.tool] }} ▾</button>
+    <button v-if="compactUI" class="toolGate" aria-haspopup="dialog" aria-label="切换组件" @click="showDirectory">{{ tools[doc.tool] }} ▾</button>
     <div v-if="journey?.past.length || journey?.future.length" class="journey">
       <button
         v-if="journey?.past.length" :aria-label="'返回'+tools[journey!.past.at(-1)!]"
@@ -1757,9 +1784,7 @@ function selectCard(p: Piece) {
     <div class="tabStrip" aria-label="已打开的文档" role="group" @keydown="switchTab">
       <div v-for="d in tabs" :key="d.id" :class="{ selected: d.id === doc.id }">
         <button :aria-current="d.id===doc.id ? 'page' : undefined" :title="d.title" @click="open(d)">
-          <Glyph
-            :i="d.tool === 11 ? 15 : d.tool === 10 ? 11 : d.tool"
-          /><span>{{
+          <Glyph :i="toolGlyph(d.tool)" /><span>{{
             (d.id === doc.id ? doc.title : d.title) || "未命名"
           }}</span></button
         ><button :aria-label="'关闭标签 ' + d.title" @click="closeTab(d.id)">
@@ -1790,15 +1815,15 @@ function selectCard(p: Piece) {
     ><button v-if="enabled" @click="showAssistant()">设计助手</button>
     </template>
     <button
-      aria-label="显示属性"
+      class="inspectorToggle" aria-label="显示属性"
       :aria-pressed="compactUI ? drawer === 'props' : !hideProps && !focus"
       title="切换属性栏 · F4" aria-controls="studio-inspector"
       @click="showProperties"
     >
       {{ compactUI ? "属性" : hideProps || focus ? "展开属性" : "收起属性" }}
     </button>
-    <button v-if="compactUI" @click="drawer = ''; more?.showModal()">更多</button>
-    <dialog v-if="compactUI" class="toolMenu" ref="more">
+    <button v-if="compactUI" aria-haspopup="dialog" @click="drawer = ''; more?.showModal()">更多</button>
+    <dialog v-if="compactUI" class="toolMenu" aria-label="文档工具" ref="more">
       <div class="line"><strong>文档工具</strong><small>{{status}}</small><button @click="more?.close()">关闭</button></div>
       <label v-if="tabs.length > 1" class="tabChoice">切换文档
         <select :value="doc.id" @change="more?.close();open(tabs.find(t=>t.id===($event.target as HTMLSelectElement).value)!)">
@@ -1863,7 +1888,7 @@ function selectCard(p: Piece) {
     :class="{ focused: focus && !compactUI, dense: prefs.compact, folded: folded && !compactUI, hideProps: hideProps && !compactUI }"
     :data-panel="drawer" :data-focus="focus || undefined"
   >
-    <button v-if="drawer" class="shade" aria-label="关闭侧栏" @click="drawer = ''"></button>
+    <button v-if="drawer" class="shade" aria-label="关闭侧栏" @click="closeDrawer"></button>
     <WorkspaceRail :ids="rail" :current="doc.tool" :name="spaceName" :temporary="!prefs.active.includes(doc.tool)"
       :drop="dropTarget" @home="home" @go="go" @directory="showDirectory" @pin="pinCurrent"
       @space="drawer='';menu?.show('工作空间')"/>
@@ -1892,12 +1917,10 @@ function selectCard(p: Piece) {
       @connect="connect"
       @add="add"
     ><button :data-studio="current?.kind==='note'?'转为卡牌 · 转化与预览':'转化与预览'" v-if="current" @click="fromObject(current)">{{current.kind==='note'?'转为卡牌':'转化与预览'}}</button><AssistantHint v-if="showHints" :tool="0" :active="assistance==='主动辅助'" @start="showAssistant(false,true)"/></Board>
-    <main v-else :class="{ galleryPage: doc.tool === 1 }">
+    <main v-else :data-editor="toolById.get(doc.tool)?.key" :class="{ galleryPage: doc.tool === 1 }">
       <div class="line">
         <h2 class="toolTitle">
-          <Glyph
-            :i="doc.tool === 11 ? 15 : doc.tool === 10 ? 11 : doc.tool"
-          />{{ tools[doc.tool] }}
+          <Glyph :i="toolGlyph(doc.tool)" :data-tone="toolTone(doc.tool)" />{{ tools[doc.tool] }}
         </h2>
         <AssistantHint v-if="showHints" :tool="doc.tool" :active="assistance==='主动辅助'" @start="showAssistant(false,true)"/>
         <select
@@ -1942,7 +1965,7 @@ function selectCard(p: Piece) {
       <Tabletop v-if="doc.tool === 10" :d="doc" @rules="go(2)" @go="go" @checkpoint="journal()" /><template
         v-if="doc.tool === 1"
         ><p v-if="!cards.length">新建卡牌，或在画板中选择便签转为卡牌。</p>
-        <section class="workStrip" v-if="current?.kind === 'card'" aria-label="当前卡牌">
+        <section class="workStrip cardStrip" v-if="current?.kind === 'card'" aria-label="当前卡牌">
           <div class="actions">
             <b class="activeTitle">{{current.title || '未命名'}} · {{current.n}} 张</b>
             <button class="primary" :aria-expanded="quickOpen" title="选中卡牌后按 F2 或双击卡面" @click="quickOpen?quickOpen=false:quickEdit(current)">{{quickOpen?'完成编辑':'快速编辑'}}</button>
@@ -1957,7 +1980,7 @@ function selectCard(p: Piece) {
             <small v-if="current.countLink">修改张数会局部覆盖公式 {{current.countLink.formula}}，可在属性恢复。</small>
           </div>
         </section>
-        <div class="actions" v-if="current?.kind === 'card'">
+        <div class="actions cardActions" v-if="current?.kind === 'card'">
           <button data-studio="转化与预览" @click="fromObject(current)">转化与预览</button>
           <button data-copy data-studio="复制当前卡牌" title="复制当前卡牌 · Ctrl / ⌘ D" @click="duplicateObject(current)">复制当前卡牌</button
           ><button data-studio="检查与制作" @click="go(4)">检查与制作</button>
@@ -2251,7 +2274,7 @@ function selectCard(p: Piece) {
       />
       <Config @go="go" @compare="compareOpen=true" v-if="doc.tool === 6" :doc="doc" @list="go(4)" />
       <template v-if="doc.tool === 4">
-        <Preflight @go="go" :d="doc" @edit="selectCard" @tile="editTile" />
+        <Preflight @go="go" :d="doc" :rows="cards" @edit="selectCard" @tile="editTile" />
         <Kit
           :doc="doc"
           :busy="busy"
@@ -2376,9 +2399,9 @@ function selectCard(p: Piece) {
     />
     <aside id="studio-inspector" :aria-label="tools[doc.tool]+'属性'">
       <div class="inspectorName">
-        <Glyph :i="doc.tool === 11 ? 15 : doc.tool === 10 ? 11 : doc.tool"/>
+        <Glyph :i="toolGlyph(doc.tool)" :data-tone="toolTone(doc.tool)" />
         <div><strong>{{tools[doc.tool]}} · 属性</strong><small v-if="current && doc.tool<2">{{ current.title || '未命名' }}</small></div>
-        <button v-if="compactUI" class="closeProps" @click="drawer = ''">完成</button>
+        <button v-if="compactUI" class="closeProps" @click="closeDrawer">完成</button>
         <button v-else aria-label="折叠属性栏" title="收起属性 · F4" @click="showProperties">›</button>
       </div>
       <div

@@ -272,6 +272,30 @@ export function deck(d: Draft) {
     .map((p) => ({ p, total: c ? cardCount(p, c) : p.n }))
     .filter((r) => r.total > 0);
 }
+// "3 张木材商人" is ambiguous if the active deck also has "木材" or
+// multiple cards named "木材商人". Index titles once per deck revision.
+export function indexCardTitles(d: Draft) {
+  type Row = ReturnType<typeof deck>[number];
+  const lengths = new Set<number>();
+  const titles = new Map<string, Row | null>();
+  for (const row of deck(d)) {
+    const title = row.p.title;
+    if (!title) continue;
+    lengths.add(title.length);
+    titles.set(title, titles.has(title) ? null : row);
+  }
+  return (text: string) => {
+    let found: Row | undefined;
+    for (const length of lengths) {
+      if (length > text.length) continue;
+      const match = titles.get(text.slice(0, length));
+      if (match === undefined) continue;
+      if (!match || found) return;
+      found = match;
+    }
+    return found;
+  };
+}
 export function rules(d: Draft) {
   const count = currentSetup(d)?.players;
   const text = [
@@ -284,7 +308,8 @@ export function rules(d: Draft) {
       : []),
   ].join("\n\n");
   if (!text.includes("[[") && !text.includes("{{桌面}}")) return text;
-  const lookup = new Map(objects(d).map((v) => [v.id, v]));
+  let lookup: Map<string, ReturnType<typeof objects>[number]> | undefined;
+  let deckText: string | undefined;
   const groups = text.includes("[[牌库:") ? stacks(d) : undefined;
   return text
     .replaceAll("[[流程]]", () =>
@@ -301,10 +326,11 @@ export function rules(d: Draft) {
     })
     .replaceAll(
       "[[牌库]]",
-      () =>
+      () => deckText ??= (
         deck(d)
           .map((v) => v.total + " 张" + v.p.title)
-          .join("、") || "（空牌库）",
+          .join("、") || "（空牌库）"
+      ),
     )
     .replaceAll("{{桌面}}", () =>
       d.table && !tableIssue(d)
@@ -331,11 +357,12 @@ export function rules(d: Draft) {
             .join("\n")
         : "[" + tableIssue(d) + "]",
     )
-    .replace(/\[\[([^\]]+)\]\]/g, (m, id: string) =>
-      id.startsWith("数量:")
+    .replace(/\[\[([^\]]+)\]\]/g, (m, id: string) => {
+      lookup ??= new Map(objects(d).map((v) => [v.id, v]));
+      return id.startsWith("数量:")
         ? (lookup.get(id.slice(3))?.n?.toString() ?? m)
-        : (lookup.get(id)?.title ?? m),
-    );
+        : (lookup.get(id)?.title ?? m);
+    });
 }
 export function tableWarnings(t: Table) {
   const messages = new Set<string>();

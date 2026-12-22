@@ -257,9 +257,9 @@ function edit(note: Piece, field: Field) {
   const scale = z.value * editScale.value;
   const left = note.x * z.value + x.value,
     top = note.y * z.value + y.value;
-  // Keep the editor reachable near an edge and above the floating controls.
+  // Keep the editor reachable near an edge and inside the available drawing surface.
   x.value += Math.max(9, Math.min(left, width.value - 220 * scale - 9)) - left;
-  y.value += Math.max(9, Math.min(top, height.value - 164 * scale - 72)) - top;
+  y.value += Math.max(9, Math.min(top, height.value - 164 * scale - 9)) - top;
   editing.value = { note, field };
 }
 function createNote(cx?: number, cy?: number) {
@@ -320,23 +320,30 @@ function noteKey(event: KeyboardEvent, p: Piece) {
   event.preventDefault();
   if (!event.repeat && !drag && !fingers.size) requestConversion(p);
 }
-onMounted(() => window.addEventListener("blur", clearHold));
-onUnmounted(() => {
-  window.removeEventListener("blur", clearHold);
+function cancelGesture() {
   clearHold();
+  fingers.clear();
+  tap = undefined;
+  blankRelease = false;
+  hover(-1);
+  preview.value = undefined;
+  drag = undefined;
+}
+onMounted(() => window.addEventListener("blur", cancelGesture));
+onUnmounted(() => {
+  window.removeEventListener("blur", cancelGesture);
+  cancelGesture();
 });
-function finish(e?: PointerEvent) {
-  if (e) {
-    if (e.type === "lostpointercapture" && e.target !== surface.value) return;
-    if (drag?.id === e.pointerId) clearHold();
-    if (fingers.delete(e.pointerId) && fingers.size) {
-      // Wait for both fingers to lift before starting another drag.
-      return;
-    }
-    if (drag?.id !== e.pointerId) return;
+function finish(e: PointerEvent) {
+  if (e.type === "lostpointercapture" && e.target !== surface.value) return;
+  if (fingers.delete(e.pointerId) && fingers.size) {
+    // Wait for both fingers to lift before starting another drag.
+    return;
   }
-
-  if (e?.type === "pointerup" && drag?.pending) {
+  if (!drag || drag.id !== e.pointerId) return;
+  if (e.type !== "pointerup") return cancelGesture();
+  clearHold();
+  if (drag.pending) {
     if (drag.p && drag.field) edit(drag.p, drag.field);
     if (drag.blank) {
       if (e.pointerType === "touch") {
@@ -352,17 +359,15 @@ function finish(e?: PointerEvent) {
       } else blankRelease = true;
     }
   }
-  const dest = e?.type === "pointerup" && drag?.p ? destination(e) : -1;
+  const dest = !drag.pending && drag.p ? destination(e) : -1;
   hover(-1);
-  if (dest >= 0 && drag?.p) {
+  if (dest >= 0 && drag.p) {
     const ids = (group.value.length ? group.value : [drag.p]).map((p) => p.id);
     preview.value = undefined;
     drag = undefined;
     emit("transfer", ids, dest);
     return;
   }
-  if (e?.type === "pointercancel") preview.value = undefined;
-
   const v = preview.value;
   if (v) {
     for (const p of group.value)
@@ -376,7 +381,6 @@ function finish(e?: PointerEvent) {
   preview.value = undefined;
   drag = undefined;
 }
-onUnmounted(finish);
 let drag:
   | {
       id: number;
@@ -535,7 +539,7 @@ function fit() {
       b = Math.max(b, v + 20);
     }
   const w = surface.value!.clientWidth,
-    h = surface.value!.clientHeight - 68;
+    h = surface.value!.clientHeight;
   z.value = Math.max(0.2, Math.min(1, w / (r - l), h / (b - t)));
   x.value = (w - (l + r) * z.value) / 2;
   y.value = (h - (t + b) * z.value) / 2;
@@ -574,6 +578,7 @@ function locate(p?:Piece) {
 }
 </script>
 <template>
+  <div class="boardEditor">
   <div
     class="plane"
     ref="surface"
@@ -754,34 +759,37 @@ function locate(p?:Piece) {
         <b>{{p.title || '未命名'}}</b><small>{{p.kind==='card'?'卡牌':'便签'}} · {{p.text || '空白'}}</small>
       </button>
     </dialog>
+  </div>
     <div class="floating" @pointerdown.stop>
+      <div class="viewTools" role="group" aria-label="画板视图">
       <button
-        class="touchSelect"
+        class="touchSelect" :aria-label="selecting ? '完成多选' : '多选'"
         :aria-pressed="selecting"
         @click="
           selecting = !selecting;
           link = '';
         "
       >
-        {{ selecting ? "完成多选" : "多选" }}</button
+        {{ selecting ? "完成" : "多选" }}</button
       ><button data-studio="查找画板对象" @click="find">查找</button>
       <button aria-label="缩小画板" :disabled="z<=0.2" @click="scaleAt(0.8)">−</button>
       <button aria-label="放大画板" :disabled="z>=3" @click="scaleAt(1.25)">＋</button>
       <button data-studio="全览画板" @click="fit">全览</button
-      ><button data-studio="定位选中对象" @click="center">{{ Math.round(z * 100) }}% · 定位</button
-      ><button data-studio="新增便签" @click="createNote()" title="双击画板空白处也可新建便签">
+      ><button data-studio="定位选中对象" @click="center">{{ Math.round(z * 100) }}% · 定位</button>
+      </div>
+      <div class="createTools" role="group" aria-label="画板创作">
+      <button class="primary" data-studio="新增便签" @click="createNote()" title="双击画板空白处也可新建便签">
         ＋ 便签</button
-      ><button :data-studio="link ? '取消连线' : '开始连线'"
+      ><button :data-studio="link ? '取消连线' : '开始连线'" :aria-pressed="!!link"
         :disabled="!selected"
         @click="
           selecting = false;
           link = link ? '' : selected!.id;
         "
       >
-        {{ link ? "点选目标 · 再按取消" : "连线 / 取消连线" }}
+        {{ link ? "点目标或取消" : "连线" }}
       </button>
       <button data-studio="快速原型"
-        class="primary"
         :disabled="!d.items.some((p) => p.kind === 'note')"
         @click="
           emit(
@@ -792,6 +800,7 @@ function locate(p?:Piece) {
       >
         快速原型
       </button><slot />
+      </div>
     </div>
   </div>
 </template>

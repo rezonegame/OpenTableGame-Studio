@@ -34,7 +34,7 @@ function remove() {
 </script>
 <template>
   <template v-if="doc.setup">
-    <div class="tabs">
+    <div class="tabs profileTabs">
       <button
         v-for="(p, i) in set.profiles"
         :key="i"

@@ -228,7 +228,7 @@ function restore(t: Target) {
 }
 </script>
 <template>
-  <div class="actions">
+  <div class="actions batchTools">
     <select aria-label="新增配件类型" v-model="type">
       <option v-for="(n, k) in names" :key="k" :value="k">{{ n }}</option>
     </select>
@@ -254,7 +254,7 @@ function restore(t: Target) {
       匹配时仅更新文件提供的列，其他行新增。卡牌可选填牌堆，省略整列保留原归属。价格留空跟随共享值。数量为每套基础数量，开局方案可另行指定用牌数。改动已绑定的数量会成为局部例外，公式保留在 JSON 中。
     </p>
   </details>
-  <div class="actions">
+  <div class="actions batchFilters">
     <input
       class="search"
       type="search"

@@ -17,7 +17,7 @@
 }
 @media(max-width:900px) {
  #app .docTabs .journey button, #app .docTabs > button {min-height:44px;min-width:44px}
- #app .docTabs .journey button {padding:4px}
+ #app .docTabs .journey button {padding:4px;justify-content:center}
  #app .docTabs .journey button[aria-label="前往下一组件"] {display:none}
  #app .docTabs .journey:has(button:only-child[aria-label="前往下一组件"]) {display:none}
 }
@@ -31,9 +31,7 @@
  #app .docTabs {gap:1px;padding-inline:2px}
  #app header:not(.editing) .status {display:none}
 }
-@media(max-width:360px){
- #app .docTabs > .pageCommands {display:none}
-}
+
 
 @media (min-width:901px) and (max-width:1250px){
  #app header.editing .quick span,#app header.editing .modeSwitch span{display:inline;font-size:13px}
@@ -57,9 +55,8 @@
 .workStrip .countDiff>div{display:flex;justify-content:space-between;gap:8px;padding:7px 10px;border-bottom:1px solid var(--line);overflow-wrap:anywhere}
 .workStrip .countDiff b{white-space:nowrap}
 .workStrip .countDiff .warn{color:#973a12;background:#fff1e4}
-#app .workspace .plane .floating{max-width:calc(100% - 16px);flex-wrap:wrap;justify-content:center;max-height:35%;overflow:auto}
 @media(pointer:coarse),(max-width:900px){
- #app .workStrip :is(button,input),#app .boardFinder :is(input,button),#app .workspace .plane .floating button{min-height:44px;min-width:44px}
+ #app .workStrip :is(button,input),#app .boardFinder :is(input,button){min-height:44px;min-width:44px}
 }
 
 .workspace .ruleTools .actions label{display:flex;align-items:center;flex-wrap:wrap;gap:8px;margin:0;font-size:13px}

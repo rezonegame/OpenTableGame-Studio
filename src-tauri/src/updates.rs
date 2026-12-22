@@ -417,7 +417,7 @@ fn backup_files(base: &Path, dest: &Path) -> Result<()> {
     atomic(&dest.join("COMPLETE"), VERSION.as_bytes())
 }
 fn backup(app: &tauri::AppHandle) -> Result<()> {
-    let _disk = crate::disk_lock(app)?;
+    let _disk = crate::draft_lock(app)?;
     let dir = crate::folder(app)?;
     let dest = root().join("backups").join(format!("{}-{}-{}",build(),now(),std::process::id()));
     backup_files(dir.parent().ok_or("无法定位本机资料")?, &dest)

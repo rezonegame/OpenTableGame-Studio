@@ -22,8 +22,8 @@ import { output } from "./io";
 import Library from "./Library.vue";
 import {editorContext} from "./editorContext";
 import {planCounts,reviewCounts,type QuantityPlan} from "./quantityPlan";
-const props = defineProps<{ d: Draft; plan?:QuantityPlan }>();
-const emit=defineEmits<{ edit: [t: Target]; kit: []; card:[p:Piece]; stage:[plan?:QuantityPlan]; confirm:[plan:QuantityPlan] }>();
+const props = defineProps<{ d: Draft; activeId?:string; plan?:QuantityPlan }>();
+const emit=defineEmits<{ inspect:[id:string]; edit: [t: Target]; kit: []; card:[p:Piece]; stage:[plan?:QuantityPlan]; confirm:[plan:QuantityPlan] }>();
 const all = computed(() => targets(props.d));
 const groupName = ref("");
 function assignGroup() {
@@ -40,8 +40,12 @@ const saved=editorContext(props.d).batch;
 const filter = ref(saved?.filter ?? ""),
   page = ref(saved?.page ?? 0),
   size = 20;
+const editingId = ref("");
+function inspectRow(t:Target) {
+  if (!("shape" in t) && props.activeId !== undefined) emit("inspect",t.id);
+}
 const rows = computed(() =>
-  all.value.filter((t) =>
+  all.value.filter((t) => t.id === editingId.value ||
     [t.title, t.text, names[kind(t)], "shape" in t ? "" : t.pile || "主牌堆"].some((v) =>
       v.toLowerCase().includes(filter.value.trim().toLowerCase()),
     ),
@@ -350,7 +354,9 @@ function restore(t: Target) {
         </tr>
       </thead>
       <tbody>
-        <tr v-for="(t, i) in shown" :key="t.id">
+        <tr v-for="(t, i) in shown" :key="t.id" :class="{ previewRow:activeId===t.id }"
+          @click="inspectRow(t)" @focusin="editingId=t.id; inspectRow(t)"
+          @focusout="!($event.currentTarget as HTMLElement).contains($event.relatedTarget as Node|null) && (editingId='')">
           <td>
             <label class="pickRow"><input
               type="checkbox"
@@ -361,12 +367,12 @@ function restore(t: Target) {
           </td>
           <td>
             <small v-if="!('shape' in t) && t.pile">{{ t.pile }}</small
-            ><input v-model.lazy="t.title" aria-label="配件名称" /><small>{{
+            ><input v-model="t.title" aria-label="配件名称" /><small>{{
               names[kind(t)]
             }}</small>
           </td>
           <td>
-            <textarea v-model.lazy="t.text" placeholder="输入效果或说明" aria-label="配件内容"></textarea>
+            <textarea v-model="t.text" placeholder="输入效果或说明" aria-label="配件内容"></textarea>
           </td>
           <td>
             <input

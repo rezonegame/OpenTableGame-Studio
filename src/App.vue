@@ -19,7 +19,8 @@ import Runs from "./Runs.vue";
 const Recovery=defineAsyncComponent(()=>import("./Recovery.vue"));
 const recoveryId=ref("");
 const importFile=ref<File>();
-import { ruleIssue, synchronize } from "./design";
+import { ruleIssue } from "./design";
+import { useDocumentSession, type Failure } from "./useDocumentSession";
 const Links = defineAsyncComponent(() => import("./Links.vue"));
 const Tabletop = defineAsyncComponent(() => import("./Tabletop.vue"));
 function preference(key:string){
@@ -112,7 +113,7 @@ function prepareSequence(){
 }
 const Preflight = defineAsyncComponent(() => import("./Preflight.vue"));
 const Extensions = defineAsyncComponent(() => import("./Extensions.vue"));
-import { editCount, refreshCounts, countResult } from "./variables";
+import { editCount, countResult } from "./variables";
 import CountBinding from "./CountBinding.vue";
 import Variables from "./Variables.vue";
 import { amountOf, render } from "./variables";
@@ -178,6 +179,9 @@ import "./polish.css";
 import "./studio.css";
 import "./workspace110.css";
 import "./studioTheme.css";
+import "./desk.css";
+import { useDesk } from "./useDesk";
+const DeskPane = defineAsyncComponent(() => import("./DeskPane.vue"));
 import Coach from "./Coach.vue";
 import { paths } from "./guide";
 const Guide = defineAsyncComponent(()=>import("./Guide.vue"));
@@ -255,7 +259,7 @@ function showLibrary(){
   if(!doc.value)return;
   go(8);
   if(compactUI.value)drawer.value="props";
-  else { setMinimal(false); hideProps.value=false; }
+  else { setMinimal(false); hideProps.value=false; inspecting.value=professional.value; }
   nextTick(()=>document.querySelector<HTMLElement>("#batchLibrary")?.focus());
 }
 async function pointTo(target:string){
@@ -265,7 +269,7 @@ async function pointTo(target:string){
   if(target==="note"||target==="copies")selected.value=p.id;
   if(target==="copies"){
     if(compactUI.value)drawer.value="props";
-    else hideProps.value=false;
+    else { hideProps.value=false; inspecting.value=professional.value; }
   }
   if(target==="note"){
     focusBoard.value=true;
@@ -325,7 +329,6 @@ if (desktop)
 import {
   selectProfile,
   currentSetup, openingHand,
-  initial,
   problem,
   describe,
   startCoins,
@@ -339,9 +342,9 @@ const backupOpen = ref(false);
 const projects = ref(false);
 function incorporate(group: Draft[]) {
   const ids = new Set(group.map((d) => d.id));
+  for (const id of ids) clearSession(id);
   docs.value = [...group, ...docs.value.filter((d) => !ids.has(d.id))];
   tabs.value = tabs.value.map((t) => group.find((d) => d.id === t.id) ?? t);
-  for (const id of ids) sessions.delete(id);
 }
 const Atlas = defineAsyncComponent(() => import("./Atlas.vue")),
   AtlasKit = defineAsyncComponent(() => import("./AtlasKit.vue"));
@@ -656,23 +659,6 @@ function useOdds(){
   d.playDraft=trialDraft(d,"起手概率",name+" · "+deck.value+" 张中含 "+target.value+" 张，抽 "+draw.value+" 张至少命中一张 "+chance.value);
   go(5);journal();
 }
-import { applyCounts, type QuantityPlan } from "./quantityPlan";
-type Step = { data:string; plan?:QuantityPlan | null };
-const stack = () => shallowReactive<Step[]>([]);
-const pendingCounts = shallowReactive(new WeakMap<Draft, QuantityPlan>());
-function confirmCounts(plan:QuantityPlan) {
-  const d=doc.value;
-  if(!d)return;
-  journal();
-  if(!applyCounts(d.items,plan))return;
-  journal();
-  undo.at(-1)!.plan=plan;
-  pendingCounts.delete(d);
-}
-let undo = stack(), redo = stack();
-let before = "",
-  timer = 0,
-  revision = 0;
 const fmt = (n: number) =>
   new Date(n).toLocaleString("zh-CN", { hour12: false });
 function err(e: unknown) {
@@ -687,16 +673,29 @@ onMounted(async () => {
     if (desktop && !previewVersion) await invoke("update_ready");
   } catch (e) {
     storageIssue.value=true;
-    status.value = "读取异常";
-    err(desktop?e:"无法读取浏览器存储。请允许本地存储并重新打开 HTML。仍可编辑，请用「导出 JSON」保存作品。");
+    if (!doc.value && !writing.size) status.value = "读取异常";
+    err(desktop || String(e).includes("中断的项目") ? e : "无法读取浏览器存储。请允许本地存储并重新打开 HTML。仍可编辑，请用「导出 JSON」保存作品。");
   }
 });
-type Failure = { d: Draft; data: string; reason: string; exported?: boolean };
-const failures = shallowReactive(new Map<string, Failure>());
-const writing = shallowReactive(new Map<string, number>());
 const rescue = ref<HTMLDialogElement>();
 const rescueMessage = ref("");
 const storageIssue=ref(false);
+const {
+  tabs, undo, redo, pendingCounts, failures, writing, confirmCounts, journal,
+  persist, flush, changeTool, stepHistory, activate, leave, forget, restoreDraft,
+} = useDocumentSession({
+  doc, docs, selected, status, storage: localStorage, save, checkpoint, report: err,
+  saved: () => rescue.value?.close(),
+  reason(e) {
+    rescueMessage.value = "";
+    const message = String(e);
+    if (!desktop && (storageIssue.value || message.includes("SecurityError")))
+      return "浏览器无法保存草稿，请导出救援副本并检查本地存储权限。";
+    if (message.includes("外部更改")) return "原稿已在外部更改。本窗口的修改尚未保存。";
+    if (message.includes("Quota")) return "存储空间不足，请导出副本再清理空间。";
+    return message;
+  },
+});
 const updateBlock=computed(()=>{
   if(storageIssue.value || damaged.length)return "草稿库读取异常，请先检查受影响的草稿并备份。";
   if(failures.size)return "有未保存的草稿，请先在「保存与恢复」处理，避免换版丢失内容。";
@@ -770,100 +769,14 @@ async function rescueCopy(f: Failure) {
   } catch (e) { rescueMessage.value = String(e); }
 }
 function retry(f: Failure) {
-  if (doc.value?.id === f.d.id) {
-    journal();
-    persist(doc.value);
-  } else persist(f.d, f.data);
+  if (failures.get(f.d.id) !== f || writing.has(f.d.id)) return;
+  if (doc.value?.id === f.d.id) void flush(true);
+  else void persist(f.d, f.data);
 }
-function persist(d: Draft, data = before) {
-  const id = d.id;
-  const v = ++revision;
-  writing.set(id, v);
-  if (doc.value?.id === id) {
-    clearTimeout(timer);
-    status.value = "正在保存";
-  }
-  return save(d, data).then(() => {
-    if (writing.get(id) !== v) return;
-    failures.delete(id);
-    if (!failures.size) rescue.value?.close();
-  }, e => {
-    if (writing.get(id) !== v) return;
-    rescueMessage.value = "";
-    const reason = !desktop && (storageIssue.value || String(e).includes("SecurityError")) ? "浏览器无法保存草稿，请导出救援副本并检查本地存储权限。" : String(e).includes("外部更改") ? "原稿已在外部更改。本窗口的修改尚未保存。" : String(e).includes("Quota") ? "存储空间不足，请导出副本再清理空间。" : String(e);
-    failures.set(id, { d, data, reason });
-  }).finally(() => {
-    if (writing.get(id) !== v) return;
-    writing.delete(id);
-    if (doc.value?.id === id && status.value === "正在保存")
-      status.value = failures.has(id) ? "保存失败" : "已自动保存";
-    else if (!doc.value && !writing.size) status.value = "本地草稿";
-  });
-}
-function journal(navigatedFrom?:number, initialized?: "setup" | "atlas" | "table") {
-  const d = doc.value;
-  if (!d) return;
-  refreshCounts(d);
-  const s = JSON.stringify(toRaw(d));
-  if (s !== before) {
-    // Navigation has its own back/forward stack. Preserve a real change
-    // made as part of a transfer, but don't fold navigation into the next edit.
-    if(navigatedFrom!==undefined){
-      const original = {...toRaw(d),tool:navigatedFrom};
-      if(initialized)delete original[initialized];
-      if(JSON.stringify(original)===before){
-        before=s;
-        return;
-      }
-    }
-    const now = Date.now();
-    if (now - (last.get(d.id) ?? 0) >= 120000) {
-      last.set(d.id, now);
-      checkpoint(d.id, before).catch((e) => {
-        last.delete(d.id);
-        err("无法保存历史版本 · " + String(e));
-      });
-    }
-    undo.push({data:before});
-    while (
-      undo.length > 1 &&
-      (undo.length > 60 || undo.reduce((s, x) => s + x.data.length, 0) > 12000000)
-    )
-      undo.shift();
-    redo.length = 0;
-    before = s;
-  }
-}
-watch(
-  doc,
-  (value, previous) => {
-    if (!doc.value || (value !== previous && JSON.stringify(toRaw(value)) === before))
-      return;
-    refreshCounts(doc.value);
-    status.value = "待保存";
-    clearTimeout(timer);
-    timer = window.setTimeout(() => {
-      if (doc.value) {
-        journal();
-        persist(doc.value);
-      }
-    }, 320);
-  },
-  { deep: true },
-);
 function history(back: boolean) {
-  if (!doc.value) return;
-  journal();
-  const entry = (back ? undo : redo).pop();
-  if (!entry) return;
-  const pending=pendingCounts.get(doc.value);
-  (back ? redo : undo).push({data:before,plan:entry.plan===undefined?undefined:pending??null});
-  before = entry.data;
-  const restored = JSON.parse(entry.data) as Draft;
-  const plan=entry.plan===undefined?pending:entry.plan;
-  if(plan)pendingCounts.set(restored,plan);
   const sourceId=current.value?.sourceId;
-  doc.value=restored;
+  const restored=stepHistory(back,professional.value);
+  if(!restored)return;
   const j=journey.value;
   if(j) for(const stack of [j.past,j.future]){
     while(stack.at(-1)===restored.tool)stack.pop();
@@ -872,41 +785,9 @@ function history(back: boolean) {
     const prior = restored.tool===0 && sourceId ? restored.items.find(p=>p.id===sourceId) : undefined;
     selected.value=prior?.id ?? restored.items.find(p=>restored.tool!==1 || p.kind==="card")?.id ?? "";
   }
-  persist(restored);
 }
 const mac = navigator.platform.includes("Mac");
 const menu = ref<InstanceType<typeof StudioMenu>>();
-const tabs = ref<Draft[]>([]);
-const sessions = new Map<
-  string,
-  { undo: Step[]; redo: Step[]; selection: string }
->();
-const last = new Map<string, number>();
-function remember() {
-  const d = doc.value;
-  if (!d) return;
-  const previous = before;
-  journal();
-  if (previous !== before || status.value === "待保存") persist(d);
-  docs.value = [d, ...docs.value.filter((x) => x.id !== d.id)];
-  tabs.value = tabs.value.map((x) => (x.id === d.id ? d : x));
-  sessions.delete(d.id);
-  sessions.set(d.id, { undo, redo, selection: selected.value });
-  // Old tabs can retain many complete JSON snapshots. Preserve the active
-  // stack, discard oldest inactive undo entries first, never disk history.
-  let budget = 24000000;
-  for (const session of [...sessions.values()].reverse()) {
-    for (const stack of [session.undo, session.redo]) {
-      for (let i=stack.length-1; i>=0; i--) {
-        if (stack[i].data.length > budget && session.undo !== undo) {
-          stack.splice(0,i+1);
-          break;
-        }
-        budget -= stack[i].data.length;
-      }
-    }
-  }
-}
 function open(d: Draft) {
   lesson.value=-1;
   try{
@@ -922,37 +803,18 @@ function open(d: Draft) {
   deck.value=10;target.value=2;draw.value=2;
   destination.value=undefined;
   targetMove.value = undefined;
-  remember();
   clearFilters();
   ruleMode.value = 0;
-  const sync = synchronize(d, docs.value);
-  refreshCounts(d);
-  const session = sessions.get(d.id);
-  undo = session?.undo ?? stack();
-  redo = session?.redo ?? stack();
-  if (d.tool === 7) d.atlas ??= blank();
-  if (d.tool === 10) d.table ??= {w:1200,h:800,objects:[]};
   tileId.value = "";
   focusBoard.value = false;
-  doc.value = d;
+  const sync = activate(d);
   enter(d);
-  const revisit = session && !sync.length;
-  if (!revisit) d.date = Date.now();
-  if (!tabs.value.some((x) => x.id === d.id)) tabs.value.push(d);
   nextTick(() =>
     document
       .querySelector(".tabStrip .selected")
       ?.scrollIntoView({ block: "nearest", inline: "nearest" }),
   );
-  before = JSON.stringify(toRaw(d));
-  selected.value =
-    session?.selection ??
-    ((d.tool === 1 ? d.items.find((p) => p.kind === "card") : d.items[0])?.id ||
-      "");
   notice.value = sync.length ? "更新关联 · " + sync.join("、") : "";
-  if (revisit) {
-    status.value = writing.has(d.id) ? "正在保存" : failures.has(d.id) ? "保存失败" : "已自动保存";
-  } else persist(d);
   clearImages();
 }
 function switchTab(e: KeyboardEvent) {
@@ -975,41 +837,31 @@ function closeTab(id: string) {
     if (other) open(other);
     else home();
   }
+  clearSession(id);
   tabs.value = tabs.value.filter((t) => t.id !== id);
-  sessions.delete(id);
+}
+function clearSession(id: string) {
+  forget(id);
   journeys.value.delete(id);
-  last.delete(id);
   for (let i=0;i<tools.length;i++) positions.delete(id+":"+i);
 }
 function home() {
   lesson.value=-1;
   drawer.value = "";
   if (!doc.value) return;
-  remember();
-  doc.value = undefined;
-  before = "";
-  undo = stack();
-  redo = stack();
-  status.value = writing.size ? "正在保存" : "本地草稿";
+  leave();
   focus.value = false;
   clearImages();
   notice.value = "";
 }
 function restore(d: Draft) {
   if (d.id !== doc.value?.id) return;
-  d.date = Date.now();
-  doc.value = d;
-  selected.value = d.items[0]?.id ?? "";
-  before = JSON.stringify(toRaw(d));
-  undo = stack();
-  redo = stack();
-  persist(d);
+  clearSession(d.id);
+  restoreDraft(d);
   notice.value = "已恢复，原内容保存在版本历史中";
 }
 function immediate() {
-  if (!doc.value || !["待保存", "保存失败"].includes(status.value)) return;
-  journal();
-  persist(doc.value);
+  void flush(status.value === "保存失败");
 }
 function command(n: number) {
   if (doc.value) go(n);
@@ -1026,7 +878,9 @@ function showNavigation() {
   else if (focus.value) {
     setMinimal(false);
     folded.value = false;
-  } else folded.value = !folded.value;
+    expanded.value = true;
+  } else if (autoFold.value) expanded.value=!expanded.value;
+  else folded.value = !folded.value;
 }
 function toggleDrawer(panel: "nav" | "props") {
   if (drawer.value === panel) return closeDrawer();
@@ -1046,6 +900,10 @@ function closeDrawer() {
   nextTick(() => document.querySelector<HTMLButtonElement>(trigger)?.focus({ preventScroll: true }));
 }
 function showProperties() {
+  if (professional.value && !compactUI.value) {
+    inspecting.value = !inspecting.value;
+    return;
+  }
   if(compactUI.value) {
     toggleDrawer("props");
   } else if(focus.value) {
@@ -1054,9 +912,10 @@ function showProperties() {
   } else hideProps.value = !hideProps.value;
 }
 async function revealControl(el:HTMLElement){
+  if (!el.closest(".deskPane")) auxiliary.value=false;
   if(el.closest("aside")){
     if(compactUI.value)drawer.value="props";
-    else{focus.value=false;hideProps.value=false}
+    else{setMinimal(false);hideProps.value=false;inspecting.value=professional.value}
   }
   for(let parent=el.parentElement;parent;parent=parent.parentElement)
     if(parent instanceof HTMLDetailsElement)parent.open=true;
@@ -1084,6 +943,23 @@ window.addEventListener("keydown", (e) => {
   if (e.isComposing || document.querySelector("dialog[open]")) return;
   if (e.key === "Escape" && drawer.value) {
     closeDrawer();
+    return;
+  }
+  if (professional.value && e.key==="F6" && !e.ctrlKey && !e.altKey && !e.metaKey) {
+    e.preventDefault();
+    void switchSide();
+    return;
+  }
+  if (doc.value && e.key==="F9" && !e.ctrlKey && !e.altKey && !e.metaKey && !e.shiftKey) {
+    e.preventDefault();
+    if (focus.value) deskButton();
+    else split();
+    return;
+  }
+  if (e.key==="Escape" && (showSide.value || proInspector.value)) {
+    e.preventDefault();
+    auxiliary.value=false;
+    inspecting.value=false;
     return;
   }
   if (e.key==="F1") {e.preventDefault();help();return;}
@@ -1188,10 +1064,7 @@ window.addEventListener("keydown", (e) => {
   }
 });
 document.addEventListener("visibilitychange", () => {
-  if (!desktop && document.hidden && doc.value && status.value === "待保存") {
-    journal();
-    persist(doc.value);
-  }
+  if (!desktop && document.hidden && status.value === "待保存") immediate();
 });
 if (!desktop) window.addEventListener("beforeunload", e => {
   if (writing.size || unprotected.value || status.value === "待保存") {
@@ -1274,6 +1147,8 @@ function travel(delta: number) {
 }
 function go(i: number, browsing = false) {
   if(!doc.value || !isTool(i))return;
+  inspecting.value = false;
+  auxiliary.value = false;
   if(i!==2)writtenIndex.value=undefined;
   if(i!==0)freshNote.value=false;
   drawer.value = "";
@@ -1315,18 +1190,7 @@ function go(i: number, browsing = false) {
     };
   }
   inspect.value = -1;
-  const d = doc.value!;
-  let initialized: "setup" | "atlas" | "table" | undefined;
-  if ((i===6 || i===11) && !d.setup) {
-    d.setup=initial(d.coins); initialized="setup";
-  } else if (i===7 && !d.atlas) {
-    d.atlas=blank(); initialized="atlas";
-  } else if (i===10 && !d.table) {
-    d.table={w:1200,h:800,objects:[]}; initialized="table";
-  }
-  const previousTool = d.tool;
-  d.tool = i;
-  if (previousTool !== i) journal(previousTool,initialized);
+  changeTool(i);
   if(restorePosition)nextTick(restorePosition);
   notice.value = "";
   if (i === 1 && current.value?.kind !== "card")
@@ -1591,6 +1455,74 @@ function selectCard(p: Piece) {
   go(1);
   selected.value = p.id;
 }
+
+const { layout, professional, inspecting, auxiliary, savedTabs, pinned, previewId,
+  configure, pin:pinCard, choose:chooseCard, forget:forgetTabs, restoreSide
+} = useDesk(doc,docs,tabs,selected,focus,compactUI,notice);
+function resumeTabs() {
+  const restored = savedTabs.value;
+  if (!restored.length) return;
+  tabs.value = restored;
+  open(restored.find(t => t.id===recentId.value) ?? restored[0]);
+}
+const narrowDesk = window.matchMedia("(max-width: 1140px)");
+const narrowWindow = ref(narrowDesk.matches), expanded = ref(false);
+narrowDesk.addEventListener("change", e => { narrowWindow.value=e.matches; expanded.value=false });
+const autoFold = computed(() => professional.value && !compactUI.value && narrowWindow.value && layout.value.dock!=="bottom");
+const railFolded = computed(() => autoFold.value ? !expanded.value : folded.value && !compactUI.value);
+// F6 returns to the last control on each side without saving text in a layout.
+let mainControl: HTMLElement | undefined, secondaryControl: HTMLElement | undefined;
+function rememberControl(e:FocusEvent) {
+  const el = e.target;
+  if (!(el instanceof HTMLElement) || el.closest("dialog")) return;
+  if (el.closest(".deskScroll")) secondaryControl=el;
+  else if (el.closest(".workspace > main,.boardEditor")) mainControl=el;
+}
+watch([() => doc.value?.id, () => doc.value?.tool,professional, () => layout.value.pane], () => {
+  mainControl=secondaryControl=undefined;
+});
+async function switchSide() {
+  const secondary = compactUI.value ? !showSide.value : !document.activeElement?.closest(".deskPane");
+  inspecting.value=false;
+  drawer.value="";
+  auxiliary.value=compactUI.value && secondary;
+  await nextTick();
+  const old = secondary ? secondaryControl : mainControl;
+  const root = document.querySelector(secondary ? ".deskScroll" : ".workspace > main,.boardEditor");
+  const usable = (el:Element) => !!el.getClientRects().length && !el.matches(":disabled");
+  const target = old && root?.contains(old) && usable(old) ? old :
+    Array.from(root?.querySelectorAll<HTMLElement>("textarea.rules,.previewRow input[aria-label='配件名称'],input[aria-label='副视图卡名']") ?? []).find(usable) ??
+    Array.from(root?.querySelectorAll<HTMLElement>("textarea,select,input,button,[tabindex='0']") ?? []).find(usable);
+  target?.focus();
+}
+function split() {
+  if (!doc.value) return;
+  drawer.value = "";
+  inspecting.value = false;
+  if (focus.value) setMinimal(false);
+  const enabled = !layout.value.enabled;
+  configure({ enabled });
+  auxiliary.value = enabled && compactUI.value;
+}
+function deskButton() {
+  if (!professional.value) {
+    if (focus.value && layout.value.enabled) {
+      setMinimal(false);
+      auxiliary.value = compactUI.value;
+    } else split();
+  } else if (compactUI.value) {
+    drawer.value = "";
+    auxiliary.value = !auxiliary.value;
+  } else if (inspecting.value) inspecting.value = false;
+  else split();
+}
+const splitLabel = computed(() => !professional.value ? "专业分屏" :
+  compactUI.value ? (auxiliary.value ? "返回主视图" : "查看副视图") :
+  inspecting.value ? "返回分屏" : "退出分屏");
+const proInspector = computed(() => professional.value && !compactUI.value && inspecting.value);
+const showSide = computed(() => professional.value && compactUI.value && auxiliary.value);
+const dockStyle = computed(() => professional.value ?
+  { "--desk-w": layout.value.width+"px", "--desk-h": layout.value.height+"px" } : undefined);
 </script>
 <template>
   <header :class="{ editing: doc }" v-show="!(compactUI && focus)">
@@ -1615,7 +1547,7 @@ function selectCard(p: Piece) {
     >
       <Glyph :i="10" /><span>{{ doc ? tools[doc.tool]+' ▾' : '全部工具' }}</span><kbd>{{ mac ? "⌘" : "Ctrl" }} K</kbd>
     </button>
-    <button v-if="!doc || focus || folded"
+    <button v-if="!doc || focus || railFolded"
       @click="menu?.show('工作空间')"
       aria-label="工作空间"
       title="工作空间"
@@ -1640,7 +1572,7 @@ function selectCard(p: Piece) {
       <button
         :aria-pressed="focus" class="modeSwitch"
         title="切换极简与标准模式 · F8" :aria-label="focus ? '切换标准模式' : '切换极简模式'" @click="toggle"
-      ><span>{{focus?'极简':'标准'}}</span><Glyph :i="14"/>
+      ><span>{{focus?'极简':professional?'专业':'标准'}}</span><Glyph :i="14"/>
       </button>
       <button class="primary" title="将当前作品保存为可在两个版本中打开的 JSON 文件" @click="exportDoc('json')">导出 JSON</button>
     </template>
@@ -1749,7 +1681,7 @@ function selectCard(p: Piece) {
       title="收放导航"
       aria-label="收放导航"
       class="railToggle" aria-controls="studio-rail"
-      :aria-expanded="compactUI ? drawer === 'nav' : !folded && !focus"
+      :aria-expanded="compactUI ? drawer === 'nav' : !railFolded && !focus"
       @click="showNavigation"
     >
       ☰
@@ -1802,6 +1734,12 @@ function selectCard(p: Piece) {
     <button class="pageCommands" aria-label="本页操作" aria-haspopup="dialog" title="本页操作 · Ctrl / ⌘ /" @click="localCommands">
       {{compactUI ? '操作' : '本页操作'}}<span aria-hidden="true">⌄</span>
     </button>
+    <button class="splitButton" :aria-label="splitLabel" :aria-pressed="professional"
+      :title="splitLabel+' · F9 · 同一份作品，两个视图'" @click="deskButton">
+      <svg v-if="!compactUI" width="16" height="16" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true">
+        <rect x="1.8" y="3" width="16.4" height="14" rx="2"/><path d="M12 3v14"/>
+      </svg>{{compactUI ? (professional ? (showSide?'主视图':'副视图') : '分屏') : splitLabel}}
+    </button>
     <button class="guideButton" aria-label="操作指南" title="搜索操作和术语 · F1" @click="help">{{compactUI?'指南':'？ 操作指南'}}</button>
     <template v-if="!compactUI">
     <button
@@ -1816,11 +1754,11 @@ function selectCard(p: Piece) {
     </template>
     <button
       class="inspectorToggle" aria-label="显示属性"
-      :aria-pressed="compactUI ? drawer === 'props' : !hideProps && !focus"
+      :aria-pressed="compactUI ? drawer === 'props' : professional ? proInspector : !hideProps && !focus"
       title="切换属性栏 · F4" aria-controls="studio-inspector"
       @click="showProperties"
     >
-      {{ compactUI ? "属性" : hideProps || focus ? "展开属性" : "收起属性" }}
+      {{ compactUI ? "属性" : professional ? (proInspector ? "返回分屏" : "属性") : hideProps || focus ? "展开属性" : "收起属性" }}
     </button>
     <button v-if="compactUI" aria-haspopup="dialog" @click="drawer = ''; more?.showModal()">更多</button>
     <dialog v-if="compactUI" class="toolMenu" aria-label="文档工具" ref="more">
@@ -1831,6 +1769,8 @@ function selectCard(p: Piece) {
         </select>
       </label>
       <div class="toolGrid" @click.capture="($event.target as Element).closest('button') && more?.close()">
+        <button v-if="professional" @click="split">关闭分屏</button>
+        <button v-if="tabs.length>1" @click="closeTab(doc!.id)">关闭当前标签</button>
         <button @click="review = true">设计检查</button>
         <button @click="shelf = true">设计对象</button>
         <button v-if="enabled" @click="showAssistant()">设计助手</button>
@@ -1859,7 +1799,7 @@ function selectCard(p: Piece) {
         {{ id }} <button @click="recoveryId=id">从历史恢复副本</button>
       </p>
     </article>
-    <Launchpad :docs="docs" :recent="recent" :status="status" :storage-issue="storageIssue"
+    <Launchpad :session-size="savedTabs.length" @resume-tabs="resumeTabs" @forget-tabs="forgetTabs" :docs="docs" :recent="recent" :status="status" :storage-issue="storageIssue"
       :problem="!!damaged.length || !!failures.size || storageIssue" :desktop="desktop"
       :muted="muted" :lesson-state="lessonState" :completed-lessons="completedLessons"
       @start="startTask" @open="open" @learn="continueLesson" @import-file="input?.click()"
@@ -1883,9 +1823,11 @@ function selectCard(p: Piece) {
   </section>
   <div
     v-else
-    class="workspace"
+    class="workspace" @focusin="rememberControl"
     :key="doc.id"
-    :class="{ focused: focus && !compactUI, dense: prefs.compact, folded: folded && !compactUI, hideProps: hideProps && !compactUI }"
+    :class="{ focused: focus && !compactUI, dense: prefs.compact, folded: railFolded,
+      hideProps: hideProps && !compactUI && !professional, professional, proInspector, showSide }"
+    :data-dock="professional ? layout.dock : undefined" :style="dockStyle"
     :data-panel="drawer" :data-focus="focus || undefined"
   >
     <button v-if="drawer" class="shade" aria-label="关闭侧栏" @click="closeDrawer"></button>
@@ -2258,6 +2200,7 @@ function selectCard(p: Piece) {
       <Batch
         v-if="doc.tool === 8"
         :d="doc" :plan="pendingCounts.get(doc)"
+        :active-id="professional && layout.pane==='card' ? selected : undefined" @inspect="selected=$event"
         @stage="plan=>plan?pendingCounts.set(doc!,plan):pendingCounts.delete(doc!)"
         @confirm="confirmCounts"
         @card="selectCard"
@@ -2376,6 +2319,9 @@ function selectCard(p: Piece) {
           @transfer="(v,to)=>fromText('来自试玩记录 · '+fmt(v.date),v.text,to,v)" />
       </template>
     </main>
+    <DeskPane v-if="professional" :layout="layout" :d="doc" :rows="cards" :selected="previewId"
+      :pinned="pinned" :compact="compactUI" @configure="configure" @pin="pinCard" @select="chooseCard"
+      @go="go" @edit="editing=$event" @close="split" @ready="restoreSide"/>
     <LayoutEditor
       v-if="editing"
       :d="doc"
@@ -2402,7 +2348,7 @@ function selectCard(p: Piece) {
         <Glyph :i="toolGlyph(doc.tool)" :data-tone="toolTone(doc.tool)" />
         <div><strong>{{tools[doc.tool]}} · 属性</strong><small v-if="current && doc.tool<2">{{ current.title || '未命名' }}</small></div>
         <button v-if="compactUI" class="closeProps" @click="closeDrawer">完成</button>
-        <button v-else aria-label="折叠属性栏" title="收起属性 · F4" @click="showProperties">›</button>
+        <button v-else aria-label="折叠属性栏" :title="professional?'返回副视图 · F4':'收起属性 · F4'" @click="showProperties">{{professional?'返回分屏':'›'}}</button>
       </div>
       <div
         class="resizePanel"

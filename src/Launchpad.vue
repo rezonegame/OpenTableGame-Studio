@@ -13,6 +13,7 @@ import Glyph from "./Glyph.vue";
 const props = defineProps<{
   docs: readonly Draft[];
   recent?: Draft;
+  sessionSize:number;
   status: string;
   problem: boolean;
   storageIssue?: boolean;
@@ -23,6 +24,8 @@ const props = defineProps<{
 }>();
 const emit = defineEmits<{
   start: [tool: number];
+  "resume-tabs":[];
+  "forget-tabs":[];
   open: [draft: Draft];
   learn: [index: number];
   "import-file": [];
@@ -140,7 +143,10 @@ function lessonHint(i: number) {
         <strong><Glyph :i="12" /> 继续创作 · {{ tools[resume.tool] }}</strong>
         <h1 :title="resume.title">{{ resume.title || "未命名" }}</h1>
         <p>{{ resume.project?.name ? resume.project.name + " · " : "" }}{{ modifiedAt(resume.date) }}</p>
-        <button class="resumeDraft" @click="emit('open', resume)">继续编辑 <span aria-hidden="true">→</span></button>
+        <div class="resumeRow">
+          <button class="resumeDraft" @click="emit('open', resume)">继续编辑 <span aria-hidden="true">→</span></button>
+          <button v-if="sessionSize>1" @click="emit('resume-tabs')"><Glyph :i="12"/> 恢复上次会话 · {{sessionSize}} 份</button>
+        </div>
       </template>
       <template v-else-if="!muted">
         <strong><Glyph :i="1" /> 新手练习 · 独立草稿</strong>
@@ -183,6 +189,7 @@ function lessonHint(i: number) {
     <template v-if="(docs.length > 1 || (docs.length && warning)) && !reading">
       <div class="groupTitle">
         <h2>{{ searching ? "全部草稿" : "最近打开" }}</h2>
+        <button v-if="sessionSize>1 && !searching" class="forgetSession" title="仅忘记标签组合，保留全部草稿" @click="emit('forget-tabs')">忘记会话</button>
         <button v-if="docs.length > 3 || searching" @click="toggleList">{{ searching ? "收起" : "查看全部 · " + docs.length }}</button>
         <input v-if="docs.length > 3" type="search" aria-label="查找本地文档" v-model="query" placeholder="按标题、项目或组件查找" />
       </div>

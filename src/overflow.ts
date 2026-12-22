@@ -2,6 +2,23 @@ import { localStorage } from "./storage.ts";
 // Keep small drafts synchronous. When localStorage fills, publish a pointer
 // only after the new immutable revision has committed to IndexedDB.
 export const marker = "otgs.large:";
+// An older pointer can disappear between enumerating a library and reading
+// IndexedDB when another tab saves. Only retry on an observed revision change.
+export async function readRevision(key: string, rev: string) {
+  for (let attempt = 0; attempt < 3; attempt++) {
+    if (!rev.startsWith(marker)) return { rev, data: rev };
+    try {
+      const data = await blobStore(rev);
+      if (localStorage.getItem(key) === rev) return { rev, data };
+    } catch (e) {
+      if (localStorage.getItem(key) === rev) throw e;
+    }
+    const next = localStorage.getItem(key);
+    if (!next) throw Error("原稿已移动或删除，请导出救援副本。");
+    rev = next;
+  }
+  throw Error("草稿正在另一窗口中更新，请稍后再试。");
+}
 export function blobStore(key: string, data?: string | null): Promise<string> {
   return new Promise((resolve, reject) => {
     const request = indexedDB.open(localStorage.name("otgs.large"), 1);
@@ -45,14 +62,14 @@ async function commitDraft(
   data: string,
   previous: string | undefined,
 ) {
-  function publish(value: string) {
+  function check() {
     if ((localStorage.getItem(key) ?? undefined) !== previous)
       throw Error("草稿已在外部更改，请另存副本并重启");
-    localStorage.setItem(key, value);
   }
+  check();
   if (!previous?.startsWith(marker)) {
     try {
-      publish(data);
+      localStorage.setItem(key, data);
       return data;
     } catch (e) {
       if (!(e instanceof DOMException && e.name === "QuotaExceededError"))
@@ -62,7 +79,8 @@ async function commitDraft(
   const next = marker + crypto.randomUUID();
   await blobStore(next, data);
   try {
-    publish(next);
+    check();
+    localStorage.setItem(key, next);
   } catch (e) {
     await blobStore(next, null).catch(() => {});
     throw e;

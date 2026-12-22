@@ -1,0 +1,116 @@
+/* Studio's second view shares the inspector column. Its chrome never enters an export. */
+#app .docTabs .splitButton { display:inline-flex; align-items:center; gap:5px; color:var(--green) }
+#app .docTabs .splitButton[aria-pressed=true], #app .deskPane button[aria-pressed=true] {
+  color:#0c503e; background:#d8eee6; border-color:#80b5a5; font-weight:650;
+}
+#app .workspace .batchGrid .previewRow { background:#eff8f5; box-shadow:inset 3px 0 #178066 }
+#app .workspace .batchGrid .previewRow td { background:transparent }
+#app .deskPane {
+  min-height:0; min-width:0; position:relative; background:#fff;
+  display:grid; grid-template-rows:auto minmax(0,1fr);
+}
+#app .deskScroll { overflow:auto; min-width:0; overscroll-behavior:contain; scrollbar-width:thin }
+#app .deskBar { display:flex; align-items:center; gap:4px; padding:10px; border-bottom:1px solid var(--line) }
+#app .deskBar .glyph, #app .pairing .glyph { width:28px; height:28px; padding:5px; border-radius:7px; flex:none }
+#app .deskBar > select { flex:1; font-weight:650; padding:4px 1px; border-color:transparent; background-color:white; font-size:15px; min-width:0; width:0 }
+#app .deskBar > select:hover { border-color:var(--line) }
+#app .deskBar > button { font-size:13px; min-width:32px; padding:5px 7px; flex:none }
+#app .deskBar > button:last-child { border-color:transparent; font-size:18px; background:transparent; padding:2px }
+#app .deskBar > button:last-child:hover { background:var(--paper) }
+#app .deskGrip { touch-action:none; position:absolute; inset:0 auto 0 -5px; width:10px; cursor:col-resize; z-index:4; display:grid; place-items:center }
+#app .deskGrip::after { content:""; width:4px; height:48px; background:#abc6bc; border-radius:3px }
+#app .deskGrip:hover::after, #app .deskGrip:focus-visible::after { background:var(--green) }
+#app [data-dock=left] .deskGrip { left:auto; right:-5px }
+#app [data-dock=bottom] .deskGrip { inset:-5px 0 auto; height:10px; width:auto; cursor:row-resize }
+#app [data-dock=bottom] .deskGrip::after { width:48px; height:4px }
+#app .deskSettings {
+  width:min(392px,96vw); max-height:90dvh; overflow:auto; padding:20px; border:1px solid var(--line);
+  box-shadow:0 15px 64px #142c3030; border-radius:14px; color:var(--ink); background:white;
+}
+#app .deskSettings::backdrop { background:#0d262955 }
+#app .deskHeading, #app .pairing, #app .dockChoices { display:flex; align-items:center; gap:8px }
+#app .deskHeading { font-size:18px; justify-content:space-between }
+#app .deskSettings p { font-size:13px; line-height:1.6; color:var(--muted); margin:12px 0 }
+#app .deskSettings h3 { font-size:14px; margin:16px 0 6px }
+#app .deskSettings .pairing { width:100%; justify-content:flex-start; min-height:44px; margin-top:4px; padding:5px 8px }
+#app .pairing span { color:var(--muted) }
+#app .dockChoices button { flex:1; padding-inline:4px; font-size:13px }
+@media(min-width:901px) {
+  #app .workspace.professional {
+    --rail:162px; --panel:min(var(--desk-w), max(292px, 39vw));
+    grid-template-columns:var(--rail) minmax(0,1fr) var(--panel);
+    grid-template-rows:minmax(0,1fr);
+    grid-template-areas:"nav primary secondary";
+  }
+  #app .workspace.professional.folded { --rail:58px }
+  #app .professional > nav { grid-area:nav }
+  #app .professional > :is(.boardEditor,main) { grid-area:primary; min-width:0; min-height:0 }
+  #app .professional > .deskPane { grid-area:secondary; border-left:1px solid var(--line) }
+  #app .professional:not(.proInspector) > aside, #app .professional.proInspector > .deskPane { display:none }
+  #app .professional.proInspector > aside { grid-area:secondary }
+  #app .professional.proInspector .inspectorName button { width:auto; white-space:nowrap }
+  #app .workspace.professional.proInspector { --panel:min(35vw,var(--inspector,clamp(248px, 21vw, 310px))) }
+  #app .workspace.professional[data-dock=left]:not(.proInspector) {
+    grid-template-columns:var(--rail) var(--panel) minmax(0,1fr);
+    grid-template-areas:"nav secondary primary";
+  }
+  #app .professional[data-dock=left] > .deskPane { border-left:0; border-right:1px solid var(--line) }
+  #app .workspace.professional[data-dock=bottom]:not(.proInspector) {
+    grid-template-columns:var(--rail) minmax(0,1fr);
+    grid-template-rows:minmax(0,1fr) min(var(--desk-h),48%);
+    grid-template-areas:"nav primary" "nav secondary";
+  }
+  #app .professional[data-dock=bottom] > .deskPane { border-left:0; border-top:1px solid var(--line) }
+  #app .professional[data-dock=bottom] .deskBar > select { flex:0 1 160px }
+  #app .professional[data-dock=bottom] .deskBar > button:last-child { margin-left:auto }
+  #app .professional[data-dock=bottom] .deskScroll { container:desk / size }
+  #app .professional[data-dock=bottom] .companionBody {
+    grid-template-columns:repeat(2,minmax(0,1fr)); align-items:start;
+  }
+  #app .professional[data-dock=bottom] .companionFace { width:min(100%,calc(max(120px,100cqh - 90px) * var(--ratio))) }
+  #app .professional[data-dock=bottom] [data-pane=card] { grid-template-columns:minmax(0,1fr) minmax(0,1.35fr) minmax(0,1.5fr) }
+  #app .professional[data-dock=bottom] [data-pane=card] .proofArea { grid-area:1/2/5/3 }
+  #app .professional[data-dock=bottom] [data-pane=card] .fields { grid-area:1/3/5/4 }
+  #app .professional[data-dock=bottom] [data-pane=rules] label { grid-area:1/1/4/2 }
+  #app .professional[data-dock=bottom] [data-pane=kit] table { grid-area:1/2/5/3 }
+}
+@media(max-width:900px) {
+  #app .professional:not(.showSide) > .deskPane,
+  #app .professional.showSide > :is(.boardEditor,main) { display:none }
+  #app .professional.showSide { grid-template-rows:minmax(0,1fr) }
+  #app .professional .deskScroll > .companionBody { max-width:620px; margin:auto }
+  #app .docTabs > .tabStrip button { min-width:44px; height:44px; min-height:44px }
+  #app .docTabs > .tabStrip { max-height:44px }
+  #app .deskSettings button, #app .deskBar :is(select,button) { min-width:44px; min-height:44px }
+  #app .deskBar { padding:6px; gap:3px }
+  #app .deskSettings { padding:14px }
+}
+@media(max-width:480px) {
+  #app .docTabs > .guideButton { display:none }
+}
+@media(max-width:374px) {
+  #app .docTabs > .pageCommands { display:none }
+}
+@media(max-width:345px) {
+  #app .deskBar .glyph { display:none }
+}
+
+#app .batchGrid td .pickRow { min-width:44px }
+#app .splash .resumeDraft { padding:8px 16px; background:#f4fff9; color:#114e40; border-radius:8px; font-size:14px }
+#app .splash .resumeDraft:hover { background:#d7f5e8 }
+@media (min-width:901px) and (max-width:1090px) {
+  #app .workspace.professional:not(.proInspector) { --panel:min(var(--desk-w),max(302px,32vw)) }
+}
+@media (pointer:coarse) {
+  #app .deskBar :is(select,button), #app .deskSettings button { min-height:44px; min-width:44px }
+  #app .deskBar { gap:3px; padding:6px }
+}
+
+#app .resumeRow { display:flex; flex-wrap:wrap; align-items:center; gap:8px; margin-top:16px }
+#app .resumeRow button { margin:0; min-height:42px; font-size:14px; border-radius:8px }
+#app .resumeRow button:nth-child(2) { background:#163e37; border:1px solid #a4cfc2; color:white; padding-inline:13px }
+#app .resumeRow button:nth-child(2):hover { background:#29584e }
+#app .groupTitle .forgetSession { color:var(--muted); margin-left:0; font-size:13px }
+@media(max-width:520px) {
+  #app .resumeRow button { font-size:13px; min-height:44px; padding-inline:9px }
+}

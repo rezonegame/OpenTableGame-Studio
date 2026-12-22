@@ -24,7 +24,7 @@ const shortcuts: [string,number,string,string,RegExp][] = [
  ["起手抽到目标牌的概率",3,"odds","选择牌堆中的目标牌，带入实际数量。",/概率|几率|抽中/],
 ];
 const hits=computed(()=>query.value.trim()?shortcuts.filter(x=>x[4].test(query.value.trim()) || x[0].includes(query.value.trim())):[]);
-const showKeys=computed(()=>(!query.value.trim() && props.tool!==undefined) || /快捷|键盘|操作|命令|属性|撤销|侧栏/.test(query.value));
+const showKeys=computed(()=>(!query.value.trim() && props.tool!==undefined) || /快捷|键盘|操作|命令|属性|撤销|侧栏|分屏|专业|副视图|会话|布局|固定卡牌|F9/i.test(query.value));
 const showPrint=computed(()=>/试印|分批|批次|1200|1,200|补页|补打|拼接|双面|校准|纸样|资料库|清单/.test(query.value));
 const showBindings=computed(()=>/张数|公式|绑定|变量|批量|例外/.test(query.value));
 const showConflict=computed(()=>/冲突|合并|外部|恢复|保存失败|窗口/.test(query.value));
@@ -75,6 +75,8 @@ function choose(i: number) {
       <article class="topic" v-if="showKeys">
         <b>各组件通用操作</b>
         <p>点标签栏「本页操作」或按 Ctrl / ⌘ + /，查找当前可用操作。Ctrl / ⌘ K 可搜索全部组件和草稿。</p>
+        <p>按 F9 或点「专业分屏」，在批量表中点一行看卡面。「固定」保留一张对照牌，「布局」可换搭配、改停靠或单独导出布局。两个视图一起保存、撤销。按 F6 在两侧的输入位置之间切换。窄屏点「主视图」「副视图」切换。</p>
+        <p>打开多份作品后可在启动台恢复上次会话。关闭标签会清除这份作品的临时撤销记录，保留草稿和已保存的版本。</p>
         <p>F4 收放属性，F8 切换专注。宽屏拖动属性栏左边缘，双击恢复默认宽度。键盘聚焦分隔条后用左右键调整，Enter 复位。</p>
         <p>选中画板对象、卡牌、板块、摆件或开局方案，离开输入框后按 Ctrl / ⌘ D 复制。试玩笔记中按 Ctrl / ⌘ Enter 记录本轮。</p>
         <p>Alt + ← / → 返回或前进。Ctrl / ⌘ Z 撤销，Shift + Ctrl / ⌘ Z 重做。输入框内优先编辑文字，按 Esc 收起面板。</p>

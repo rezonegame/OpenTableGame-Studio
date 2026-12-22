@@ -1,10 +1,10 @@
 import { localStorage } from "./storage.ts";
-import { marker, blobStore, storeDraft } from "./overflow";
+import { marker, readRevision, storeDraft } from "./overflow.ts";
+import { browserRows, prefix, storeGroup } from "./draftGroup.ts";
+import { writeQueue } from "./writeQueue.ts";
 import { invoke, isTauri } from "@tauri-apps/api/core";
-import type { Draft } from "./model";
+import { validateDraft, type Draft } from "./model.ts";
 export const desktop = isTauri();
-const prefix = "otgs.v1:";
-import { validateDraft } from "./model";
 export const damaged: string[] = [];
 // Reuse serialized data already supplied by the journal. Limit additional
 // retained history for large native and IndexedDB documents.
@@ -33,8 +33,7 @@ export async function readLatest(id:string){
   }else{
     const raw=localStorage.getItem(prefix+id);
     if(!raw)throw Error("原稿已移动或删除，请导出救援副本。");
-    rev=raw;
-    data=rev.startsWith(marker)?await blobStore(rev):rev;
+    ({ rev, data } = await readRevision(prefix + id, raw));
   }
   return {draft:decode(id,data),rev,accept:()=>record(id,rev,data)};
 }
@@ -62,52 +61,43 @@ function decode(id: string, data: string) {
 export async function drafts() {
   const rows: [string, string, string][] = desktop
     ? await invoke("read_drafts")
-    : localStorage.keys()
-        .filter((k) => k.startsWith(prefix))
-        .map((k) => {
-          const raw = localStorage.getItem(k)!;
-          return [k.slice(prefix.length), raw, raw];
-        });
+    : await browserRows(decode);
   const list: Draft[] = [];
   for (const [id, rev, data] of rows) {
     try {
-      const raw=!desktop && data.startsWith(marker) ? await blobStore(data) : data;
-      list.push(decode(id,raw));
-      record(id,rev,raw);
+      const row = !desktop && data.startsWith(marker)
+        ? await readRevision(prefix + id, rev) : { rev, data };
+      list.push(decode(id, row.data));
+      record(id, row.rev, row.data);
     } catch {
       damaged.push(id);
     }
   }
   return list.sort((a, b) => b.date - a.date);
 }
+// A synchronous pagehide save supersedes older queued writes, including
+// when the browser later resumes the same tab from its back-forward cache.
+const syncSaves = new Map<string, number>();
 export function browserWrite(id: string, data: string) {
   if (revisions.get(id)?.startsWith(marker)) return;
   if ((localStorage.getItem(prefix + id) ?? undefined) !== revisions.get(id))
     throw Error("草稿已在外部更改，请另存副本并重启");
   localStorage.setItem(prefix + id, data);
-  revisions.set(id, data);
+  syncSaves.set(id, (syncSaves.get(id) ?? 0) + 1);
+  record(id, data, data);
 }
-let queue = Promise.resolve();
+const queue = writeQueue();
 export function save(d: Draft, data = JSON.stringify(d)) {
   const id = d.id;
-  queue = queue
-    .catch(() => {})
-    .then(async () => {
-      if (desktop)
-        record(
-          id,
-          await invoke<string>("write_draft", {
-            data,
-            expected: revisions.get(id) ?? null,
-          }),data,
-        );
-      else
-        record(
-          id,
-          await storeDraft(prefix + id, data, revisions.get(id)),data,
-        );
-    });
-  return queue;
+  const before = syncSaves.get(id);
+  return queue.enqueue([id], async () => {
+    if (syncSaves.get(id) !== before) return;
+    const previous = revisions.get(id);
+    const rev = desktop
+      ? await invoke<string>("write_draft", { data, expected: previous ?? null })
+      : await storeDraft(prefix + id, data, previous);
+    if (syncSaves.get(id) === before) record(id, rev, data);
+  });
 }
 export async function output(
   name: string,
@@ -141,37 +131,15 @@ export async function output(
   setTimeout(() => URL.revokeObjectURL(a.href), 30000);
   return true;
 }
-export function flushWrites() {
-  return queue;
-}
+export const flushWrites = queue.flush;
 
 export function saveGroup(group: Draft[]) {
-  const rows = group.map((d) => JSON.stringify(d));
-  queue = queue
-    .catch(() => {})
-    .then(async () => {
-      if (desktop) {
-        const hashes = await invoke<string[]>("write_group", { rows });
-        group.forEach((d, i) => record(d.id, hashes[i],rows[i]));
-        return;
-      }
-      const created = new Map<string, string>();
-      try {
-        for (const [i, d] of group.entries()) {
-          const key = prefix + d.id;
-          if (localStorage.getItem(key) !== null) throw Error("草稿标识重复");
-          created.set(d.id, await storeDraft(key, rows[i], undefined));
-        }
-        group.forEach((d,i)=>record(d.id,created.get(d.id)!,rows[i]));
-      } catch (e) {
-        for (const [id, value] of created) {
-          if (localStorage.getItem(prefix + id) !== value) continue;
-          localStorage.removeItem(prefix + id);
-          if (value.startsWith(marker))
-            await blobStore(value, null).catch(() => {});
-        }
-        throw e;
-      }
-    });
-  return queue;
+  if (!group.length) return Promise.resolve();
+  const rows = group.map(d => ({ id: d.id, data: JSON.stringify(d) }));
+  return queue.enqueue(rows.map(row => row.id), async () => {
+    const refs = desktop
+      ? await invoke<string[]>("write_group", { rows: rows.map(row => row.data) })
+      : await storeGroup(rows);
+    rows.forEach(({ id, data }, i) => record(id, refs[i], data));
+  });
 }

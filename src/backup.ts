@@ -68,7 +68,7 @@ export async function prepareRestore(a: Archive, space: boolean) {
       for (const row of rows)
         if (row.history.length) {
           await restoreHistory(row.doc.id, row.history);
-          undo.push(() => restoreHistory(row.doc.id, []));
+          undo.push(() => restoreHistory(row.doc.id, [], row.history));
         }
       for (const k of Object.keys(keys) as Key[]) {
         const value = JSON.stringify(next[k]);

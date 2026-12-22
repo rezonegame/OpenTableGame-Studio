@@ -9,7 +9,7 @@ screens = root / "screens"
 release = "--release" in sys.argv
 if release:
     root = Path(__file__).resolve().parents[1]
-    screens = root / "output" / "release115"
+    screens = root / "output" / "release120"
 desktop = root / ("dist" if release else "desktop")
 html = root / ("portable/index.html" if release else "Studio-1.1-preview.html")
 screens.mkdir(exist_ok=True,parents=True)

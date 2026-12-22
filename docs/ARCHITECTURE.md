@@ -1,5 +1,11 @@
 # 技术实施与数据迁移
 
+## 1.2.0 实现位置
+
+- [文档会话](../src/useDocumentSession.ts) 管理活动草稿、撤销快照、按稿保存与失败重试。[工作空间](../src/useDesk.ts) 和 [布局格式](../src/desk.ts) 只保存本机视图偏好。[副视图](../src/Companion.vue) 直接使用同一份响应式作品。
+- [写队列](../src/writeQueue.ts) 按文档排队。批量新建草稿在 [Windows](../src-tauri/src/draft_group.rs) 和 [HTML](../src/draftGroup.ts) 分别记录未完成写入。文件继续使用 Draft v1。没有迁移全部原稿，没有把布局塞进作品。
+- 以下保留 RC1 架构盘点和长期目标。已交付范围见 [1.2.0](1.2.0.md)。下一步先完成可验证的恢复与迁移，再引入新资产语义，详见 [框架与内容升级计划](EVOLUTION.md)。
+
 [统一产品蓝图](BLUEPRINT.md) · [版本与放行条件](ROADMAP.md)
 
 本页是实施约定草案。下列服务名与新格式是设计建议，RC1 仍按原格式运行。沿用 Vue 3、TypeScript、Vite、Tauri 2、Rust 和现有 PDF 输出链。先隔离职责，再替换实现，避免同时更换框架、数据格式和交互。

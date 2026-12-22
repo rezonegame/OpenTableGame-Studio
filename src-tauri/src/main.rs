@@ -1,7 +1,9 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 mod assistant;
+mod draft_group;
 mod updates;
-use std::{fs, io::Write, path::PathBuf};
+use draft_group::create_group;
+use std::{fs, path::PathBuf};
 use tauri::Manager;
 
 fn folder(app: &tauri::AppHandle) -> Result<PathBuf, String> {
@@ -21,6 +23,12 @@ fn disk_lock(app: &tauri::AppHandle) -> Result<fs::File, String> {
     lock.lock().map_err(|e| e.to_string())?;
     Ok(lock)
 }
+// Readers, writers and update snapshots must all observe complete groups.
+fn draft_lock(app: &tauri::AppHandle) -> Result<fs::File, String> {
+    let lock = disk_lock(app)?;
+    draft_group::recover(&folder(app)?)?;
+    Ok(lock)
+}
 static DRAFT_LOCK: std::sync::Mutex<()> = std::sync::Mutex::new(());
 fn digest(data: &str) -> String {
     hex::encode(ring::digest::digest(&ring::digest::SHA256, data.as_bytes()).as_ref())
@@ -28,7 +36,7 @@ fn digest(data: &str) -> String {
 #[tauri::command]
 async fn read_drafts(app: tauri::AppHandle) -> Result<Vec<(String, String, String)>, String> {
     let _guard = DRAFT_LOCK.lock().map_err(|_| "draft lock")?;
-    let _disk = disk_lock(&app)?;
+    let _disk = draft_lock(&app)?;
     let mut list = Vec::new();
     for entry in fs::read_dir(folder(&app)?).map_err(|e| e.to_string())? {
         let p = entry.map_err(|e| e.to_string())?.path();
@@ -45,38 +53,24 @@ async fn read_drafts(app: tauri::AppHandle) -> Result<Vec<(String, String, Strin
     Ok(list)
 }
 fn draft_path(dir: &std::path::Path, data: &str) -> Result<PathBuf, String> {
-    let v: serde_json::Value = serde_json::from_str(data).map_err(|e| e.to_string())?;
-    let id = v["id"].as_str().ok_or("missing id")?;
+    #[derive(serde::Deserialize)]
+    struct Header { id: String, version: u8 }
+    let Header { id, version } = serde_json::from_str(data).map_err(|e| e.to_string())?;
+    if version != 1 {
+        return Err("草稿版本不兼容".into());
+    }
+    path_for_id(dir, &id)
+}
+fn path_for_id(dir: &std::path::Path, id: &str) -> Result<PathBuf, String> {
     if id.len() != 36 || !id.bytes().all(|b| b.is_ascii_hexdigit() || b == b'-') {
         return Err("invalid id".into());
     }
     Ok(dir.join(format!("{id}.json")))
 }
-fn create_group(dir: &std::path::Path, rows: Vec<String>) -> Result<(), String> {
-    let mut created = Vec::new();
-    let result = rows.into_iter().try_for_each(|data| {
-        let path = draft_path(dir, &data)?;
-        let mut file = fs::OpenOptions::new()
-            .write(true)
-            .create_new(true)
-            .open(&path)
-            .map_err(|e| e.to_string())?;
-        created.push(path);
-        file.write_all(data.as_bytes())
-            .and_then(|_| file.sync_all())
-            .map_err(|e| e.to_string())
-    });
-    if result.is_err() {
-        for path in created {
-            let _ = fs::remove_file(path);
-        }
-    }
-    result
-}
 #[tauri::command]
 async fn write_group(app: tauri::AppHandle, rows: Vec<String>) -> Result<Vec<String>, String> {
     let _guard = DRAFT_LOCK.lock().map_err(|_| "draft lock")?;
-    let _disk = disk_lock(&app)?;
+    let _disk = draft_lock(&app)?;
     let hashes = rows.iter().map(|s| digest(s)).collect();
     create_group(&folder(&app)?, rows)?;
     Ok(hashes)
@@ -84,8 +78,8 @@ async fn write_group(app: tauri::AppHandle, rows: Vec<String>) -> Result<Vec<Str
 #[tauri::command]
 async fn read_current(app: tauri::AppHandle, id: String) -> Result<(String,String),String> {
     let _guard = DRAFT_LOCK.lock().map_err(|_| "draft lock")?;
-    let _disk = disk_lock(&app)?;
-    let path = draft_path(&folder(&app)?, &serde_json::json!({"id":id}).to_string())?;
+    let _disk = draft_lock(&app)?;
+    let path = path_for_id(&folder(&app)?, &id)?;
     let data = fs::read_to_string(path).map_err(|e| e.to_string())?;
     Ok((digest(&data),data))
 }
@@ -96,7 +90,7 @@ async fn write_draft(
     expected: Option<String>,
 ) -> Result<String, String> {
     let _guard = DRAFT_LOCK.lock().map_err(|_| "draft lock")?;
-    let _disk = disk_lock(&app)?;
+    let _disk = draft_lock(&app)?;
     let path = draft_path(&folder(&app)?, &data)?;
     let now = match fs::read_to_string(&path) {
         Ok(s) => Some(digest(&s)),
@@ -106,13 +100,11 @@ async fn write_draft(
     if expected != now {
         return Err("草稿已在外部更改，请另存副本并重启".into());
     }
-    let tmp = path.with_extension("tmp");
-    let mut file = fs::File::create(&tmp).map_err(|e| e.to_string())?;
-    file.write_all(data.as_bytes())
-        .and_then(|_| file.sync_all())
-        .map_err(|e| e.to_string())?;
-    drop(file);
-    fs::rename(tmp, path).map_err(|e| e.to_string())?;
+    if expected.is_none() {
+        draft_group::create_synced(&path, data.as_bytes())?;
+    } else {
+        updates::atomic(&path, data.as_bytes())?;
+    }
     Ok(digest(&data))
 }
 #[tauri::command]
@@ -302,8 +294,8 @@ fn main() {
 fn project_copy_never_overwrites_a_draft() {
     let dir = std::env::temp_dir().join(format!("otgs-copy-{}", std::process::id()));
     fs::create_dir(&dir).unwrap();
-    let first = r#"{"id":"11111111-1111-1111-1111-111111111111"}"#.to_string();
-    let next = r#"{"id":"22222222-2222-2222-2222-222222222222"}"#.to_string();
+    let first = r#"{"version":1,"id":"11111111-1111-1111-1111-111111111111"}"#.to_string();
+    let next = r#"{"version":1,"id":"22222222-2222-2222-2222-222222222222"}"#.to_string();
     create_group(&dir, vec![first.clone()]).unwrap();
     assert!(create_group(&dir, vec![next.clone(), first.clone()]).is_err());
     assert!(!draft_path(&dir, &next).unwrap().exists());

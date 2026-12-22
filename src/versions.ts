@@ -1,8 +1,9 @@
 import { localStorage } from "./storage.ts";
 import { invoke } from "@tauri-apps/api/core";
-import { desktop } from "./io";
-import { retain, type Snapshot } from "./workspace";
-let queue: Promise<unknown> = Promise.resolve();
+import { desktop } from "./io.ts";
+import { retain, type Snapshot } from "./workspace.ts";
+import { writeQueue } from "./writeQueue.ts";
+const queue = writeQueue();
 type Change = (rows: Snapshot[]) => Snapshot[];
 // Read, check and update in one transaction so two tabs cannot both replace
 // the same history with independent copies of an earlier list.
@@ -44,8 +45,7 @@ async function raw(id:string):Promise<unknown[]> {
 }
 // Read-only salvage may skip broken entries. Never write a shortened list back.
 export async function recoveryList(id:string) {
-  await queue;
-  const rows=await raw(id);
+  const rows=await queue.enqueue([id], () => raw(id));
   const valid=rows.filter(isRow);
   return {valid,skipped:rows.length-valid.length};
 }
@@ -54,7 +54,7 @@ function checked(rows:unknown):Snapshot[]{
   return rows;
 }
 function enqueue(id: string, update?: Change) {
-  const job = queue.then(async () => {
+  return queue.enqueue([id], async () => {
     if(!desktop)return checked(await browser(id,update));
     const expected=await invoke<string>("read_versions",{id});
     const rows=checked(JSON.parse(expected));
@@ -63,17 +63,15 @@ function enqueue(id: string, update?: Change) {
     await invoke("write_versions",{id,data:JSON.stringify(next),expected});
     return next;
   });
-  queue = job.catch(() => {});
-  return job;
 }
 export const versions = (id: string) => enqueue(id);
-export function restoreHistory(id: string, rows: Snapshot[]) {
+export function restoreHistory(id: string, rows: Snapshot[], expected: Snapshot[] = []) {
   return enqueue(id, current => {
-    if (current.length && rows.length) throw Error("版本标识冲突");
+    if (JSON.stringify(current) !== JSON.stringify(expected)) throw Error("版本标识冲突");
     return rows;
   });
 }
-export const flushVersions = () => queue;
+export const flushVersions = queue.flush;
 export function checkpoint(
   id: string,
   data: string,

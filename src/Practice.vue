@@ -1,14 +1,17 @@
 <script setup lang="ts">
-import { watch, ref, computed } from "vue";
+import {trialDraft} from "./handoff";
+import {editorContext} from "./editorContext";
+import { watch, ref, computed, onBeforeUnmount } from "vue";
 import { exercise, combine, notesFor, markdown } from "./practice";
 import type { Draft, Piece, Method } from "./model";
 import Resources from "./Resources.vue";
 import { output } from "./io";
 const props = defineProps<{ d: Draft; m: Method }>();
-const emit = defineEmits<{ board: [p: Piece] }>();
+const emit = defineEmits<{ go:[tool:number]; board: [p: Piece] }>();
+const saved=editorContext(props.d).practice;
 const pairing = ref(false),
-  index = ref(0),
-  step = ref(0),
+  index = ref(saved?.index??0),
+  step = ref(saved?.step??0),
   message = ref("");
 const x = computed(() => props.d.exercises?.[index.value]);
 const valid = computed(() => props.m.name && props.m.prompts.length);
@@ -33,6 +36,14 @@ watch(
     if (!x.value || step.value >= x.value.prompts.length) choose(0);
   },
 );
+if(!x.value || step.value>=x.value.answers.length)choose(0);
+onBeforeUnmount(()=>editorContext(props.d).practice={index:index.value,step:step.value});
+function verify(tool:number){
+  const row=x.value, i=step.value;
+  if(!row?.answers[i]?.trim())return;
+  props.d.playDraft=trialDraft(props.d,"练习 · "+row.name,row.prompts[i]+"\n"+row.answers[i].trim());
+  emit("go",tool);
+}
 function remove() {
   if (!confirm("删除这份练习？已经生成的画板便签会保留。")) return;
   props.d.exercises!.splice(index.value, 1);
@@ -125,6 +136,13 @@ function send() {
         生成练习便签
       </button>
     </div>
+    <section class="workStrip">
+      <small>将本步问题和回答追加到试玩草稿，原回答和其他笔记都会保留。</small>
+      <div class="actions">
+        <button :disabled="!x.answers[step].trim()" @click="verify(3)">带到实验室</button>
+        <button :disabled="!x.answers[step].trim()" @click="verify(5)">带到试玩</button>
+      </div>
+    </section>
     <small
       >留白步骤沿用问题，最后一张便签会标为待验证，可直接记录关联试玩。</small
     >

@@ -83,7 +83,7 @@ function sendComparison() {
   />
   <Comparison :d="d" :rows="report.rows" @edit="(p) => $emit('edit', p)" />
   <article>
-    <h3>资源收支 · 最早达成回合</h3>
+    <h3 id="labFlow" tabindex="-1">资源收支 · 最早达成回合</h3>
     <p v-if="!report.rows.length">
       在画板选中便签，设为「初始库存」，再连到产出、消耗或目标。普通连线可保留作讨论。
     </p>

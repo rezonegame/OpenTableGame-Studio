@@ -5,7 +5,7 @@ import { currentSetup } from "./setup";
 import { label } from "./production";
 import type { Draft } from "./model";
 import { describe } from "./setup";
-import { archivePlay, count, elapsed, matchingRuns, selectedIssue } from "./trialLog";
+import { originLabel, archivePlay, count, elapsed, matchingRuns, selectedIssue } from "./trialLog";
 const props = defineProps<{ d: Draft; useKit: boolean }>();
 const emit = defineEmits<{ loaded: []; kit: [] }>();
 const title = ref(""),
@@ -69,12 +69,15 @@ function writeReport() {
       .map(
         (v) =>
           "## " +
-          new Date(v.date).toLocaleString() +
+          originLabel(v)+" · "+new Date(v.date).toLocaleString() +
           " · " +
           (v.configuration ?? "默认") +
           " · 价格 " +
           v.price +
           "\n\n" +
+          (v.tag ? "分类 · "+v.tag+"\n\n" : "") +
+          (v.round!==undefined ? (v.round?"第 "+v.round+" 回合":"开局")+"\n\n":"") +
+          (v.followUps??[]).map(id=>"跟进 · "+(d.items.find(p=>p.id===id)?.title||"已移除")+"\n\n").join("") +
           (v.issueTitle ? "验证问题 · " + v.issueTitle + "\n\n" : "") + v.text,
       )
       .join("\n\n"),
@@ -199,9 +202,12 @@ const tags = ["新回合", "规则疑问", "等待过久", "资源不足", "平�
       </div>
       <small>仅统计手动标记次数。没有标记不代表问题已解决。</small>
     </section>
+    <div v-if="d.plays.length" class="actions">
+      <button data-studio="导出试玩复盘" @click="report">导出试玩复盘</button><small role="status">{{reportStatus}}</small>
+    </div>
     <details v-if="d.sessions?.length">
       <summary>场次比较 · {{ d.sessions.length }}</summary>
-      <button data-studio="导出试玩复盘" :disabled="!d.plays.length" @click="report">导出试玩复盘</button><small role="status">{{reportStatus}}</small>
+
       <p v-for="s in d.sessions" :key="s.start">
         {{ s.batches?.join(" / ") }} {{ s.title }} · {{ s.config }} · 价格
         {{ s.price }} · {{ s.end ? elapsed(s.end - s.start) : "计时中" }} ·

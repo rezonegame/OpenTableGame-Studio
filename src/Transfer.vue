@@ -93,7 +93,7 @@ function submit() {
       ...pair.map((r,i) => (i ? "草案" : "原版") + " · 共同失败 " + r.failed + " 局 · 必做阶段卡住 " + r.stalled + " 局 · " + r.detail),
       "试算只用于发现问题，仍需真人试玩。",
     ].join("\n");
-    const entry = { date:Date.now(), configuration:pair[0].name, price:props.d.price, text, issueId, issueTitle };
+    const entry = { source:"simulation" as const,tag:"行动试算",date:Date.now(), configuration:pair[0].name, price:props.d.price, text, issueId, issueTitle };
     emit("accept", { ...plan, patch: { ...plan.patch, plays:[entry, ...props.d.plays] } });
     return;
   }

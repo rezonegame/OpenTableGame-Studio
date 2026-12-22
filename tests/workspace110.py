@@ -9,10 +9,66 @@ screens = root / "screens"
 release = "--release" in sys.argv
 if release:
     root = Path(__file__).resolve().parents[1]
-    screens = root / "output" / "release113"
+    screens = root / "output" / "release114"
 desktop = root / ("dist" if release else "desktop")
 html = root / ("portable/index.html" if release else "Studio-1.1-preview.html")
 screens.mkdir(exist_ok=True,parents=True)
+
+
+def iteration(p,hit,go,shot):
+    go("设计方法")
+    hit("用此方法练习")
+    answer=p.get_by_label("练习回答",exact=True)
+    answer.fill("维修是否有足够齿轮？")
+    shot("method")
+    hit("带到实验室")
+    hit("专项分析")
+    p.locator("#labAnalysis[open]").wait_for()
+    p.get_by_label("试算名称",exact=True).fill("雪原救援")
+    hit("带到桌面试摆")
+    p.locator(".goalPreview summary").click()
+    assert "维修是否有足够齿轮" in p.locator(".goalPreview").inner_text()
+    assert "骰子分布" in p.locator(".goalPreview").inner_text()
+    hit("调整摆件")
+    p.get_by_label("摆件名称",exact=True).fill("齿轮仓")
+    hit("完成编辑")
+    hit("随手记")
+    p.get_by_label("试摆观察",exact=True).fill("第四轮库存断供")
+    hit("资源不足")
+    p.get_by_label("试摆轮次 · 0 表示开局",exact=True).fill("4")
+    hit("暂存关闭")
+    p.wait_for_function("document.querySelector('.status').innerText.includes('已自动保存')")
+    p.reload()
+    p.locator(".resumeDraft").first.click()
+    hit("续写记录")
+    assert p.get_by_label("试摆观察",exact=True).input_value()=="第四轮库存断供"
+    hit("保存记录")
+    p.locator(".trialSteps").get_by_text("试玩记录",exact=True).click()
+    query=p.get_by_label("搜索试玩记录",exact=True)
+    query.fill("断供")
+    p.get_by_label("筛选记录来源").select_option(label="虚拟试摆")
+    p.get_by_label("筛选记录分类").select_option(label="资源不足")
+    p.get_by_label("筛选记录轮次").select_option("4")
+    assert p.locator(".observations article").count()==1
+    p.keyboard.press("F8")
+    hit("查看反馈 · 2")
+    shot("feedback")
+    p.locator(".observations article").get_by_text("转化与预览",exact=True).click()
+    hit("确认写入")
+    p.locator(".memo.active").first.wait_for()
+    hit("返回试玩记录")
+    hit("继续验证")
+    assert p.locator(".issuePick").input_value()
+    assert "维修是否有足够齿轮" in p.get_by_label("试玩笔记",exact=True).input_value()
+    p.get_by_label("记录分类",exact=True).select_option(label="平衡问题")
+    hit("记录本轮")
+    hit("清除筛选")
+    with p.expect_download() as dl:
+        hit("导出试玩复盘")
+    assert "第四轮库存断供" in dl.value.path().read_text(encoding="utf-8-sig")
+    p.keyboard.press("F8")
+    p.locator(".trialSteps").get_by_text("设计方法",exact=True).click()
+    assert answer.input_value()=="维修是否有足够齿轮？"
 
 
 def production(p,hit,go,shot):
@@ -132,7 +188,7 @@ def run(browser, portable, width, full, imported=None):
             original=json.loads(imported)
             copy=json.loads(dl.value.path().read_bytes().decode("utf-8-sig"))
             assert original["id"]!=copy["id"]
-            for key in ["items","rules","sequence","setup","plays","table","playDraft","tool","atlas"]:
+            for key in ["items","rules","sequence","setup","plays","table","playDraft","tool","atlas","exercises","playTag","playRound"]:
                 assert original.get(key)==copy.get(key),key
             if release:
                 assert not copy["tileMade"] and original["tileMade"]
@@ -311,6 +367,7 @@ def run(browser, portable, width, full, imported=None):
             p.get_by_text(re.compile("齿轮过少")).first.wait_for()
             assert any("待验证" in v.input_value() for v in notes.all())
             if release:
+                iteration(p,hit,go,shot)
                 production(p,hit,go,shot)
             for title in ["设计方法","板块与版图","制作清单","灵感画板"]:
                 go(title)

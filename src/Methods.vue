@@ -1,5 +1,7 @@
 <script setup lang="ts">
-import { ref, computed, watch } from "vue";
+import {editorContext} from "./editorContext";
+import { ref, computed, watch, onBeforeUnmount } from "vue";
+import {exercise} from "./practice";
 import Practice from "./Practice.vue";
 import { parsePack } from "./resources";
 import { output } from "./io";
@@ -7,12 +9,13 @@ import Resources from "./Resources.vue";
 import { methods, insert } from "./methods";
 import type { Draft, Method, Piece } from "./model";
 const props = defineProps<{ d: Draft }>();
-const emit = defineEmits<{ collect:[text:string]; board: [p: Piece]; issue: [p: Piece]; lab: [] }>();
+const emit = defineEmits<{ go:[tool:number];collect:[text:string]; board: [p: Piece]; issue: [p: Piece] }>();
 const browsing = ref(false),
-  mode = ref(props.d.exercises?.length && !props.d.methodDraft ? 1 : 0),
+  mode = ref(editorContext(props.d).methodMode ?? (props.d.exercises?.length && !props.d.methodDraft ? 1 : 0)),
   name = ref(""),
   prompts = ref<string[]>([]),
   notice = ref("");
+onBeforeUnmount(()=>editorContext(props.d).methodMode=mode.value);
 function take(m: Method) {
   const d = props.d;
   const old = d.methodDraft;
@@ -91,6 +94,14 @@ async function exportMethods() {
     notice.value = String(e);
   }
 }
+function newExercise(){
+  const d=props.d;
+  const rows=(d.exercises ??= []);
+  const i=rows.findIndex(x=>x.name===draft.value.name && JSON.stringify(x.prompts)===JSON.stringify(draft.value.prompts) && x.answers.some(a=>!a.trim()));
+  if(i<0)rows.unshift(exercise(draft.value));
+  const index=Math.max(i,0);
+  editorContext(d).practice={index,step:Math.max(0,rows[index].answers.findIndex(a=>!a.trim()))};
+}
 function create() {
   const items = insert(props.d, draft.value);
   emit("board", items[0]);
@@ -102,17 +113,17 @@ function create() {
     <button data-studio="头脑风暴" :aria-pressed="!mode" @click="mode = 0">头脑风暴</button
     ><button data-studio="引导练习" :aria-pressed="mode===1" @click="mode = 1">引导练习</button
     ><button data-studio="机制资料库" @click="browsing = true">机制资料库</button
-    ><button @click="emit('lab')">设计实验室 ↗</button>
+    >
   </div>
   <Practice
     v-if="mode === 1"
     :m="draft"
     :d="d"
-    @board="(p) => emit('issue', p)"
+    @go="emit('go',$event)" @board="(p) => emit('issue', p)"
   />
   <template v-if="!mode">
     <div class="actions">
-      <button v-for="m in methods" :key="m.name" @click="take(m)">
+      <button v-for="m in methods" :key="m.name" :aria-pressed="name===m.name" @click="take(m)">
         {{ m.name }}
       </button>
     </div>
@@ -124,7 +135,11 @@ function create() {
     </div>
     <article>
       <label>方法名称<input v-model="name" /></label>
-      <p>每一步都会成为可编辑便签，最后一步会列入待验证问题。</p>
+      <div class="workStrip">
+        <b>从问题开始</b>
+        <small>逐步填写答案，选择一条带去试算。也可以直接把下方步骤铺到画板，最后一步列为待验证问题。</small>
+        <div class="actions"><button class="primary" :disabled="!draft.name || !draft.prompts.length" @click="mode=1;newExercise()">用此方法练习</button></div>
+      </div>
       <div v-for="(_, i) in prompts" :key="i" class="line">
         <b>{{ i + 1 }}</b
         ><textarea

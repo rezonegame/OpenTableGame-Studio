@@ -96,3 +96,19 @@
  #app .workspace .paperPlan .actions button{flex:1 1 40%;white-space:normal}
  #app .workspace .paperPlan .parts button{flex:1 1 auto;white-space:normal}
 }
+
+.workspace .playEntry textarea{width:100%;min-height:100px;resize:vertical;margin:0}
+.workspace .playEntry .entryActions{justify-content:flex-end}
+.workspace .observations{scroll-margin-top:12px}
+.workspace .playEntry label,.workspace .tableQuick label{display:grid;gap:4px;margin:0;font-size:13px;min-width:0}
+.workspace .playEntry label input{width:94px}
+.workspace .tableQuick label{flex:1 1 100px}
+.workspace :is(.playEntry,.observations,.tableQuick) :is(input,select){
+ min-width:0;max-width:100%;border-radius:8px;background:white;padding:8px;border:1px solid #bed5cc;color:inherit;font-size:15px}
+.workspace .tableQuick input{width:100%}
+.workspace :is(.trialPath,.observations,.playEntry) .actions button{white-space:normal;overflow-wrap:anywhere}
+.workspace #labFlow,.workspace #labAnalysis,.workspace #odds{scroll-margin-top:12px}
+@media(max-width:900px),(pointer:coarse){
+ #app .workspace :is(.trialPath,.observations,.playEntry,.tableQuick,.playSession,.jot,.toolbar,.session,#labAnalysis) :is(button,input,select){min-height:44px}
+ #app .workspace :is(.trialPath,.observations,.playEntry,.tableQuick,.jot) :is(input,select,textarea){font-size:16px}
+}

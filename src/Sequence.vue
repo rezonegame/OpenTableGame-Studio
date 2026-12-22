@@ -301,7 +301,7 @@ const summary = computed(() => {
 });
 function archive() {
   props.d.plays.unshift({
-    text: summary.value,
+    text: summary.value, source:"simulation",tag:"机制推演",round:game.value?.round,
     date: Date.now(),
     price: props.d.price,
     configuration: c.value!.profile,

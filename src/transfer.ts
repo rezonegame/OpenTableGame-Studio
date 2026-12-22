@@ -22,6 +22,7 @@ export const destinations = [
 ] as const;
 export type Destination = (typeof destinations)[number];
 export type Source = {
+  feedback?: Draft["plays"][number];
   issueId?: string;
   issueTitle?: string;
   label: string;
@@ -274,8 +275,13 @@ export function propose(d: Draft, s: Source, v: Proposal) {
       }
       patch.items = [...d.items, item];
       result.id = item.id;
-      if (to === "待验证问题")
+      if (to === "待验证问题") {
         impacts.push("加入待验证清单，可从画板记录关联试玩");
+        if(s.feedback && d.plays.includes(s.feedback)){
+          patch.plays=d.plays.map(v=>v===s.feedback?{...v,followUps:[...(v.followUps??[]),item.id]}:v);
+          impacts.push("原反馈保留，并添加指向新问题的链接");
+        }
+      }
       if (d.items.some((p) => p.title === title && p.kind === item.kind))
         warnings.push("有同名对象，将创建独立副本，不覆盖原件");
     }

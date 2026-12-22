@@ -127,7 +127,7 @@ function save() {
     date: Date.now(),
     price: props.d.price,
     text: report.value,
-    configuration: "多方案对照",
+    configuration: "多方案对照",source:"simulation",tag:"方案对照",
   });
   saved.value = true;
   status.value = "已存入试玩记录。";

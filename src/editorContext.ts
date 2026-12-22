@@ -1,5 +1,5 @@
 import type { Draft } from "./model.ts";
-import type { tableSnapshot } from "./handoff.ts";
+
 
 type Context = {
   atlas?: {shape:"square"|"hex"; free:boolean; brushes:Partial<Record<"square"|"hex",string>>; part?:string};
@@ -11,7 +11,10 @@ type Context = {
   comparison?: { name: string; candidate: number };
   sequence?: { stage: number; tab: number; action: number; expand: boolean; handoff: boolean };
   table?: { selected?: string; zoom: number; fitted: boolean };
-  memo?: { snapshot: ReturnType<typeof tableSnapshot>; text: string; tag: string };
+  practice?: {index:number;step:number};
+  methodMode?:number;
+  playFilters?:{origin:string;query:string;tag:string;round:string;issue:boolean};
+  lab?:{title:string;compare:string};
 };
 
 // Restore views while this draft is open, without journaling navigation or

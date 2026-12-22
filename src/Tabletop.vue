@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import {activeRound,observationTags,saveTableMemo} from "./trialLog";
 import { tableSnapshot } from "./handoff";
 import { trackPointer } from "./gesture";
 import { watch, ref, computed, nextTick, onBeforeUnmount } from "vue";
@@ -187,30 +188,34 @@ async function download() {
   }
 }
 const jotDialog = ref<HTMLDialogElement>();
-const memo = ref(editorContext(props.d).memo);
+const memo=ref<Draft["tableMemo"]>(props.d.tableMemo);
+const quick=ref(false);
+watch(memo,note=>{
+  if(note?.text.trim())props.d.tableMemo=note;
+  else delete props.d.tableMemo;
+},{deep:true,flush:"sync"});
 onBeforeUnmount(() => {
   editorContext(props.d).table = { selected: sel.value?.id, zoom: zoom.value, fitted: fitted.value };
 });
-const tags = ["规则疑问", "精彩决策", "需要调整", "主动合作"];
+const tags=observationTags;
 const recorded = ref(false);
 watch(() => props.d, d => {
   jotDialog.value?.close();
-  memo.value = editorContext(d).memo;
+  memo.value=d.tableMemo;
   recorded.value = false;
 });
 async function jot() {
   recorded.value = false;
-  memo.value ??= { snapshot: tableSnapshot(props.d, sel.value), text: "", tag: tags[0] };
+  memo.value ??= { snapshot: tableSnapshot(props.d, sel.value), text: "", tag: tags[0], round:Math.min(9999,activeRound(props.d)) };
   await nextTick();
   jotDialog.value?.showModal();
 }
 function pause() {
   if (!memo.value) return;
-  if (memo.value.text.trim()) editorContext(props.d).memo = memo.value;
-  else discard();
+  if (!memo.value.text.trim()) discard();
 }
 function discard() {
-  delete editorContext(props.d).memo;
+  delete props.d.tableMemo;
   memo.value = undefined;
   jotDialog.value?.close();
 }
@@ -218,16 +223,18 @@ function saveMemo() {
   const note = memo.value;
   if (!note?.text.trim() || !jotDialog.value?.open) return;
   emit("checkpoint");
-  props.d.plays.unshift({
-    ...note.snapshot,
-    date: Date.now(),
-    text: "试摆 · " + note.tag + "\n" + note.text.trim(),
-  });
+  saveTableMemo(props.d);
+  memo.value=undefined;
   emit("checkpoint");
   recorded.value = true;
   discard();
 }
 function link() {
+  const players=currentSetup(props.d)?.players??0;
+  if(props.d.chapters?.some(ch=>ch.players===players && ch.body.includes("{{桌面}}"))){
+    emit("rules");
+    return;
+  }
   (props.d.chapters ??= []).push({
     name: "开局布局",
     players: currentSetup(props.d)?.players ?? 0,
@@ -249,13 +256,14 @@ function link() {
     <template v-if="memo">
       <h2>随手记</h2>
       <p>{{ memo.snapshot.configuration }}</p>
-      <textarea aria-label="试摆观察" v-model="memo.text" placeholder="刚才发生了什么？" autofocus></textarea>
+      <Qty v-model="memo.round">试摆轮次 · 0 表示开局</Qty>
+      <textarea @keydown="e=>{if(!e.isComposing && (e.metaKey||e.ctrlKey) && e.key==='Enter'){e.preventDefault();saveMemo()}}" aria-label="试摆观察" v-model="memo.text" placeholder="刚才发生了什么？" autofocus></textarea>
       <div class="actions">
         <button v-for="tag in tags" :key="tag" :aria-pressed="tag === memo.tag" @click="memo.tag=tag">
           {{ tag }}
         </button>
       </div>
-      <p>暂存只在本次编辑期间有效。保存后可在试玩记录中查看。</p>
+      <p>随作品自动暂存，保留开始记录时的桌面信息。按 Ctrl / ⌘ Enter 保存到试玩记录。</p>
       <div class="actions">
         <button v-if="memo.text.trim()" @click="discard">放弃</button>
         <button @click="jotDialog?.close()">{{ memo.text.trim() ? "暂存关闭" : "取消" }}</button>
@@ -325,6 +333,21 @@ function link() {
       <p v-if="!items.length">按人数铺设，或从清单选择配件</p>
     </div>
   </div>
+  <section v-if="sel" class="workStrip tableQuick" aria-label="选中摆件">
+    <div class="actions">
+      <b class="activeTitle">{{sel.name}} · {{sel.w}} × {{sel.h}} mm</b>
+      <button :aria-expanded="quick" @click="quick=!quick">{{quick?'完成编辑':'调整摆件'}}</button>
+      <button @click="add({...sel,x:sel.x+10})">复制</button>
+      <button @click="items.splice(active,1);active=0">移出桌面</button>
+    </div>
+    <div v-if="quick" class="actions">
+      <label>摆件名称<input v-model="sel.name"/></label>
+      <Qty v-model="sel.x" :max="t.w">横向位置 mm</Qty>
+      <Qty v-model="sel.y" :max="t.h">纵向位置 mm</Qty>
+      <Qty v-model="sel.w" :min="1" :max="5000">宽度 mm</Qty>
+      <Qty v-model="sel.h" :min="1" :max="5000">高度 mm</Qty>
+    </div>
+  </section>
   <p v-for="s in warnings" :key="s">{{ s }}</p>
   <p>按毫米测量外框。允许叠放，保留区与桌边单独检查。放置时复制尺寸。</p>
   <div class="actions">

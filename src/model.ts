@@ -100,9 +100,19 @@ export type Draft = Design & {
   links: string[][];
   rules: string;
   playDraft?: string;
+  playTag?: string;
+  playRound?: number;
+  tableMemo?: {
+    snapshot:{configuration:string;price:number;issueId?:string;issueTitle?:string};
+    text:string; tag:string; round:number;
+  };
   setup?: Setup;
   tokenMade?: Draft["made"];
   plays: {
+    tag?: string;
+    round?: number;
+    source?: "table" | "note" | "session" | "simulation";
+    followUps?: string[];
     date: number;
     text: string;
     price: number;
@@ -249,6 +259,14 @@ export function validateDraft(d: any, local = false): Draft {
         ) ||
         new Set(d.trial.entries.map((e: any) => e.pool)).size !==
           d.trial.entries.length)) ||
+    (d.playTag!==undefined && typeof d.playTag!=="string") ||
+    (d.playRound!==undefined && d.playRound!==0 && !num(d.playRound)) ||
+    (d.tableMemo!==undefined && (!d.tableMemo || typeof d.tableMemo.text!=="string" ||
+      typeof d.tableMemo.tag!=="string" || (d.tableMemo.round!==0 && !num(d.tableMemo.round)) ||
+      !d.tableMemo.snapshot || typeof d.tableMemo.snapshot.configuration!=="string" ||
+      !num(d.tableMemo.snapshot.price) ||
+      (d.tableMemo.snapshot.issueId!==undefined && typeof d.tableMemo.snapshot.issueId!=="string") ||
+      (d.tableMemo.snapshot.issueTitle!==undefined && typeof d.tableMemo.snapshot.issueTitle!=="string"))) ||
     (d.playDraft !== undefined && typeof d.playDraft !== "string") ||
     !validVariables(d.variables) ||
     d.version !== 1 ||
@@ -266,6 +284,10 @@ export function validateDraft(d: any, local = false): Draft {
       (p: any) =>
         p &&
         typeof p.text === "string" &&
+        (p.tag===undefined || typeof p.tag==="string") &&
+        (p.source===undefined || ["note","table","session","simulation"].includes(p.source)) &&
+        (p.round===undefined || p.round===0 || Number.isSafeInteger(p.round) && p.round>0) &&
+        (p.followUps===undefined || Array.isArray(p.followUps) && p.followUps.every((id:unknown)=>typeof id==="string")) &&
         (p.issueId === undefined || typeof p.issueId === "string") &&
         (p.issueTitle === undefined || typeof p.issueTitle === "string") &&
         (p.configuration === undefined ||

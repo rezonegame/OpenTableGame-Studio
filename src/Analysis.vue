@@ -13,7 +13,11 @@ const props = defineProps<{ d: Draft }>();
 const emit = defineEmits<{ checkpoint: []; go: [number] }>();
 const panel = ref<HTMLDetailsElement>();
 const expanded = !!editorContext(props.d).analysisOpen;
-onBeforeUnmount(() => { editorContext(props.d).analysisOpen = panel.value?.open; });
+onBeforeUnmount(() => {
+  const view=editorContext(props.d);
+  view.analysisOpen=panel.value?.open;
+  view.lab={title:title.value,compare:compare.value};
+});
 const sides = ref(6),
   count = ref(2),
   threshold = ref(7),
@@ -57,8 +61,8 @@ const fields = {
   src,
   dst,
 };
-const compare = ref(""),
-  title = ref("");
+const compare = ref(editorContext(props.d).lab?.compare??""),
+  title = ref(editorContext(props.d).lab?.title??"");
 function restore(t: Trial, before = "") {
   for (const key of Object.keys(fields) as (keyof Trial)[])
     fields[key].value = key === "chosen" ? [...t.chosen] : (t[key] ?? "");
@@ -141,7 +145,7 @@ const result = computed(() => {
       ];
   }
 });
-function takeToPlay() {
+function takeToPlay(tool:number) {
   if (invalid.value) return;
   const scope = active.value === 1 ? (pile.value || "全部卡牌") + " · " : "";
   const text = trialDraft(props.d, tabs[active.value], scope + result.value.join(" → "));
@@ -149,7 +153,7 @@ function takeToPlay() {
     emit("checkpoint");
     props.d.playDraft = text;
   }
-  emit("go", 5);
+  emit("go", tool);
   emit("checkpoint");
 }
 function freeze() {
@@ -167,7 +171,7 @@ function freeze() {
 }
 </script>
 <template>
-  <details class="studioBox" ref="panel" :open="expanded">
+  <details id="labAnalysis" class="studioBox" ref="panel" :open="expanded">
     <summary>专项分析 · 骰子、牌库、路线与行动</summary>
     <div class="actions">
       <button :data-studio="v"
@@ -279,7 +283,8 @@ function freeze() {
       placeholder="命名这次试算"
       v-model="title"
     /><button data-studio="保存试算快照" :disabled="invalid" @click="freeze">保存试算快照</button>
-    <button data-studio="带到试玩" :disabled="invalid" @click="takeToPlay">带到试玩</button>
+    <button data-studio="带到试玩" :disabled="invalid" @click="takeToPlay(5)">带到试玩</button>
+    <button :disabled="invalid" @click="takeToPlay(10)">带到桌面试摆</button>
     <p v-for="v in d.studies" :key="v.at">
       <button
         v-if="v.trial"

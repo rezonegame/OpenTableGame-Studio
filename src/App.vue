@@ -78,7 +78,7 @@ function fromObject(p?:Piece){
    object:p,to:p.kind==="note"?"新增卡牌":"追加规则"};
 }
 function fromText(label:string,text:string,to:Destination,origin?:Draft["plays"][number]){
- conversion.value={label,text,to,issueId:origin?.issueId,issueTitle:origin?.issueTitle};
+ conversion.value={label,text,to,feedback:origin,issueId:origin?.issueId,issueTitle:origin?.issueTitle};
 }
 function commitTransfer(plan:Preview){
  const d=doc.value;
@@ -1487,12 +1487,21 @@ function made() {
     cards.value.map(({ p, key, total }) => [p.id, { key, n: total }]),
   );
 }
-const filterIssue = ref(false);
-watch(() => doc.value?.id, () => { filterIssue.value = false; });
-const shownPlays = computed(() => {
-  const d = doc.value;
-  return d && filterIssue.value && d.playIssue ? d.plays.filter(v=>v.issueId===d.playIssue) : d?.plays ?? [];
-});
+import TrialPath from "./TrialPath.vue";
+import FeedbackList from "./FeedbackList.vue";
+import {observationTags,activeRound} from "./trialLog";
+import Qty from "./Qty.vue";
+function showFeedback(){
+  const el=document.querySelector<HTMLElement>(".observations");
+  el?.focus({preventScroll:true});
+  el?.scrollIntoView({block:"start"});
+}
+function followUp(p:Piece){
+  const d=doc.value;
+  if(!d || (d.sessions?.[0] && !d.sessions[0].end))return;
+  d.playIssue=p.id;
+  nextTick(()=>document.querySelector<HTMLTextAreaElement>('[aria-label="试玩笔记"]')?.focus());
+}
 const issueSteps = ["待验证","需调整","已解决"] as const;
 const issues = computed(() => doc.value?.items.filter((p) => p.issue) ?? []);
 const linkedIssue = (id?: string) =>
@@ -1923,6 +1932,7 @@ function selectCard(p: Piece) {
           导出 Markdown
         </button>
       </div>
+      <TrialPath v-if="[9,3,10,5].includes(doc.tool)" :d="doc" @go="go" @locate="locate" />
       <SequencePanel @transfer="(title,text)=>conversion={label:'来自机制编排 · '+title,title,text,to:'新增卡牌'}" @section="sequenceTab=$event" @compare="compareOpen=true"
         v-if="doc.tool === 11" @checkpoint="journal()" @write-rules="(index)=>{writtenIndex=index;ruleMode=0;go(2)}"
         :target="targetMove" :destination="destination"
@@ -2220,7 +2230,7 @@ function selectCard(p: Piece) {
         v-if="doc.tool === 9"
         :d="doc"
         @board="locate"
-        @lab="go(3)"
+        @go="go"
       />
       <Batch
         v-if="doc.tool === 8"
@@ -2311,41 +2321,37 @@ function selectCard(p: Piece) {
             :aria-pressed="linkedIssue(doc.playIssue)?.issue === step"
             @click="linkedIssue(doc.playIssue)!.issue = step">{{ step }}</button>
         </div>
-        <Play :key="doc.id" :d="doc" :use-kit="useKit === doc.id" @loaded="useKit=''" @kit="go(4)" />
+        <section class="workStrip playEntry" aria-label="快速记录">
+          <div class="actions">
+            <b>试玩笔记</b>
+            <label>分类<select aria-label="记录分类" :value="doc.playTag||''" @change="doc.playTag=($event.target as HTMLSelectElement).value">
+              <option value="">一般观察</option>
+              <option v-for="tag in observationTags" :key="tag">{{tag}}</option>
+            </select></label>
+            <small v-if="doc.sessions?.[0] && !doc.sessions[0].end">计时中 · {{activeRound(doc)?'第 '+activeRound(doc)+' 回合':'开局'}}</small>
+            <Qty v-else :model-value="doc.playRound??0" @update:model-value="n=>doc!.playRound=n">轮次 · 0 开局</Qty>
+          </div>
         <textarea
           data-studio="撰写试玩笔记" data-guide="play" aria-label="试玩笔记"
           @keydown="submitPlay"
           v-model="doc.playDraft"
           placeholder="哪一步卡住了？下次准备试什么？"
         ></textarea
-        ><button title="记录本轮 · Ctrl / ⌘ Enter" data-studio="记录本轮"
+        ><div class="actions entryActions">
+        <button v-if="doc.plays.length" @click="showFeedback">查看反馈 · {{doc.plays.length}}</button>
+        <button title="记录本轮 · Ctrl / ⌘ Enter" data-studio="记录本轮"
           @click="recordNote(doc)"
           class="primary"
           :disabled="!doc.playDraft?.trim()"
         >
           记录本轮
-        </button>
-        <div v-if="doc.plays.length" class="trialFilter">
-          <b>记录 · {{ shownPlays.length }}</b>
-          <button v-if="doc.playIssue" :aria-pressed="filterIssue" @click="filterIssue=!filterIssue">只看当前问题</button>
-        </div>
-        <article v-for="v in shownPlays" :key="v.date">
-          <small
-            >{{ fmt(v.date) }}　·　当时共享价格 {{ v.price }}
-            {{ v.configuration }}</small
-          >
-          <p style="white-space:pre-wrap">{{ v.text }}</p>
-          <button @click="fromText('来自试玩记录 · '+fmt(v.date),v.text,'待验证问题',v)">转化与预览</button>
-          <button
-            v-if="linkedIssue(v.issueId)"
-            @click="locate(linkedIssue(v.issueId))"
-          >
-            定位问题 · {{ v.issueTitle || "未命名" }} ↗</button
-          ><small v-else-if="v.issueId"
-            >原问题已移除 · {{ v.issueTitle }}</small
-          >
-        </article></template
-      >
+        </button></div>
+        </section>
+        <Play :key="doc.id" :d="doc" :use-kit="useKit === doc.id" @loaded="useKit=''" @kit="go(4)" />
+        <FeedbackList v-if="doc.plays.length" :d="doc"
+          @locate="locate" @follow="followUp"
+          @transfer="(v,to)=>fromText('来自试玩记录 · '+fmt(v.date),v.text,to,v)" />
+      </template>
     </main>
     <LayoutEditor
       v-if="editing"

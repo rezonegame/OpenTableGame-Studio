@@ -43,3 +43,21 @@
  #app header:not(.editing) .previewTag{margin-left:auto}
  #app .workspace .floating button{min-height:44px}
 }
+
+/* Common editing surface, including when the inspector is collapsed. */
+.workspace .workStrip{display:grid;gap:9px;min-width:0;margin:10px 0;padding:12px;border:1px solid #b8d7cc;background:#f2f9f5;border-radius:14px;container-type:inline-size}
+.workspace .workStrip .actions{gap:7px;margin:0;flex-wrap:wrap}
+.workStrip .activeTitle{min-width:0;overflow-wrap:anywhere;flex:1 1 135px;color:#175d50}
+.workStrip .cardFields{display:grid;grid-template-columns:minmax(0,1fr) 96px;gap:9px}
+.workStrip .cardFields label{display:grid;gap:4px;font-size:13px;font-weight:600;min-width:0}
+.workStrip .cardFields label:last-of-type,.workStrip .cardFields small{grid-column:1/-1}
+.workStrip .cardFields :is(input,textarea){width:100%;min-width:0;background:white;font-size:16px}
+.workStrip .cardFields textarea{min-height:68px;resize:vertical}
+.workStrip .countDiff{max-height:170px;overflow:auto;background:white;border-radius:8px}
+.workStrip .countDiff>div{display:flex;justify-content:space-between;gap:8px;padding:7px 10px;border-bottom:1px solid var(--line);overflow-wrap:anywhere}
+.workStrip .countDiff b{white-space:nowrap}
+.workStrip .countDiff .warn{color:#973a12;background:#fff1e4}
+#app .workspace .plane .floating{max-width:calc(100% - 16px);flex-wrap:wrap;justify-content:center;max-height:35%;overflow:auto}
+@media(pointer:coarse),(max-width:900px){
+ #app .workStrip :is(button,input),#app .boardFinder :is(input,button),#app .workspace .plane .floating button{min-height:44px;min-width:44px}
+}

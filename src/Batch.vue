@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, ref, watch } from "vue";
+import { computed, ref, watch, onBeforeUnmount } from "vue";
 import {
   names,
   kind,
@@ -20,8 +20,10 @@ import { countResult } from "./variables";
 import type { Draft, Piece } from "./model";
 import { output } from "./io";
 import Library from "./Library.vue";
-const props = defineProps<{ d: Draft }>();
-defineEmits<{ edit: [t: Target]; kit: [] }>();
+import {editorContext} from "./editorContext";
+import {planCounts,reviewCounts,type QuantityPlan} from "./quantityPlan";
+const props = defineProps<{ d: Draft; plan?:QuantityPlan }>();
+const emit=defineEmits<{ edit: [t: Target]; kit: []; card:[p:Piece]; stage:[plan?:QuantityPlan]; confirm:[plan:QuantityPlan] }>();
 const all = computed(() => targets(props.d));
 const groupName = ref("");
 function assignGroup() {
@@ -34,13 +36,14 @@ function assignGroup() {
   for (const t of cards) if (!("shape" in t)) t.pile = name;
   notice.value = "已将 " + cards.length + " 种卡牌归入 " + name;
 }
-const filter = ref(""),
-  page = ref(0),
+const saved=editorContext(props.d).batch;
+const filter = ref(saved?.filter ?? ""),
+  page = ref(saved?.page ?? 0),
   size = 20;
 const rows = computed(() =>
   all.value.filter((t) =>
-    [t.title, t.text, names[kind(t)]].some((v) =>
-      v.includes(filter.value.trim()),
+    [t.title, t.text, names[kind(t)], "shape" in t ? "" : t.pile || "主牌堆"].some((v) =>
+      v.toLowerCase().includes(filter.value.trim().toLowerCase()),
     ),
   ),
 );
@@ -48,8 +51,22 @@ const pages = computed(() => Math.max(1, Math.ceil(rows.value.length / size)));
 const shown = computed(() =>
   rows.value.slice(page.value * size, (page.value + 1) * size),
 );
-const chosen = ref(new Set<string>()),
+const chosen = ref(new Set<string>(saved?.ids)),
   selection = computed(() => all.value.filter((t) => chosen.value.has(t.id)));
+page.value=Math.min(page.value,pages.value-1);
+onBeforeUnmount(()=>{
+  editorContext(props.d).batch={filter:filter.value,page:page.value,ids:[...chosen.value]};
+});
+const selectedCards=computed(()=>selection.value.filter((p):p is Piece=>!("shape" in p)));
+const review=computed(()=>props.plan && reviewCounts(props.d.items,props.plan));
+function stage(delta:number, cards=selectedCards.value){
+  const plan=planCounts(cards,delta);
+  notice.value=plan.rows.length?"":"没有可调整的卡牌。已绑定公式或超过 1 至 99 张的卡牌会跳过。";
+  emit("stage",plan.rows.length?plan:undefined);
+}
+function rebase(){
+  if(props.plan && review.value)stage(props.plan.delta,review.value.rows.flatMap(r=>r.p?[r.p]:[]));
+}
 const formula=ref("");
 const replaceLinks=ref(false);
 const countPlan=computed(()=>{
@@ -242,7 +259,7 @@ function restore(t: Target) {
       class="search"
       type="search"
       v-model="filter"
-      placeholder="搜索名称、内容或类型"
+      aria-label="搜索批量配件" placeholder="搜名称、牌堆、内容或类型"
     />
     <button @click="chosen = new Set(rows.map((t) => t.id))">全选结果</button
     ><button @click="chosen.clear()">清空选择</button>
@@ -255,6 +272,32 @@ function restore(t: Target) {
       /><button @click="assignGroup">选中卡牌归堆</button></template
     >
   </div>
+  <section class="workStrip" aria-label="批量张数">
+    <template v-if="plan && review">
+      <b>基础张数预览 · {{review.rows.length}} 款 · {{review.from}} → {{review.to}} 张</b>
+      <small>仅本次打开期间暂存，开局和制作仍用已确认值。{{plan.skipped ? '跳过绑定或到达上限、下限的 '+plan.skipped+' 款。' : ''}}</small>
+      <div class="countDiff">
+        <div v-for="r in review.rows" :key="r.id" :class="{warn:r.conflict}">
+          <span>{{r.p?.title || '未命名'}}{{r.conflict ? (!r.p?' · 已移除':r.p.countLink?' · 已绑定':' · 现为 '+r.p.n+' 张') : ''}}</span>
+          <b>{{r.from}} → {{r.to}}</b>
+        </div>
+      </div>
+      <div class="actions">
+        <template v-if="review.conflicts">
+          <strong role="alert">{{review.conflicts}} 款已变化，请重新计算</strong>
+          <button @click="rebase">重新计算</button>
+        </template>
+        <button v-else class="primary" @click="emit('confirm',plan); notice='已应用整批调整，可撤销'">确认调整</button>
+        <button @click="emit('stage')">放弃调整</button>
+      </div>
+    </template>
+    <div v-else class="actions">
+      <small>{{selectedCards.length?'选中 '+selectedCards.length+' 款卡牌 · 先预览，跳过公式绑定':'勾选卡牌，批量调整基础张数'}}</small>
+      <button :disabled="!selectedCards.length" @click="stage(-1)">各减 1 张</button>
+      <button :disabled="!selectedCards.length" @click="stage(1)">各加 1 张</button>
+      <button v-if="selectedCards.length===1" @click="emit('card',selectedCards[0])">编辑单卡</button>
+    </div>
+  </section>
   <details v-if="selection.some(t=>!('shape' in t))">
     <summary>批量绑定制作张数</summary>
     <div class="actions">
@@ -266,7 +309,7 @@ function restore(t: Target) {
     <p v-else>使用已有变量或人数，结果为 1 至 99。开局单独设置优先。</p>
     <button class="primary" :disabled="countPlan.n===undefined || !countPlan.rows.length" @click="bindSelected">确认批量绑定</button>
   </details>
-  <section class="actions group">
+  <details><summary>排版模板与关联</summary><section class="actions group">
     <select
       v-model="tplIdx"
       aria-label="批量模板"
@@ -292,9 +335,9 @@ function restore(t: Target) {
     >
       解除关联
     </button>
-  </section>
+  </section></details>
   <p role="status" v-if="notice">{{ notice }}</p>
-  <div class="scroll" v-if="shown.length">
+  <div class="scroll batchGrid" v-if="shown.length">
     <table>
       <thead>
         <tr>
@@ -309,12 +352,12 @@ function restore(t: Target) {
       <tbody>
         <tr v-for="(t, i) in shown" :key="t.id">
           <td>
-            <input
+            <label class="pickRow"><input
               type="checkbox"
               v-model="chosen"
               :value="t.id"
               :aria-label="'选择第 ' + (i + 1) + ' 行'"
-            />
+            /></label>
           </td>
           <td>
             <small v-if="!('shape' in t) && t.pile">{{ t.pile }}</small
@@ -323,7 +366,7 @@ function restore(t: Target) {
             }}</small>
           </td>
           <td>
-            <textarea v-model.lazy="t.text" aria-label="配件内容"></textarea>
+            <textarea v-model.lazy="t.text" placeholder="输入效果或说明" aria-label="配件内容"></textarea>
           </td>
           <td>
             <input
@@ -507,9 +550,23 @@ dialog {
 dialog::backdrop {
   background: #172c2866;
 }
-@media(max-width:760px){
- td:nth-child(2),th:nth-child(2){position:sticky;left:0;background:#f5faf6;box-shadow:2px 0 4px #1233;z-index:1}
- th:nth-child(2){z-index:2}
+td .pickRow{display:grid;place-items:center;min-height:44px;margin:0;cursor:pointer}
+.batchGrid{container-type:inline-size}
+@container (max-width:579px){
+ .batchGrid table,.batchGrid tbody{display:block;min-width:0;background:transparent}
+ .batchGrid thead{position:absolute;clip-path:inset(100%);width:1px;height:1px;overflow:hidden}
+ .batchGrid tr{display:grid;grid-template-columns:44px minmax(0,1fr) minmax(0,1fr) auto;gap:7px;padding:10px;margin-bottom:8px;border:1px solid var(--line);border-radius:12px;background:white}
+ .batchGrid tr:has(:checked){background:#f0faf5;border-color:#79b29f}
+ .batchGrid td{min-width:0;padding:0;border:0}
+ .batchGrid td:nth-child(2){grid-column:2/-1}
+ .batchGrid td:nth-child(3){grid-column:1/-1}
+ .batchGrid td:nth-child(4){grid-column:1/3}
+ .batchGrid td:nth-child(4)::before,.batchGrid td:nth-child(5)::before{display:block;font-size:12px;margin-bottom:4px}
+ .batchGrid td:nth-child(4)::before{content:"基础数量"}
+ .batchGrid td:nth-child(5)::before{content:"局部价格"}
+ .batchGrid td:last-child{align-self:end;max-width:80px}
+ .batchGrid td :is(button,input:not([type=checkbox])){min-height:44px}
+ .batchGrid td :is(input,textarea){font-size:16px}
 }
 .diffRow{display:flex;align-items:flex-start;gap:10px;padding:12px 6px;border-top:1px solid var(--line);cursor:pointer;overflow-wrap:anywhere;font-size:14px}
 .diffRow input{width:18px;height:18px;flex:none}

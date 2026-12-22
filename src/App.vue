@@ -607,7 +607,19 @@ function useOdds(){
   d.playDraft=trialDraft(d,"起手概率",name+" · "+deck.value+" 张中含 "+target.value+" 张，抽 "+draw.value+" 张至少命中一张 "+chance.value);
   go(5);journal();
 }
-const stack = () => shallowReactive<string[]>([]);
+import { applyCounts, type QuantityPlan } from "./quantityPlan";
+type Step = { data:string; plan?:QuantityPlan | null };
+const stack = () => shallowReactive<Step[]>([]);
+const pendingCounts = shallowReactive(new WeakMap<Draft, QuantityPlan>());
+function confirmCounts(plan:QuantityPlan) {
+  const d=doc.value;
+  if(!d)return;
+  journal();
+  if(!applyCounts(d.items,plan))return;
+  journal();
+  undo.at(-1)!.plan=plan;
+  pendingCounts.delete(d);
+}
 let undo = stack(), redo = stack();
 let before = "",
   timer = 0,
@@ -763,10 +775,10 @@ function journal(navigatedFrom?:number, initialized?: "setup" | "atlas" | "table
         err("无法保存历史版本 · " + String(e));
       });
     }
-    undo.push(before);
+    undo.push({data:before});
     while (
       undo.length > 1 &&
-      (undo.length > 60 || undo.reduce((s, x) => s + x.length, 0) > 12000000)
+      (undo.length > 60 || undo.reduce((s, x) => s + x.data.length, 0) > 12000000)
     )
       undo.shift();
     redo.length = 0;
@@ -795,9 +807,12 @@ function history(back: boolean) {
   journal();
   const entry = (back ? undo : redo).pop();
   if (!entry) return;
-  (back ? redo : undo).push(before);
-  before = entry;
-  const restored = JSON.parse(entry) as Draft;
+  const pending=pendingCounts.get(doc.value);
+  (back ? redo : undo).push({data:before,plan:entry.plan===undefined?undefined:pending??null});
+  before = entry.data;
+  const restored = JSON.parse(entry.data) as Draft;
+  const plan=entry.plan===undefined?pending:entry.plan;
+  if(plan)pendingCounts.set(restored,plan);
   const sourceId=current.value?.sourceId;
   doc.value=restored;
   const j=journey.value;
@@ -815,7 +830,7 @@ const menu = ref<InstanceType<typeof StudioMenu>>();
 const tabs = ref<Draft[]>([]);
 const sessions = new Map<
   string,
-  { undo: string[]; redo: string[]; selection: string }
+  { undo: Step[]; redo: Step[]; selection: string }
 >();
 const last = new Map<string, number>();
 function remember() {
@@ -834,11 +849,11 @@ function remember() {
   for (const session of [...sessions.values()].reverse()) {
     for (const stack of [session.undo, session.redo]) {
       for (let i=stack.length-1; i>=0; i--) {
-        if (stack[i].length > budget && session.undo !== undo) {
+        if (stack[i].data.length > budget && session.undo !== undo) {
           stack.splice(0,i+1);
           break;
         }
-        budget -= stack[i].length;
+        budget -= stack[i].data.length;
       }
     }
   }
@@ -1030,6 +1045,12 @@ window.addEventListener("keydown", (e) => {
   ) {
     e.preventDefault();
     travel(e.key === "ArrowLeft" ? -1 : 1);
+    return;
+  }
+  if (e.key==="F2" && doc.value.tool===1 && current.value?.kind==="card" &&
+      !(e.target as HTMLElement)?.closest?.("input,textarea,select,[contenteditable=true]")) {
+    e.preventDefault();
+    quickEdit(current.value);
     return;
   }
   if (e.key === "F8" || (e.key === "Escape" && focus.value)) {
@@ -1459,6 +1480,29 @@ function duplicateObject(p: Piece) {
   doc.value!.items.push(c);
   selected.value = c.id;
 }
+const quickTitle=ref<HTMLInputElement>();
+const quickOpen=ref(false);
+watch(()=>[doc.value?.id,doc.value?.tool] as const,([id,tool],[old])=>{
+  if(id!==old || tool!==1)quickOpen.value=false;
+});
+function quickEdit(p:Piece){
+  selected.value=p.id;
+  quickOpen.value=true;
+  nextTick(()=>{
+    quickTitle.value?.focus();
+    quickTitle.value?.select();
+  });
+}
+async function proofCard(p:Piece){
+  if(busy.value || !doc.value)return;
+  busy.value=true;
+  try{
+    const d=JSON.parse(JSON.stringify(doc.value)) as Draft;
+    const bytes=await (await import("./print")).sheet(d,false,true,new Map([[p.id,1]]));
+    if(await output(d.title+"-单卡试印","pdf",bytes))notice.value="已导出单卡试印，不计入制作批次";
+  }catch(e){err(String(e));}
+  finally{busy.value=false;}
+}
 function selectCard(p: Piece) {
   clearFilters();
   go(1);
@@ -1800,13 +1844,14 @@ function selectCard(p: Piece) {
         </h2>
         <AssistantHint v-if="showHints" :tool="doc.tool" :active="assistance==='主动辅助'" @start="showAssistant(false,true)"/>
         <button v-if="doc.tool===2" data-studio="推演机制" @click="go(11)">推演机制</button>
+        <button v-if="doc.tool===8" @click="go(1)">卡牌设计</button>
         <button v-if="doc.tool===8" data-studio="开局配置" @click="go(6)">开局配置</button>
         <template v-if="doc.tool===6">
           <button data-studio="起手概率" @click="openOdds">起手概率</button>
           <button @click="go(11)">机制编排</button>
           <button @click="go(10)">虚拟试摆</button>
         </template>
-        <button data-studio="新增卡牌" v-if="doc.tool === 1" class="primary" @click="add()">
+        <button data-studio="新增卡牌" v-if="doc.tool === 1" class="primary" @click="add(); current && quickEdit(current)">
           ＋ 新卡牌</button
         ><button data-studio="导出 Markdown" v-if="doc.tool === 2" @click="exportDoc('md')">
           导出 Markdown
@@ -1821,10 +1866,24 @@ function selectCard(p: Piece) {
       <Tabletop v-if="doc.tool === 10" :d="doc" @rules="go(2)" @go="go" @checkpoint="journal()" /><template
         v-if="doc.tool === 1"
         ><p v-if="!cards.length">新建卡牌，或在画板中选择便签转为卡牌。</p>
+        <section class="workStrip" v-if="current?.kind === 'card'" aria-label="当前卡牌">
+          <div class="actions">
+            <b class="activeTitle">{{current.title || '未命名'}} · {{current.n}} 张</b>
+            <button class="primary" :aria-expanded="quickOpen" title="选中卡牌后按 F2 或双击卡面" @click="quickOpen?quickOpen=false:quickEdit(current)">{{quickOpen?'完成编辑':'快速编辑'}}</button>
+            <button @click="editing=current">排版</button>
+            <button :disabled="busy" title="仅导出这一张 PDF，不计入制作批次" @click="proofCard(current)">单卡试印</button>
+            <button @click="go(8)">批量调整</button>
+          </div>
+          <div v-if="quickOpen" class="cardFields" @keydown.esc="e=>{if(!e.isComposing){e.stopPropagation();quickOpen=false}}">
+            <label>卡名<input ref="quickTitle" v-model="current.title" aria-label="快速编辑卡名" /></label>
+            <label>基础张数<input type="number" min="1" max="99" v-staged-number="current.n" @change="editCount(current,num($event,99))"/></label>
+            <label>卡牌效果<textarea rows="2" v-model="current.text" placeholder="例如 消耗 2 枚齿轮，修复一段轨道"></textarea></label>
+            <small v-if="current.countLink">修改张数会局部覆盖公式 {{current.countLink.formula}}，可在属性恢复。</small>
+          </div>
+        </section>
         <div class="actions" v-if="current?.kind === 'card'">
           <button data-studio="转化与预览" @click="fromObject(current)">转化与预览</button>
           <button data-copy data-studio="复制当前卡牌" title="复制当前卡牌 · Ctrl / ⌘ D" @click="duplicateObject(current)">复制当前卡牌</button
-          ><button @click="go(8)">批量调整</button
           ><button data-studio="检查与制作" @click="go(4)">检查与制作</button>
         </div>
         <div v-if="cardStats" class="cardStats">
@@ -1920,6 +1979,9 @@ function selectCard(p: Piece) {
             :key="p.id"
             :aria-pressed="p === current"
             @click="selected = p.id"
+            @dblclick="quickEdit(p)"
+            @keydown.f2.prevent.stop="quickEdit(p)"
+            title="单击选中 · 双击或按 F2 快速编辑"
           >
             <b>{{ p.title }}</b
             ><span>{{ pileName(p) }}</span
@@ -1955,6 +2017,9 @@ function selectCard(p: Piece) {
             :key="p.id"
             :class="{ active: current === p }"
             @click="selected = p.id"
+            @dblclick="quickEdit(p)"
+            @keydown.f2.prevent.stop="quickEdit(p)"
+            title="单击选中 · 双击或按 F2 快速编辑"
           >
             <FacePreview v-if="p.layout" :d="doc" :p="p" /><template v-else
               ><i></i><b>{{ p.title }}</b
@@ -2072,7 +2137,10 @@ function selectCard(p: Piece) {
       />
       <Batch
         v-if="doc.tool === 8"
-        :d="doc"
+        :d="doc" :plan="pendingCounts.get(doc)"
+        @stage="plan=>plan?pendingCounts.set(doc!,plan):pendingCounts.delete(doc!)"
+        @confirm="confirmCounts"
+        @card="selectCard"
         @kit="go(4)"
         @edit="(t) => (editing = t)"
       />

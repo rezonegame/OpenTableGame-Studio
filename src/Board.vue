@@ -507,7 +507,10 @@ function zoom(e: WheelEvent) {
   const rect = surface.value!.getBoundingClientRect(),
     mx = e.clientX - rect.left,
     my = e.clientY - rect.top;
-  const k = Math.max(0.2, Math.min(3, z.value * Math.exp(-e.deltaY * 0.001)));
+  scaleAt(Math.exp(-e.deltaY * 0.001),mx,my);
+}
+function scaleAt(factor:number,mx=width.value/2,my=height.value/2){
+  const k = Math.max(0.2, Math.min(3, z.value * factor));
   x.value = mx - ((mx - x.value) * k) / z.value;
   y.value = my - ((my - y.value) * k) / z.value;
   z.value = k;
@@ -544,8 +547,27 @@ const visibleZones = computed(() => {
       a.right > r.left && a.x < r.right && a.bottom > r.top && a.y < r.bottom,
   );
 });
-function center() {
-  const p = props.selected;
+const finder=ref<HTMLDialogElement>();
+const search=ref("");
+const hits=computed(()=>{
+  const term=search.value.trim().toLowerCase();
+  return shown.value.filter(p=>!term || (p.title+" "+p.text).toLowerCase().includes(term));
+});
+function find(){
+  search.value="";
+  finder.value?.showModal();
+  finder.value?.querySelector("input")?.focus();
+}
+function jump(p:Piece){
+  finder.value?.close();
+  selecting.value=false;
+  link.value="";
+  multi.value.clear();
+  emit("select",p);
+  locate(p);
+}
+function center(){locate(props.selected)}
+function locate(p?:Piece) {
   z.value = 1;
   x.value = p ? (surface.value!.clientWidth - 220) / 2 - p.x : 0;
   y.value = p ? (surface.value!.clientHeight - 148) / 2 - p.y : 0;
@@ -723,6 +745,15 @@ function center() {
         取消多选
       </button>
     </div>
+    <dialog class="boardFinder" ref="finder" aria-label="查找画板对象" @wheel.stop @pointerdown.stop @dblclick.stop>
+      <div class="actions"><b>查找画板对象</b><button @click="finder?.close()">关闭</button></div>
+      <input type="search" aria-label="搜索画板" placeholder="输入便签或卡牌中的文字" v-model="search"
+        @keydown.enter="e=>{if(!e.isComposing && hits.length)jump(hits[0])}" />
+      <small>{{hits.length}} 个匹配 · 仅搜索可见图层{{hits.length>40?' · 显示前 40 个':''}}</small>
+      <button v-for="p in hits.slice(0,40)" :key="p.id" @click="jump(p)">
+        <b>{{p.title || '未命名'}}</b><small>{{p.kind==='card'?'卡牌':'便签'}} · {{p.text || '空白'}}</small>
+      </button>
+    </dialog>
     <div class="floating" @pointerdown.stop>
       <button
         class="touchSelect"
@@ -733,7 +764,10 @@ function center() {
         "
       >
         {{ selecting ? "完成多选" : "多选" }}</button
-      ><button data-studio="全览画板" @click="fit">全览</button
+      ><button data-studio="查找画板对象" @click="find">查找</button>
+      <button aria-label="缩小画板" :disabled="z<=0.2" @click="scaleAt(0.8)">−</button>
+      <button aria-label="放大画板" :disabled="z>=3" @click="scaleAt(1.25)">＋</button>
+      <button data-studio="全览画板" @click="fit">全览</button
       ><button data-studio="定位选中对象" @click="center">{{ Math.round(z * 100) }}% · 定位</button
       ><button data-studio="新增便签" @click="createNote()" title="双击画板空白处也可新建便签">
         ＋ 便签</button
@@ -762,6 +796,13 @@ function center() {
   </div>
 </template>
 <style scoped>
+.boardFinder{width:min(440px,92vw);max-height:72dvh;overflow:auto;border:1px solid var(--line);border-radius:16px;padding:16px;color:inherit}
+.boardFinder::backdrop{background:#112e2860}
+.boardFinder .actions{justify-content:space-between}
+.boardFinder>input,.boardFinder>button,.boardFinder small{display:block;width:100%;margin-block:6px;text-align:left}
+.boardFinder>button{padding:9px 12px;overflow-wrap:anywhere}
+.boardFinder small{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+
 .memo [data-field] {
   cursor: text;
 }

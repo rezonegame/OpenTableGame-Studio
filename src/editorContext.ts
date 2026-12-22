@@ -2,6 +2,7 @@ import type { Draft } from "./model.ts";
 import type { tableSnapshot } from "./handoff.ts";
 
 type Context = {
+  batch?: {filter:string; page:number; ids:string[]};
   analysisOpen?: boolean;
   comparison?: { name: string; candidate: number };
   sequence?: { stage: number; tab: number; action: number; expand: boolean; handoff: boolean };

@@ -1,12 +1,18 @@
-"""Isolated 1.1 frontend smoke. No live account, network or RC1 data."""
+"""Isolated 1.1 smoke. Pass --release to test dist and portable in disposable contexts."""
 from pathlib import Path
-import re, json
+import re, json, sys
 from playwright.sync_api import sync_playwright
 
 root = Path(__file__).resolve().parents[1] / "output" / "1.1-preview"
 prefix = "otgs.preview.1.1.0-dev.1:"
 screens = root / "screens"
-screens.mkdir(exist_ok=True)
+release = "--release" in sys.argv
+if release:
+    root = Path(__file__).resolve().parents[1]
+    screens = root / "output" / "release111"
+desktop = root / ("dist" if release else "desktop")
+html = root / ("portable/index.html" if release else "Studio-1.1-preview.html")
+screens.mkdir(exist_ok=True,parents=True)
 
 
 def run(browser, portable, width, full, imported=None):
@@ -18,8 +24,8 @@ def run(browser, portable, width, full, imported=None):
     def route(r):
         url = r.request.url
         if url.startswith("http://localhost/"):
-            asset = (root / "desktop" / url.split("localhost/")[1].split("?")[0]).resolve()
-            assert (root / "desktop") in asset.parents
+            asset = (desktop / url.split("localhost/")[1].split("?")[0]).resolve()
+            assert (desktop) in asset.parents
             r.fulfill(path=asset)
         elif url.startswith(("file:", "data:", "blob:")):
             r.continue_()
@@ -29,9 +35,10 @@ def run(browser, portable, width, full, imported=None):
     p.route("**/*",route)
     if portable:
         p.context.set_offline(True)
-    p.add_init_script("""localStorage.setItem('otgs.space', 'rc1-marker');
+    if not release:
+        p.add_init_script("""localStorage.setItem('otgs.space', 'rc1-marker');
         localStorage.setItem('otgs.v1:rc1', 'do-not-touch');""")
-    url = (root / "Studio-1.1-preview.html").as_uri() if portable else "http://localhost/index.html"
+    url = html.as_uri() if portable else "http://localhost/index.html"
     tag=("portable" if portable else "desktop")+str(width)
     def shot(name):
         assert p.evaluate("document.documentElement.scrollWidth <= innerWidth"),(name, width)
@@ -71,6 +78,13 @@ def run(browser, portable, width, full, imported=None):
         p.keyboard.press("Control+Enter")
         p.locator(".memo").first.wait_for()
         shot("board")
+        if release:
+            hit("放大画板")
+            hit("缩小画板")
+            p.locator(".floating").get_by_text("查找",exact=True).click()
+            p.get_by_label("搜索画板",exact=True).fill("齿轮")
+            p.locator(".boardFinder>button").first.click()
+            assert p.locator(".memo.active").count()==1
         assert p.locator("nav [aria-current]").get_attribute("aria-label")=="灵感画板"
         assert p.locator("nav button[aria-label='卡牌设计']").count()==0
         if full:
@@ -122,12 +136,45 @@ def run(browser, portable, width, full, imported=None):
             p.locator(".manager button").get_by_text("全部组件",exact=True).click()
             p.keyboard.press("Escape")
             assert p.locator("nav button[aria-label='规则书']").count()==0
+            if release:
+                if width>=900: p.locator("button.playing").first.dblclick()
+                else: hit("快速编辑")
+                name=p.get_by_label("快速编辑卡名",exact=True)
+                name.fill("雪地工程师 II")
+                p.keyboard.press("F8")
+                assert name.input_value()=="雪地工程师 II"
+                shot("card")
+                p.keyboard.press("F8")
+                hit("完成编辑")
+                with p.expect_download() as proof:
+                    hit("单卡试印")
+                assert proof.value.path().read_bytes().startswith(b"%PDF")
             p.locator("main").get_by_text("批量调整",exact=True).first.click()
             p.locator("main .toolTitle").filter(has_text="批量设计").wait_for()
+            if release:
+                hit("全选结果")
+                hit("各加 1 张")
+                count=p.get_by_label("基础数量",exact=True).first
+                before=int(count.input_value())
+                shot("batch")
+                assert p.locator(".batchGrid").evaluate("e=>e.scrollWidth<=e.clientWidth+1")
+                p.locator("main .line").get_by_text("卡牌设计",exact=True).first.click()
+                p.locator("main").get_by_text("批量调整",exact=True).first.click()
+                assert p.locator(".batchGrid input[type=checkbox]").first.is_checked()
+                p.keyboard.press("F8")
+                hit("确认调整")
+                assert int(count.input_value())==before+1
+                p.keyboard.press("F8")
+                hit("撤销")
+                p.get_by_text("确认调整",exact=True).wait_for()
+                assert int(count.input_value())==before
+                hit("重做")
+                assert int(count.input_value())==before+1
+                assert not p.get_by_text("确认调整",exact=True).count()
             p.locator("main [data-studio='开局配置']").click()
             p.locator("main [data-studio='起手概率']").click()
             p.locator("#odds").wait_for()
-            assert p.get_by_label("抽取张数",exact=True).last.input_value()=="1"
+            assert p.get_by_label("抽取张数",exact=True).last.input_value()==(str(before+1) if release else "1")
             p.locator("main [data-studio='起手概率带到试玩']").click()
             notes=p.locator("main textarea").filter(visible=True)
             assert any("待验证" in v.input_value() for v in notes.all())
@@ -179,14 +226,18 @@ def run(browser, portable, width, full, imported=None):
             p.locator(".tasks button").first.wait_for()
             p.locator(".tasks button").get_by_text("写规则",exact=True).first.click()
             assert p.locator("nav button[aria-label='卡牌设计']").count()==0
-        assert p.evaluate("localStorage.getItem('otgs.space')")== "rc1-marker"
-        assert p.evaluate("localStorage.getItem('otgs.v1:rc1')")== "do-not-touch"
-        assert p.evaluate("Object.keys(localStorage).some(k=>k.startsWith('"+prefix+"'))")
+        if release:
+            assert p.evaluate("Object.keys(localStorage).some(k=>k.startsWith('otgs.'))")
+            assert not p.evaluate("Object.keys(localStorage).some(k=>k.startsWith('otgs.preview.'))")
+        else:
+            assert p.evaluate("localStorage.getItem('otgs.space')")== "rc1-marker"
+            assert p.evaluate("localStorage.getItem('otgs.v1:rc1')")== "do-not-touch"
+            assert p.evaluate("Object.keys(localStorage).some(k=>k.startsWith('"+prefix+"'))")
         assert not errors,errors
         print(tag,"OK",flush=True)
         return shared
     except Exception:
-        print(tag, errors, p.locator('body').inner_text()[:150],flush=True)
+        print(tag, errors, ascii(p.locator('body').inner_text()[:150]),flush=True)
         p.screenshot(path=screens / "failure.png")
         raise
     finally:

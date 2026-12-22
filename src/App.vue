@@ -10,7 +10,7 @@ const writtenIndex=ref<number>();
 const methodRevision=ref(0);
 const freshNote=ref(false);
 const inventoryPanel=ref<InstanceType<typeof Inventory>>();
-import { mergeBase, readLatest, saveGroup, damaged, browserWrite } from "./io";
+import { mergeBase, readLatest, saveGroup, damaged, browserWrite, pendingGroups, type PendingGroup } from "./io";
 
 import CardLots from "./CardLots.vue";
 import { confirmLatest, snapshot, pendingRun, restrictRun, type CardLot } from "./production";
@@ -181,6 +181,7 @@ import "./workspace110.css";
 import "./studioTheme.css";
 import "./desk.css";
 import { useDesk } from "./useDesk";
+import { editorContext, carryContext, releaseContext } from "./editorContext";
 const DeskPane = defineAsyncComponent(() => import("./DeskPane.vue"));
 import Coach from "./Coach.vue";
 import { paths } from "./guide";
@@ -502,6 +503,8 @@ const visibleCards = computed(() =>
   ),
 );
 watch([cardQuery, cardGroup, pendingOnly], () => {
+  if (entering) return;
+  previousGallery.value=undefined;
   if (doc.value?.tool !== 1) return;
   galleryPage.value = 0;
   if (
@@ -667,8 +670,7 @@ function err(e: unknown) {
 onMounted(async () => {
   try {
     const loaded = await drafts();
-    const existing = new Set(docs.value.map(d=>d.id));
-    docs.value = [...docs.value,...loaded.filter(d=>!existing.has(d.id) && d.id!==doc.value?.id)];
+    scanned(loaded);
     if (!doc.value && !writing.size) status.value = "本地草稿";
     if (desktop && !previewVersion) await invoke("update_ready");
   } catch (e) {
@@ -680,6 +682,39 @@ onMounted(async () => {
 const rescue = ref<HTMLDialogElement>();
 const rescueMessage = ref("");
 const storageIssue=ref(false);
+const problems = shallowRef<PendingGroup[]>([]);
+const unreadable = shallowRef<string[]>([]);
+const PendingRepair = defineAsyncComponent(()=>import("./PendingRepair.vue"));
+const copyPreview = shallowRef<Draft[]>([]);
+const copyDialog = ref<HTMLDialogElement>();
+const copyError = ref("");
+function scanned(fresh:Draft[], isolated=false) {
+  const known = new Set(docs.value.map(d=>d.id));
+  const added=fresh.filter(d=>!known.has(d.id) && d.id!==doc.value?.id);
+  docs.value=[...docs.value,...added];
+  unreadable.value=[...damaged];
+  problems.value=[...pendingGroups];
+  if (isolated) notice.value="已隔离记录，原项目可能不完整。请核对草稿，或打开已导出的记录恢复副本。";
+  else if (!problems.value.length && status.value!=="正在读取")
+    notice.value="复查完成，已加载 "+added.length+" 份草稿。";
+}
+function backupAvailable() {
+  if (!problems.value.length) return true;
+  notice.value="请先在启动台检查待恢复项目，以免整库或项目包遗漏文档。单稿仍可编辑并导出。";
+  return false;
+}
+async function confirmCopies() {
+  if (!copyPreview.value.length || busy.value || !backupAvailable()) return;
+  busy.value=true;
+  try {
+    await saveGroup(copyPreview.value);
+    incorporate(copyPreview.value);
+    notice.value="已新增 "+copyPreview.value.length+" 份恢复副本，原稿未改动。";
+    copyDialog.value?.close();
+  } catch (e) { copyError.value="恢复失败，请保留原始记录。"+String(e) }
+  finally { busy.value=false }
+}
+
 const {
   tabs, undo, redo, pendingCounts, failures, writing, confirmCounts, journal,
   persist, flush, changeTool, stepHistory, activate, leave, forget, restoreDraft,
@@ -697,7 +732,8 @@ const {
   },
 });
 const updateBlock=computed(()=>{
-  if(storageIssue.value || damaged.length)return "草稿库读取异常，请先检查受影响的草稿并备份。";
+  if(problems.value.length) return "请先检查待恢复项目，再进行版本更新。";
+  if(storageIssue.value || unreadable.value.length)return "草稿库读取异常，请先检查受影响的草稿并备份。";
   if(failures.size)return "有未保存的草稿，请先在「保存与恢复」处理，避免换版丢失内容。";
   if(writing.size || status.value==="待保存" || status.value==="正在读取")return "请等待草稿读取和保存完成。";
   return "";
@@ -775,8 +811,10 @@ function retry(f: Failure) {
 }
 function history(back: boolean) {
   const sourceId=current.value?.sourceId;
+  const old=doc.value;
   const restored=stepHistory(back,professional.value);
   if(!restored)return;
+  if (old && doc.value) carryContext(old,doc.value);
   const j=journey.value;
   if(j) for(const stack of [j.past,j.future]){
     while(stack.at(-1)===restored.tool)stack.pop();
@@ -803,11 +841,11 @@ function open(d: Draft) {
   deck.value=10;target.value=2;draw.value=2;
   destination.value=undefined;
   targetMove.value = undefined;
-  clearFilters();
-  ruleMode.value = 0;
+  rememberWorkspace();
   tileId.value = "";
   focusBoard.value = false;
   const sync = activate(d);
+  loadWorkspace(doc.value!);
   enter(d);
   nextTick(() =>
     document
@@ -841,6 +879,8 @@ function closeTab(id: string) {
   tabs.value = tabs.value.filter((t) => t.id !== id);
 }
 function clearSession(id: string) {
+  const closing=tabs.value.find(t=>t.id===id);
+  if (closing) nextTick(()=>releaseContext(closing));
   forget(id);
   journeys.value.delete(id);
   for (let i=0;i<tools.length;i++) positions.delete(id+":"+i);
@@ -849,6 +889,7 @@ function home() {
   lesson.value=-1;
   drawer.value = "";
   if (!doc.value) return;
+  rememberWorkspace();
   leave();
   focus.value = false;
   clearImages();
@@ -858,6 +899,7 @@ function restore(d: Draft) {
   if (d.id !== doc.value?.id) return;
   clearSession(d.id);
   restoreDraft(d);
+  loadWorkspace(doc.value!);
   notice.value = "已恢复，原内容保存在版本历史中";
 }
 function immediate() {
@@ -1263,7 +1305,15 @@ async function load(e: Event) {
   if (!file) return;
   try {
     const data=JSON.parse(await file.text());
-    if(data?.format==="otgs.archive/1" || data?.format==="otgs.project/1"){
+    if(Array.isArray(data)) {
+      if (!backupAvailable()) return;
+      const { recoveryCopies } = await import("./recoveryCopies");
+      copyPreview.value = recoveryCopies(data);
+      copyError.value="";
+      await nextTick();
+      copyDialog.value?.showModal();
+    } else if(data?.format==="otgs.archive/1" || data?.format==="otgs.project/1"){
+      if (!backupAvailable()) return;
       importFile.value=file;
       if(data.format==="otgs.archive/1") backupOpen.value=true;
       else projects.value=true;
@@ -1429,9 +1479,7 @@ function duplicateObject(p: Piece) {
 }
 const quickTitle=ref<HTMLInputElement>();
 const quickOpen=ref(false);
-watch(()=>[doc.value?.id,doc.value?.tool] as const,([id,tool],[old])=>{
-  if(id!==old || tool!==1)quickOpen.value=false;
-});
+watch(()=>doc.value?.tool,tool=>{ if(tool!==1) quickOpen.value=false });
 function quickEdit(p:Piece){
   selected.value=p.id;
   quickOpen.value=true;
@@ -1457,13 +1505,94 @@ function selectCard(p: Piece) {
 }
 
 const { layout, professional, inspecting, auxiliary, savedTabs, pinned, previewId,
-  configure, pin:pinCard, choose:chooseCard, forget:forgetTabs, restoreSide
+  configure, pin:pinCard, choose:chooseCard, forget:forgetTabs
 } = useDesk(doc,docs,tabs,selected,focus,compactUI,notice);
 function resumeTabs() {
   const restored = savedTabs.value;
   if (!restored.length) return;
   tabs.value = restored;
   open(restored.find(t => t.id===recentId.value) ?? restored[0]);
+}
+// View state stays in this tab's memory. Opening another game must not carry
+// over its filters, gallery scale or editor modes.
+function rememberWorkspace() {
+  if (!doc.value) return;
+  editorContext(doc.value).workspace = {
+    query:cardQuery.value, group:cardGroup.value, only:pendingOnly.value, scale:cardScale.value,
+    list:cardRows.value, page:galleryPage.value, quick:quickOpen.value, ruleMode:ruleMode.value,
+  };
+}
+let entering = false;
+function loadWorkspace(d:Draft) {
+  entering=true;
+  const saved=editorContext(d).workspace;
+  cardQuery.value=saved?.query ?? "";
+  cardGroup.value=saved?.group ?? "";
+  pendingOnly.value=!!saved?.only;
+  cardRows.value=!!saved?.list;
+  cardScale.value=saved?.scale ?? 164;
+  galleryPage.value=saved?.page ?? 0;
+  quickOpen.value=d.tool===1 && !!saved?.quick;
+  ruleMode.value=saved?.ruleMode ?? 0;
+  previousGallery.value=undefined;
+  nextTick(()=>{entering=false});
+}
+const batchEditor=ref<{locate:(id:string,focus?:boolean)=>Promise<void>}>();
+type GalleryFilter={query:string;group:string;only:boolean;page:number;selection:string};
+const previousGallery=ref<GalleryFilter>();
+function restoreGallery() {
+  const saved = previousGallery.value;
+  if(!saved) return;
+  entering=true;
+  cardQuery.value=saved.query;
+  cardGroup.value=saved.group;
+  pendingOnly.value=saved.only;
+  galleryPage.value=Math.min(saved.page,pageCount.value-1);
+  selected.value=gallery.value.some(r=>r.p.id===saved.selection)
+    ? saved.selection : visibleCards.value[0]?.p.id ?? "";
+  previousGallery.value=undefined;
+  nextTick(()=>{entering=false});
+}
+function revealGallery(id:string, focus:boolean) {
+  const currentDoc = doc.value;
+  if (!currentDoc || currentDoc.tool!==1) return;
+  const pos=gallery.value.findIndex(r=>r.p.id===id);
+  if (pos < 0) {
+    if (!focus) return;
+    previousGallery.value={ query:cardQuery.value, group:cardGroup.value, only:pendingOnly.value,
+      page:galleryPage.value, selection:selected.value };
+    entering=true;
+    clearFilters();
+    nextTick(()=>{entering=false});
+  }
+  selected.value=id;
+  const index = pos<0 ? gallery.value.findIndex(r=>r.p.id===id) : pos;
+  if (index>=0) galleryPage.value=Math.floor(index/pageSize);
+  nextTick(()=>{
+    if(doc.value!==currentDoc || selected.value!==id) return;
+    const el=document.querySelector<HTMLElement>(".playing.active,.cardRows [aria-pressed=true]");
+    if (focus) el?.focus({preventScroll:true});
+    el?.scrollIntoView({block:"nearest"});
+  });
+}
+function proofChoice(id:string) {
+  const fixed=!!pinned.value;
+  chooseCard(id);
+  if(fixed) return;
+  if(doc.value?.tool===8) void batchEditor.value?.locate(id,false);
+  if(doc.value?.tool===1) revealGallery(id,false);
+}
+async function locateProof(id:string) {
+  const d=doc.value;
+  if(!d || !d.items.some(p=>p.kind==="card" && p.id===id)) return;
+  auxiliary.value=false;
+  drawer.value="";
+  if(d.tool===1) revealGallery(id,true);
+  else if(d.tool===8) {
+    selected.value=id;
+    await nextTick();
+    if(doc.value===d) await batchEditor.value?.locate(id);
+  }
 }
 const narrowDesk = window.matchMedia("(max-width: 1140px)");
 const narrowWindow = ref(narrowDesk.matches), expanded = ref(false);
@@ -1792,18 +1921,29 @@ const dockStyle = computed(() => professional.value ?
   </div>
   <div v-if="damagedSpace" role="alert" class="saveAlert">工作空间设置无法读取，原值已保留。<button @click="menu?.show('工作空间')">重新选择</button></div>
   <section v-if="!doc" class="launch" :class="{ dense: prefs.compact }">
-    <Recovery v-if="recoveryId" :id="recoveryId" @close="recoveryId=''" @open="d=>{recoveryId='';open(d)}" @backup="recoveryId='';backupOpen=true"/>
-    <article v-if="damaged.length" class="damageBox">
-      <strong>已隔离 {{ damaged.length }} 份无法读取的草稿，原件未改动</strong>
-      <p v-for="id in damaged" :key="id">
+    <PendingRepair v-if="problems.length" :groups="problems" :docs="docs" @refreshed="scanned" @open="open"/>
+    <dialog class="copyReview" ref="copyDialog" aria-label="恢复独立副本" @close="copyPreview=[]" @cancel="busy && $event.preventDefault()">
+      <h2>恢复 {{copyPreview.length}} 份独立副本</h2>
+      <p>保留已有草稿和项目。副本使用新标识，重置制作进度及本机库存关联。</p>
+      <ol><li v-for="d in copyPreview" :key="d.id">{{d.title}}</li></ol>
+      <p v-if="copyError" role="alert">{{copyError}}</p>
+      <div class="actions">
+        <button :disabled="busy" @click="copyDialog?.close()">取消</button>
+        <button class="primary" :disabled="busy" @click="confirmCopies">恢复为副本</button>
+      </div>
+    </dialog>
+    <Recovery v-if="recoveryId" :id="recoveryId" @close="recoveryId=''" @open="d=>{recoveryId='';open(d)}" @backup="recoveryId='';backupOpen=backupAvailable()"/>
+    <article v-if="unreadable.length" class="damageBox">
+      <strong>已隔离 {{ unreadable.length }} 份无法读取的草稿，原件未改动</strong>
+      <p v-for="id in unreadable" :key="id">
         {{ id }} <button @click="recoveryId=id">从历史恢复副本</button>
       </p>
     </article>
     <Launchpad :session-size="savedTabs.length" @resume-tabs="resumeTabs" @forget-tabs="forgetTabs" :docs="docs" :recent="recent" :status="status" :storage-issue="storageIssue"
-      :problem="!!damaged.length || !!failures.size || storageIssue" :desktop="desktop"
+      :problem="!!unreadable.length || !!failures.size || storageIssue" :desktop="desktop"
       :muted="muted" :lesson-state="lessonState" :completed-lessons="completedLessons"
       @start="startTask" @open="open" @learn="continueLesson" @import-file="input?.click()"
-      @backup="backupOpen=true" @projects="projects=true" @resources="resourcesOpen=true"
+      @backup="backupOpen=backupAvailable()" @projects="projects=backupAvailable()" @resources="resourcesOpen=true"
       @help="help" @settings="showAssistant(true)" @space="menu?.show('工作空间')" @tools="showDirectory"/>
     <div class="intro" style="display:none"><input ref="input" type="file" accept=".json" @change="load" /></div>
       <Backup v-if="backupOpen" :initial-file="importFile" :docs="docs" @close="backupOpen = false;importFile=undefined"
@@ -1950,6 +2090,7 @@ const dockStyle = computed(() => professional.value ?
           </button>
         </div>
         <div class="galleryBar" v-if="cards.length">
+          <button v-if="previousGallery" @click="restoreGallery">← 返回原筛选</button>
           <div class="filters">
             <input
               type="search"
@@ -2197,7 +2338,7 @@ const dockStyle = computed(() => professional.value ?
         @board="locate"
         @go="go"
       />
-      <Batch
+      <Batch ref="batchEditor"
         v-if="doc.tool === 8"
         :d="doc" :plan="pendingCounts.get(doc)"
         :active-id="professional && layout.pane==='card' ? selected : undefined" @inspect="selected=$event"
@@ -2320,8 +2461,9 @@ const dockStyle = computed(() => professional.value ?
       </template>
     </main>
     <DeskPane v-if="professional" :layout="layout" :d="doc" :rows="cards" :selected="previewId"
-      :pinned="pinned" :compact="compactUI" @configure="configure" @pin="pinCard" @select="chooseCard"
-      @go="go" @edit="editing=$event" @close="split" @ready="restoreSide"/>
+      :pinned="pinned" :main-id="selected" :compact="compactUI" @configure="configure" @pin="pinCard"
+      @select="proofChoice" @locate="locateProof"
+      @go="go" @edit="editing=$event" @close="split"/>
     <LayoutEditor
       v-if="editing"
       :d="doc"

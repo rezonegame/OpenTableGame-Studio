@@ -1,4 +1,4 @@
-import { computed, ref, shallowReactive, shallowRef, toRaw, watch, type Ref } from "vue";
+import { computed, nextTick, ref, shallowReactive, shallowRef, toRaw, watch, type Ref, type WatchStopHandle } from "vue";
 import { blank } from "./atlas.ts";
 import { isTool } from "./catalog.ts";
 import { synchronize } from "./design.ts";
@@ -40,6 +40,32 @@ function initialize(d: Draft) {
   refreshCounts(d);
 }
 
+// A single deep watcher re-traverses every card and layout on every keystroke.
+// Keep full nested coverage, but invalidate only the edited group. The root
+// watcher skips the timestamp because writeActive owns it.
+const rowsPerGroup = 16;
+function observeDraft(d: Draft, changed: () => void) {
+  const root = watch(() => Object.keys(d)
+    .filter(k => k !== "items" && k !== "date")
+    .map(k => d[k as keyof Draft]), changed, { deep: true });
+  const groups: WatchStopHandle[] = [];
+  const count = () => Math.ceil(d.items.length / rowsPerGroup);
+  function resize(n: number) {
+    while (groups.length > n) groups.pop()!();
+    while (groups.length < n) {
+      const start = groups.length * rowsPerGroup;
+      groups.push(watch(() => d.items.slice(start, start + rowsPerGroup), changed, { deep: true }));
+    }
+    changed();
+  }
+  const size = watch(count, resize, { immediate: true });
+  return () => {
+    root();
+    size();
+    for (const stop of groups) stop();
+  };
+}
+
 // All views of a document edit the same ref. Only the active session needs a
 // serialized baseline and a debounce timer. Inactive tabs keep bounded history.
 export function useDocumentSession(options: Options) {
@@ -54,9 +80,23 @@ export function useDocumentSession(options: Options) {
   const writing = shallowReactive(new Map<string, number>());
   let revision = 0;
   let timer: ReturnType<typeof setTimeout> | undefined;
+  let deadline: ReturnType<typeof setTimeout> | undefined;
   let before = "";
   let dirty = false;
-  let checkBaseline = false;
+  let transition: object | undefined;
+
+  function cancelTimers() {
+    clearTimeout(timer);
+    clearTimeout(deadline);
+    timer = deadline = undefined;
+  }
+
+  // Changes queued in this same tick still need comparison against the new
+  // baseline. Later user input can go straight to the debounce timer.
+  function expectBaseline() {
+    const token = transition = {};
+    nextTick(() => { if (transition === token) transition = undefined; });
+  }
 
   function savedStatus(id: string) {
     return writing.has(id) ? "正在保存" : failures.has(id) ? "保存失败" : "已自动保存";
@@ -111,7 +151,7 @@ export function useDocumentSession(options: Options) {
   }
 
   function writeActive(d: Draft) {
-    clearTimeout(timer);
+    cancelTimers();
     if (dirty) {
       const now = Date.now();
       if (d.date !== now || !before) {
@@ -119,7 +159,7 @@ export function useDocumentSession(options: Options) {
         before = snapshot(d);
       }
       dirty = false;
-      checkBaseline = true;
+      expectBaseline();
     }
     return persist(d, before);
   }
@@ -127,27 +167,41 @@ export function useDocumentSession(options: Options) {
   function flush(retry = false) {
     const d = doc.value;
     if (!d) return;
-    clearTimeout(timer);
+    cancelTimers();
     journal();
     if (dirty || (retry && failures.has(d.id))) return writeActive(d);
     status.value = savedStatus(d.id);
   }
 
-  watch(doc, value => {
+  // Coalesce root, size and row updates into one notification per Vue tick.
+  const changes = ref(0);
+  watch(doc, (value, _, cleanup) => {
+    if (!value) return;
+    const stop = observeDraft(value, () => {
+      if (doc.value === value) changes.value++;
+    });
+    cleanup(() => {
+      stop();
+      cancelTimers();
+    });
+  });
+  watch(changes, () => {
+    const value = doc.value;
     if (!value) return;
     refreshCounts(value);
-    // Check only after a programmatic transition. A real edit may have
-    // occurred in the same tick; never blindly suppress the next callback.
-    if (checkBaseline) {
-      checkBaseline = false;
+    if (transition) {
+      transition = undefined;
       if (!dirty && snapshot(value) === before) return;
     }
     status.value = "待保存";
     clearTimeout(timer);
-    timer = setTimeout(() => {
+    const commit = () => {
       if (doc.value === value) flush();
-    }, 320);
-  }, { deep: true });
+    };
+    timer = setTimeout(commit, 320);
+    // Long typing or drawing sessions must not postpone saving indefinitely.
+    deadline ??= setTimeout(commit, 3000);
+  });
 
   function rememberTool(d: Draft) {
     try { storage.setItem(toolKey(d.id), String(d.tool)); } catch {}
@@ -162,7 +216,7 @@ export function useDocumentSession(options: Options) {
     d.tool = i;
     initialize(d);
     before = snapshot(d);
-    checkBaseline = true;
+    expectBaseline();
     rememberTool(d);
   }
 
@@ -251,7 +305,7 @@ export function useDocumentSession(options: Options) {
     doc.value = d;
     if (!tabs.value.some(row => row.id === d.id)) tabs.value.push(d);
     before = known ? snapshot(d) : "";
-    checkBaseline = true;
+    expectBaseline();
     dirty = !known;
     const updates = synchronize(doc.value, docs.value);
     if (updates.length) {
@@ -274,6 +328,12 @@ export function useDocumentSession(options: Options) {
   }
 
   function forget(id: string) {
+    const session = sessions.get(id);
+    if (session) {
+      // Computed toolbar state and outstanding checkpoint promises can retain
+      // the old stack after its tab has gone.
+      session.undo.length = session.redo.length = 0;
+    }
     sessions.delete(id);
     const row = tabs.value.find(t => t.id === id);
     if (row) pendingCounts.delete(row);

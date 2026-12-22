@@ -3,7 +3,7 @@ from playwright.sync_api import sync_playwright, expect
 from urllib.parse import urlsplit
 from audit115 import MEASURE, ROOT, TOOLS
 
-OUT = ROOT / "output" / "release120"
+OUT = ROOT / "output" / "release121"
 OUT.mkdir(exist_ok=True, parents=True)
 
 def exercise(browser, portable):

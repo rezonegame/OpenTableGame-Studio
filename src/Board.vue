@@ -1,7 +1,5 @@
-<script lang="ts">
-const views = new Map<string, number[]>();
-</script>
 <script setup lang="ts">
+import { editorContext } from "./editorContext";
 import { computed, ref, onMounted, onUnmounted, shallowRef, watch } from "vue";
 import type { Draft, Piece } from "./model";
 import { frames, visiblePieces } from "./stage";
@@ -36,7 +34,7 @@ const x = ref(0),
   surface = ref<HTMLElement>();
 const width = ref(0),
   height = ref(0);
-onUnmounted(() => views.set(props.d.id, [x.value, y.value, z.value]));
+onUnmounted(() => {editorContext(props.d).board=[x.value, y.value, z.value]});
 let observer: ResizeObserver;
 onMounted(() => {
   observer = new ResizeObserver(([e]) => {
@@ -53,7 +51,7 @@ onMounted(() => {
     emit("started");
     return;
   }
-  const view = views.get(props.d.id);
+  const view = editorContext(props.d).board;
   if (view && !props.focus) {
     [x.value, y.value, z.value] = view;
     return;

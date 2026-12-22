@@ -1,6 +1,9 @@
 # 技术实施与数据迁移
 
-## 1.2.0 实现位置
+## 1.2.1 实现位置
+
+- [视图状态](../src/editorContext.ts) 与打开的文档关联，撤销时沿用，关闭时释放。卡牌分组监听只改变编辑时的跟踪开销，保存仍核对完整快照。
+- [恢复入口](../src/PendingRepair.vue) 处理重试、记录导出和隔离确认。[另建副本](../src/recoveryCopies.ts) 独立验证整组记录和依赖后重新分配标识。范围与限制见 [1.2.1](1.2.1.md)。
 
 - [文档会话](../src/useDocumentSession.ts) 管理活动草稿、撤销快照、按稿保存与失败重试。[工作空间](../src/useDesk.ts) 和 [布局格式](../src/desk.ts) 只保存本机视图偏好。[副视图](../src/Companion.vue) 直接使用同一份响应式作品。
 - [写队列](../src/writeQueue.ts) 按文档排队。批量新建草稿在 [Windows](../src-tauri/src/draft_group.rs) 和 [HTML](../src/draftGroup.ts) 分别记录未完成写入。文件继续使用 Draft v1。没有迁移全部原稿，没有把布局塞进作品。

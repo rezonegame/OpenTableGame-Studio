@@ -114,3 +114,27 @@
 @media(max-width:520px) {
   #app .resumeRow button { font-size:13px; min-height:44px; padding-inline:9px }
 }
+
+/* Keep the proof's header legible when the dock is squeezed. */
+#app .deskPane { container:proofDock / inline-size }
+#app .deskBar .deskLocate { color:var(--green);font-weight:600 }
+#app .deskBar { gap:5px }
+#app .deskBar > button { white-space:nowrap }
+@container proofDock (max-width:355px) {
+  #app .deskBar.withLocator .glyph { display:none }
+  #app .deskBar.withLocator > select { font-size:14px }
+  #app .deskBar.withLocator { padding-inline:6px; gap:3px }
+}
+@container proofDock (max-width:310px) {
+  #app .deskBar.withLocator > button {padding-inline:3px}
+  #app .deskBar.withLocator > select {font-size:13px}
+}
+#app .deskPane:focus-within .deskBar { box-shadow:inset 0 -2px #6ba493 }
+#app .workspace.professional .deskGrip { z-index:6 }
+
+#app .copyReview { color:var(--ink); width:min(440px,94vw); border:1px solid var(--line); border-radius:14px; padding:20px; max-height:88dvh; overflow:auto; line-height:1.6 }
+#app .copyReview::backdrop {background:#12353155}
+#app .copyReview h2 {font-size:19px}
+#app .copyReview ol {overflow:auto;max-height:38dvh;padding-left:26px;overflow-wrap:anywhere}
+#app .copyReview .actions {justify-content:flex-end}
+#app .copyReview button {min-height:44px}

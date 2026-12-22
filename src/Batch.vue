@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, ref, watch, onBeforeUnmount } from "vue";
+import { computed, ref, watch, nextTick, onMounted, onBeforeUnmount } from "vue";
 import {
   names,
   kind,
@@ -44,22 +44,65 @@ const editingId = ref("");
 function inspectRow(t:Target) {
   if (!("shape" in t) && props.activeId !== undefined) emit("inspect",t.id);
 }
-const rows = computed(() =>
-  all.value.filter((t) => t.id === editingId.value ||
-    [t.title, t.text, names[kind(t)], "shape" in t ? "" : t.pile || "主牌堆"].some((v) =>
-      v.toLowerCase().includes(filter.value.trim().toLowerCase()),
-    ),
-  ),
-);
+// Reuse the existing list for an unfiltered library. Editing a title must
+// not subscribe the list to every card's text or rebuild all search strings.
+const rows = computed(() => {
+  const query = filter.value.trim().toLowerCase();
+  if (!query) return all.value;
+  const editing = editingId.value;
+  return all.value.filter(t => t.id === editing ||
+    t.title.toLowerCase().includes(query) || t.text.toLowerCase().includes(query) ||
+    names[kind(t)].includes(query) || (!("shape" in t) &&
+      (t.pile || "主牌堆").toLowerCase().includes(query)));
+});
+const grid = ref<HTMLElement>();
+const origin = ref(saved?.origin);
 const pages = computed(() => Math.max(1, Math.ceil(rows.value.length / size)));
 const shown = computed(() =>
   rows.value.slice(page.value * size, (page.value + 1) * size),
 );
+function setPage(n:number) {
+  page.value = Math.max(0, Math.min(pages.value - 1, Math.trunc(n) || 0));
+  if (grid.value) grid.value.scrollTop = 0;
+}
+function jump(input:HTMLInputElement) {
+  setPage(input.valueAsNumber-1);
+  input.value=String(page.value+1);
+}
+async function locate(id:string, focus = true) {
+  let i = rows.value.findIndex(t => t.id === id);
+  if (i < 0 && !focus) return;
+  if (i < 0) {
+    i = all.value.findIndex(t => t.id === id);
+    if (i < 0) return;
+    const previous = { filter:filter.value, page:page.value, top:grid.value?.scrollTop ?? 0 };
+    filter.value = "";
+    origin.value = previous;
+  }
+  if (page.value !== Math.floor(i / size)) setPage(Math.floor(i / size));
+  await nextTick();
+  if (shown.value[i % size]?.id !== id) return;
+  const el = grid.value?.querySelectorAll<HTMLInputElement>('input[aria-label="配件名称"]')[i % size];
+  if (!el || !el.getClientRects().length) return;
+  if (focus) el.focus({preventScroll:true});
+  el.scrollIntoView({block:"center",inline:"nearest"});
+}
+function returnToFilter() {
+  const previous = origin.value;
+  if (!previous) return;
+  filter.value = previous.filter;
+  setPage(previous.page);
+  origin.value = undefined;
+  nextTick(() => {if(grid.value) grid.value.scrollTop=previous.top});
+}
+defineExpose({locate});
 const chosen = ref(new Set<string>(saved?.ids)),
   selection = computed(() => all.value.filter((t) => chosen.value.has(t.id)));
 page.value=Math.min(page.value,pages.value-1);
+onMounted(()=>{ if(grid.value && saved?.top) grid.value.scrollTop=saved.top });
 onBeforeUnmount(()=>{
-  editorContext(props.d).batch={filter:filter.value,page:page.value,ids:[...chosen.value]};
+  editorContext(props.d).batch={filter:filter.value,page:page.value,ids:[...chosen.value],
+    top:grid.value?.scrollTop ?? 0,origin:origin.value};
 });
 const selectedCards=computed(()=>selection.value.filter((p):p is Piece=>!("shape" in p)));
 const review=computed(()=>props.plan && reviewCounts(props.d.items,props.plan));
@@ -103,7 +146,7 @@ const same = computed(
 const edits = computed(() => pending.value?.filter((r) => r.old).length ?? 0);
 const dialog = ref<HTMLDialogElement>(),
   type = ref<Kind>("card");
-watch(filter, () => (page.value = 0));
+watch(filter, () => {setPage(0); origin.value=undefined}, {flush:"sync"});
 watch(pages, (n) => (page.value = Math.min(page.value, n - 1)));
 function add() {
   const p = createTarget(
@@ -267,7 +310,7 @@ function restore(t: Target) {
     />
     <button @click="chosen = new Set(rows.map((t) => t.id))">全选结果</button
     ><button @click="chosen.clear()">清空选择</button>
-    <small>已选 {{ selection.length }} / {{ all.length }}</small>
+    <small>{{selection.length ? '已选 '+selection.length+' / '+all.length : filter ? '匹配 '+rows.length+' / '+all.length : '勾选后可批量调整'}}</small>
     <template v-if="selection.some((t) => !('shape' in t))"
       ><input
         aria-label="批量牌堆名"
@@ -276,7 +319,7 @@ function restore(t: Target) {
       /><button @click="assignGroup">选中卡牌归堆</button></template
     >
   </div>
-  <section class="workStrip" aria-label="批量张数">
+  <section v-if="plan || selectedCards.length" class="workStrip" aria-label="批量张数">
     <template v-if="plan && review">
       <b>基础张数预览 · {{review.rows.length}} 款 · {{review.from}} → {{review.to}} 张</b>
       <small>仅本次打开期间暂存，开局和制作仍用已确认值。{{plan.skipped ? '跳过绑定或到达上限、下限的 '+plan.skipped+' 款。' : ''}}</small>
@@ -296,9 +339,9 @@ function restore(t: Target) {
       </div>
     </template>
     <div v-else class="actions">
-      <small>{{selectedCards.length?'选中 '+selectedCards.length+' 款卡牌 · 先预览，跳过公式绑定':'勾选卡牌，批量调整基础张数'}}</small>
-      <button :disabled="!selectedCards.length" @click="stage(-1)">各减 1 张</button>
-      <button :disabled="!selectedCards.length" @click="stage(1)">各加 1 张</button>
+      <small>选中 {{selectedCards.length}} 款卡牌 · 先预览，跳过公式绑定</small>
+      <button @click="stage(-1)">各减 1 张</button>
+      <button @click="stage(1)">各加 1 张</button>
       <button v-if="selectedCards.length===1" @click="emit('card',selectedCards[0])">编辑单卡</button>
     </div>
   </section>
@@ -341,7 +384,20 @@ function restore(t: Target) {
     </button>
   </section></details>
   <p role="status" v-if="notice">{{ notice }}</p>
-  <div class="scroll batchGrid" v-if="shown.length">
+  <div class="batchNav" v-if="pages>1 || origin">
+    <button v-if="origin" class="returnFilter" :title="origin.filter" @click="returnToFilter">← 返回原筛选</button>
+    <template v-if="pages>1">
+      <small>{{page*size+1}}–{{page*size+shown.length}} / {{rows.length}} 项</small>
+      <div class="pageStepper">
+        <button aria-label="上一页" :disabled="!page" @click="setPage(page-1)">‹</button>
+        <input aria-label="批量表页码" title="输入页码，按回车跳转" type="number" min="1" :max="pages" :value="page+1"
+          @change="jump($event.target as HTMLInputElement)" @keydown.enter="($event.target as HTMLInputElement).blur()"/>
+        <span>/ {{pages}} 页</span>
+        <button aria-label="下一页" :disabled="page+1>=pages" @click="setPage(page+1)">›</button>
+      </div>
+    </template>
+  </div>
+  <div class="scroll batchGrid" ref="grid" v-if="shown.length">
     <table>
       <thead>
         <tr>
@@ -410,12 +466,8 @@ function restore(t: Target) {
       </tbody>
     </table>
   </div>
+  <p v-else-if="filter">未找到匹配的配件。<button @click="filter=''">清除筛选</button></p>
   <p v-else>新增一行，或导入 CSV 开始制作。已有卡牌和板块会自动出现在这里。</p>
-  <div class="actions" v-if="pages > 1">
-    <button :disabled="!page" @click="page--">上一页</button>{{ page + 1 }} /
-    {{ pages
-    }}<button :disabled="page + 1 >= pages" @click="page++">下一页</button>
-  </div>
   <dialog ref="dialog" @close="pending = undefined">
     <template v-if="pending"
       ><h3>导入预览</h3>
@@ -557,6 +609,23 @@ dialog::backdrop {
   background: #172c2866;
 }
 td .pickRow{display:grid;place-items:center;min-height:44px;margin:0;cursor:pointer}
+.batchNav,.pageStepper {display:flex; align-items:center; gap:7px; flex-wrap:wrap}
+.batchNav {margin:8px 0; font-size:13px; color:var(--muted)}
+.pageStepper {margin-left:auto;white-space:nowrap}
+.pageStepper input {margin:0; width:56px; padding:4px; text-align:center; font-variant-numeric:tabular-nums}
+.pageStepper button {font-size:18px;min-width:32px;padding:2px 6px}
+.pageStepper input::-webkit-inner-spin-button {appearance:none}
+.returnFilter {font-weight:600;color:var(--green)}
+.batchNav small {font-variant-numeric:tabular-nums}
+@media(max-width:900px),(pointer:coarse) {
+  .batchNav button,.pageStepper input {min-width:44px;min-height:44px}
+  .pageStepper input {font-size:16px}
+}
+@media(max-width:420px) {
+  .batchNav,.pageStepper {gap:4px}
+  .batchNav small {font-size:12px}
+  .pageStepper input {width:47px}
+}
 .batchGrid{container-type:inline-size}
 @container (max-width:579px){
  .batchGrid table,.batchGrid tbody{display:block;min-width:0;background:transparent}

@@ -52,7 +52,13 @@ export function useDesk(doc: Ref<Draft | undefined>, docs: Ref<Draft[]>, tabs: R
     previous.value = recentTabs(ids, id);
     write(tabsKey, JSON.stringify(previous.value));
   });
-  const positions = new Map<string, { main:number; aside:number; side:number;
+  // An ID has no card text. Do not revive a deleted or unrelated object.
+  watch(selected, id => {
+    const d = doc.value;
+    if (!d || ![0,1,8].includes(d.tool) || !id) return;
+    try { localStorage.setItem(key(d.id)+".selection",id) } catch { /* session only */ }
+  },{flush:"post"});
+  const positions = new Map<string, { main:number; aside:number;
     caret?:[number, number, number]; mobile:boolean; inspecting:boolean }>();
   watch(() => doc.value?.id, (id,old) => {
     if (old && tabs.value.some(t => t.id === old)) {
@@ -60,7 +66,6 @@ export function useDesk(doc: Ref<Draft | undefined>, docs: Ref<Draft[]>, tabs: R
       positions.set(old,{
         main: document.querySelector(".workspace > main")?.scrollTop ?? 0,
         aside: document.querySelector("#studio-inspector")?.scrollTop ?? 0,
-        side: document.querySelector(".deskScroll")?.scrollTop ?? 0,
         caret: rule ? [rule.selectionStart,rule.selectionEnd,rule.scrollTop] : undefined,
         mobile: auxiliary.value, inspecting: inspecting.value,
       });
@@ -74,6 +79,10 @@ export function useDesk(doc: Ref<Draft | undefined>, docs: Ref<Draft[]>, tabs: R
     const fixed = read(key(id) + ".pin");
     pinned.value = fixed && doc.value!.items.some(p => p.id === fixed && p.kind === "card") ? fixed : "";
     const pos = positions.get(id);
+    const selection = !pos && read(key(id)+".selection");
+    const d=doc.value!;
+    if (selection && [0,1,8].includes(d.tool) &&
+        d.items.some(p=>p.id===selection && (d.tool===0 || p.kind==="card"))) selected.value=selection;
     inspecting.value = !!pos?.inspecting && !compact.value && professional.value;
     auxiliary.value = !!pos?.mobile && compact.value && professional.value;
     if (pos) nextTick(() => {
@@ -92,10 +101,6 @@ export function useDesk(doc: Ref<Draft | undefined>, docs: Ref<Draft[]>, tabs: R
   watch(() => doc.value?.tool, tool => {
     if (!customized && tool !== undefined) layout.value = initialLayout(tool);
   });
-  function restoreSide(root:HTMLElement) {
-    const pos = positions.get(doc.value?.id ?? "");
-    if (pos) root.scrollTop = pos.side;
-  }
   watch(() => tabs.value.map(t => t.id), ids => {
     for (const id of positions.keys()) if (!ids.includes(id)) positions.delete(id);
   });
@@ -104,5 +109,5 @@ export function useDesk(doc: Ref<Draft | undefined>, docs: Ref<Draft[]>, tabs: R
     auxiliary.value = false;
   }, {flush:"sync"});
   return { layout, professional, inspecting, auxiliary, savedTabs, pinned, previewId, configure,
-    pin, choose, forget, restoreSide };
+    pin, choose, forget };
 }

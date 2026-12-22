@@ -111,7 +111,9 @@ test("Interrupted project copies resume once, never replacing changed drafts", a
   const keys = docs.map(d => "otgs.v1:" + d.id);
   db[pending] = JSON.stringify(docs.map(d => ({ id: d.id, data: JSON.stringify(d) })));
   db[keys[1]] = "external";
-  await assert.rejects(web.drafts(), /冲突/);
+  assert.deepEqual(await web.drafts(), []);
+  assert.equal(web.pendingGroups[0].kind, "conflict");
+  assert.deepEqual(web.damaged, [docs[1].id]);
   assert.equal(db[keys[1]], "external");
   assert.equal(db[keys[0]], undefined);
   assert.ok(db[pending]);
@@ -133,7 +135,8 @@ test("Malformed pending data cannot publish earlier rows or remove foreign keys"
     { id: d.id, data: JSON.stringify(d) },
     { id: "studio.stock", data: JSON.stringify(d) },
   ]);
-  await assert.rejects(web.drafts());
+  assert.deepEqual(await web.drafts(), []);
+  assert.equal(web.pendingGroups[0].kind, "damaged");
   assert.equal(db["studio.stock"], "kept");
   assert.equal(db["otgs.v1:" + d.id], undefined);
   assert.ok(db[pending]);

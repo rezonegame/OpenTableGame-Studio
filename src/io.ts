@@ -1,11 +1,14 @@
 import { localStorage } from "./storage.ts";
 import { marker, readRevision, storeDraft } from "./overflow.ts";
-import { browserRows, prefix, storeGroup } from "./draftGroup.ts";
+import { browserRows, checkPendingWrite, desktopRows, pendingData, prefix, quarantineBrowserRecord, storeGroup, type PendingGroup } from "./draftGroup.ts";
 import { writeQueue } from "./writeQueue.ts";
 import { invoke, isTauri } from "@tauri-apps/api/core";
 import { validateDraft, type Draft } from "./model.ts";
 export const desktop = isTauri();
 export const damaged: string[] = [];
+export type { PendingGroup };
+export const pendingGroups: PendingGroup[] = [];
+const exportedRecords = new Map<string, string>();
 // Reuse serialized data already supplied by the journal. Limit additional
 // retained history for large native and IndexedDB documents.
 const bases = new Map<string,string>();
@@ -58,27 +61,65 @@ function decode(id: string, data: string) {
   validateDraft(d, true);
   return d;
 }
-export async function drafts() {
-  const rows: [string, string, string][] = desktop
-    ? await invoke("read_drafts")
+async function loadDrafts(retry: boolean) {
+  const { rows, issues } = desktop
+    ? await desktopRows(replay => invoke("read_drafts", { replay }), decode)
     : await browserRows(decode);
+  const unreadable: string[] = [];
   const list: Draft[] = [];
   for (const [id, rev, data] of rows) {
+    // A retry must not silently adopt a newer external revision on behalf
+    // of an editor still holding the original file in memory.
+    if (retry && revisions.has(id)) continue;
     try {
       const row = !desktop && data.startsWith(marker)
         ? await readRevision(prefix + id, rev) : { rev, data };
+      if (retry && revisions.has(id)) continue;
       list.push(decode(id, row.data));
       record(id, row.rev, row.data);
     } catch {
-      damaged.push(id);
+      unreadable.push(id);
     }
   }
+  damaged.splice(0, damaged.length, ...unreadable);
+  pendingGroups.splice(0, pendingGroups.length, ...issues);
+  for (const id of exportedRecords.keys())
+    if (!issues.some(issue => issue.id === id && issue.canExport)) exportedRecords.delete(id);
   return list.sort((a, b) => b.date - a.date);
+}
+export const drafts = () => loadDrafts(false);
+export async function retryPendingGroups() {
+  await flushWrites();
+  return loadDrafts(true);
+}
+export async function exportPendingGroup(id: string) {
+  if (!pendingGroups.some(group => group.id === id && group.canExport))
+    throw Error("无法导出这份待恢复记录，请重新检查。");
+  exportedRecords.delete(id);
+  if (desktop) {
+    const ok = await invoke<boolean>("export_pending", { id });
+    if (ok) exportedRecords.set(id, id);
+    return ok;
+  }
+  const { data, stamp } = await pendingData(id);
+  const ok = await output("Studio.pending", "json", data);
+  if (ok) exportedRecords.set(id, stamp);
+  return ok;
+}
+export async function quarantinePendingGroup(id: string): Promise<void> {
+  const stamp = exportedRecords.get(id);
+  if (!stamp || !pendingGroups.some(group => group.id === id && group.canExport))
+    throw Error("请先导出并确认保存这份待恢复记录。");
+  await flushWrites();
+  if (desktop) await invoke("quarantine_pending", { id });
+  else await quarantineBrowserRecord(id, stamp);
+  exportedRecords.delete(id);
 }
 // A synchronous pagehide save supersedes older queued writes, including
 // when the browser later resumes the same tab from its back-forward cache.
 const syncSaves = new Map<string, number>();
 export function browserWrite(id: string, data: string) {
+  checkPendingWrite(id);
   if (revisions.get(id)?.startsWith(marker)) return;
   if ((localStorage.getItem(prefix + id) ?? undefined) !== revisions.get(id))
     throw Error("草稿已在外部更改，请另存副本并重启");
@@ -92,6 +133,7 @@ export function save(d: Draft, data = JSON.stringify(d)) {
   const before = syncSaves.get(id);
   return queue.enqueue([id], async () => {
     if (syncSaves.get(id) !== before) return;
+    if (!desktop) checkPendingWrite(id);
     const previous = revisions.get(id);
     const rev = desktop
       ? await invoke<string>("write_draft", { data, expected: previous ?? null })

@@ -6,18 +6,22 @@ import { editCount } from "./variables";
 import { bankLeft, cardCount, currentSetup, describe, problem, requirement, selectProfile, tokenPlan } from "./setup";
 import { dealSummary, pileName } from "./engine";
 import { plan } from "./atlas";
-import { activeRound, originLabel, recordNote } from "./trialLog";
+import { activeRound, observationTags, originLabel, recordNote } from "./trialLog";
+import { backLayout } from "./press";
+import { cardWindow, proofView, searchCards } from "./companionCards";
 
 const FacePreview = defineAsyncComponent(() => import("./FacePreview.vue"));
 const props = defineProps<{
   d: Draft;
   pane: "card" | "rules" | "setup" | "kit" | "play";
   selected: string;
+  pinned?: string;
+  mainId?: string;
   rows?: ReturnType<typeof useCardRows>["value"];
 }>();
 const emit = defineEmits<{ select: [id: string]; go: [tool: number]; edit: [p: Piece] }>();
 
-// Everything editable points at the live draft. Only the picker's search is local.
+// Editing always goes to the same live draft as the main view.
 const fallback = useCardRows(toRef(props, "d"));
 const rows = computed(() => props.rows ?? fallback.value);
 const profile = computed(() => currentSetup(props.d));
@@ -25,21 +29,35 @@ const cardIndex = computed(() => Math.max(0, rows.value.findIndex(({p}) => p.id 
 const card = computed(() => rows.value[cardIndex.value]?.p);
 const width = computed(() => card.value?.layout?.width ?? 63);
 const height = computed(() => card.value?.layout?.height ?? 88);
-const search = ref("");
-watch(() => [props.d.id, props.pane], () => { search.value = ""; });
-const pageSize = 80;
-const choices = computed(() => {
-  const q = search.value.trim().toLowerCase();
-  const list = rows.value;
-  const index = cardIndex.value;
-  const start = q ? 0 : Math.floor(index / pageSize) * pageSize;
-  const matches: number[] = [];
-  // Bounded DOM even for a large catalogue. Keep the preview's selection visible.
-  for (let i = start; i < list.length && matches.length < pageSize; i++) {
-    const p = list[i].p;
-    if (!q || (p.title + " " + pileName(p)).toLowerCase().includes(q)) matches.push(i);
-  }
-  return matches;
+const proof = computed(() => proofView(props.d));
+const matches = computed(() => searchCards(rows.value, proof.value.query));
+const requested = ref<number>();
+watch([() => props.d.id, () => props.selected, () => proof.value.query], () => { requested.value = undefined; });
+const result = computed(() => cardWindow(rows.value.length, matches.value, cardIndex.value, requested.value));
+const status = computed(() => {
+  const r = result.value;
+  if (!r.count) return "无匹配，保留当前卡";
+  const position = r.shown ? r.position + 1 : (r.start + 1) + "–" + r.end;
+  return (matches.value ? "匹配 " : "") + position + " / " + r.count;
+});
+const main = computed(() => {
+  if (!props.pinned || !props.mainId || props.mainId === card.value?.id) return;
+  const p = rows.value.find(r => r.p.id === props.mainId)?.p;
+  if (p) return (props.d.tool === 8 ? "主表" : "主视图") + " · " + (p.title || "未命名");
+});
+function stepTo(i?: number) {
+  if (i !== undefined && rows.value[i]) emit("select", rows.value[i].p.id);
+}
+function chooseFirst(e: KeyboardEvent) {
+  if (e.isComposing || e.keyCode === 229) return;
+  e.preventDefault();
+  e.stopPropagation();
+  stepTo(result.value.choices[0]);
+}
+const duplex = computed(() => !!props.d.press && props.d.press.flip !== "single");
+const back = computed(() => {
+  const p = card.value;
+  return p && duplex.value && proof.value.reverse ? { ...p, layout: backLayout(props.d,p) } : undefined;
 });
 function changeCount(p: Piece, e: Event) {
   const input = e.target as HTMLInputElement;
@@ -84,36 +102,64 @@ const kit = computed(() => {
 });
 const own = computed(() => tokens.value.filter(t => !t.s.print && t.gap));
 const shortfall = computed(() => props.d.setup && problem(props.d.setup));
-function submitNote(e: KeyboardEvent) {
-  if (e.isComposing || !(e.ctrlKey || e.metaKey)) return;
-  e.preventDefault();
+const liveSession = computed(() => !!props.d.sessions?.[0] && !props.d.sessions[0].end);
+const note = ref<HTMLTextAreaElement>();
+function changeRound(e: Event) {
+  const input = e.target as HTMLInputElement;
+  const n = Number.isFinite(input.valueAsNumber)
+    ? Math.max(0, Math.min(9999, Math.round(input.valueAsNumber))) : activeRound(props.d);
+  if (!liveSession.value && n !== activeRound(props.d)) props.d.playRound = n;
+  input.value = String(activeRound(props.d));
+}
+function saveNote() {
+  if (!props.d.playDraft?.trim()) return;
   recordNote(props.d);
+  note.value?.focus({preventScroll:true});
+}
+function submitNote(e: KeyboardEvent) {
+  if (e.isComposing || e.keyCode === 229 || !(e.ctrlKey || e.metaKey)) return;
+  e.preventDefault();
+  e.stopPropagation();
+  saveNote();
 }
 </script>
 <template>
   <div class="companionBody" :data-pane="pane">
     <template v-if="pane === 'card'">
       <template v-if="card">
-        <input v-if="rows.length > pageSize" type="search" v-model="search"
-          placeholder="按卡名或牌堆查找" aria-label="副视图搜索卡牌" />
-        <div class="picker">
-          <button aria-label="副视图上一张" title="上一张" :disabled="!cardIndex"
-            @click="emit('select',rows[cardIndex-1].p.id)">‹</button>
-          <select aria-label="副视图选择卡牌" :value="card.id"
-            @change="emit('select',($event.target as HTMLSelectElement).value)">
-            <option v-if="!choices.includes(cardIndex)" :value="card.id">{{cardIndex+1}} · {{card.title || "未命名"}}</option>
-            <option v-for="i in choices" :key="rows[i].p.id" :value="rows[i].p.id">
-              {{i+1}} · {{rows[i].p.title || "未命名"}}{{rows[i].p.pile?.trim() ? " · " + pileName(rows[i].p) : ""}}
-            </option>
-          </select>
-          <button aria-label="副视图下一张" title="下一张" :disabled="cardIndex+1 >= rows.length"
-            @click="emit('select',rows[cardIndex+1].p.id)">›</button>
+        <div class="lookup">
+          <div v-if="rows.length > 8 || proof.query" class="query">
+            <input type="search" v-model="proof.query" placeholder="卡名、牌堆或 #序号"
+              aria-label="副视图搜索卡牌" title="可组合卡名和牌堆，或输入 #序号。回车选本页第一张。"
+              @keydown.enter="chooseFirst" />
+            <select v-if="result.pages > 1" aria-label="副视图结果页" :value="result.page"
+              :title="'共 '+result.pages+' 页，换页后从下方选择卡牌'"
+              @change="requested=Number(($event.target as HTMLSelectElement).value)">
+              <option v-for="i in result.pages" :key="i" :value="i">第 {{i}} 页</option>
+            </select>
+          </div>
+          <div class="picker">
+            <button aria-label="副视图上一张" :title="result.shown?'上一张':'选本页最后一张'"
+              :disabled="result.prev === undefined" @click="stepTo(result.prev)">‹</button>
+            <select aria-label="副视图选择卡牌" :value="card.id" :disabled="!result.count"
+              :title="card.title+' · '+pileName(card)"
+              @change="emit('select',($event.target as HTMLSelectElement).value)">
+              <option v-if="!result.shown" :value="card.id" disabled>当前 · {{card.title || "未命名"}}</option>
+              <option v-for="i in result.choices" :key="rows[i].p.id" :value="rows[i].p.id">
+                {{i+1}} · {{rows[i].p.title || "未命名"}}{{rows[i].p.pile?.trim() ? " · " + pileName(rows[i].p) : ""}}
+              </option>
+            </select>
+            <button aria-label="副视图下一张" :title="result.shown?'下一张':'选本页第一张'"
+              :disabled="result.next === undefined" @click="stepTo(result.next)">›</button>
+          </div>
+          <small class="lookupStatus" role="status">
+            <span :class="{outside:!result.shown}">{{status}}</span>
+            <span :title="main || pileName(card)">{{main || pileName(card)}}</span>
+          </small>
         </div>
-        <small v-if="!choices.length" role="status">没有匹配的卡牌，当前预览已保留。</small>
-        <small v-else-if="rows.length > pageSize">共 {{rows.length}} 款 · 每次最多列出 {{pageSize}} 款，左右按钮按原顺序切换。</small>
         <div class="proofArea">
           <div class="companionFace" :style="{ '--ratio': width/height }">
-            <FacePreview v-if="card.layout" :p="card" :d="d"/>
+            <FacePreview v-if="back || card.layout" :p="back || card" :d="d"/>
             <div v-else class="plainFace">
               <strong>{{card.title || "未命名"}}</strong>
               <div>{{resolved(d, card)}}</div>
@@ -121,7 +167,10 @@ function submitNote(e: KeyboardEvent) {
           </div>
           <div class="proofCaption">
             <span>{{width}} × {{height}} mm</span>
-            <span>制作 {{rows[cardIndex].total}} 张</span>
+            <span>{{rows[cardIndex].n ? "待印 "+rows[cardIndex].n : "已备齐"}} / {{rows[cardIndex].total}} 张</span>
+            <button v-if="duplex" aria-label="副视图切换卡面" :aria-pressed="!!back"
+              :title="back?'正在看背面，切回正面':'正在看正面，查看背面'"
+              @click="proof.reverse=!proof.reverse">{{back?"看正面":"看背面"}}</button>
           </div>
         </div>
         <div class="fields" :key="card.id">
@@ -211,21 +260,43 @@ function submitNote(e: KeyboardEvent) {
       <button v-if="d.tool !== 4" @click="emit('go',4)">打开制作清单</button>
     </template>
     <template v-else>
-      <label>试玩笔记<textarea v-model="d.playDraft" aria-label="副视图试玩笔记" rows="5"
-        placeholder="先记下这一轮观察到的现象" @keydown.enter="submitNote"></textarea></label>
-      <div class="foot">
-        <small>{{activeRound(d) ? "第 "+activeRound(d)+" 回合" : "开局"}} · {{d.playTag || "一般观察"}}</small>
-        <button class="primary" aria-label="副视图记录本轮" title="记录本轮 · Ctrl / ⌘ Enter"
-          :disabled="!d.playDraft?.trim()" @click="recordNote(d)">记录本轮</button>
+      <div class="playComposer">
+        <div class="playMeta">
+          <label>观察分类
+            <select aria-label="副视图试玩分类" :value="d.playTag || ''"
+              @change="d.playTag=($event.target as HTMLSelectElement).value">
+              <option value="">一般观察</option>
+              <option v-if="d.playTag && !observationTags.includes(d.playTag)">{{d.playTag}}</option>
+              <option v-for="tag in observationTags" :key="tag">{{tag}}</option>
+            </select>
+          </label>
+          <small v-if="liveSession">计时中 · {{activeRound(d) ? "第 "+activeRound(d)+" 回合" : "开局"}}</small>
+          <label v-else>回合 · 0 为开局
+            <input type="number" aria-label="副视图试玩回合" min="0" max="9999" :value="activeRound(d)" @change="changeRound"/>
+          </label>
+        </div>
+        <label>试玩笔记<textarea ref="note" v-model="d.playDraft" aria-label="副视图试玩笔记" rows="4"
+          placeholder="记下本轮观察到的现象" @keydown.enter="submitNote"></textarea></label>
+        <div class="foot">
+          <small>Ctrl / ⌘ + Enter</small>
+          <button class="primary" aria-label="副视图记录本轮" title="记录本轮 · Ctrl / ⌘ Enter"
+            :disabled="!d.playDraft?.trim()" @click="saveNote">记录本轮</button>
+        </div>
       </div>
-      <div class="foot recentHeading">
-        <strong>最近记录</strong>
-        <button v-if="d.tool !== 5" @click="emit('go',5)">打开试玩记录</button>
-      </div>
-      <small v-if="!d.plays.length">还没有记录。输入笔记后，点「记录本轮」保存一条。</small>
-      <div v-for="(play,i) in d.plays.slice(0,5)" :key="play.date+'-'+i" class="entry">
-        <small>{{originLabel(play)}} · {{new Date(play.date).toLocaleString('zh-CN',{hour12:false})}}</small>
-        <p>{{play.text}}</p>
+      <div class="recentNotes">
+        <div class="foot recentHeading">
+          <strong>最近记录</strong>
+          <button v-if="d.tool !== 5" @click="emit('go',5)">打开试玩记录</button>
+        </div>
+        <small v-if="!d.plays.length">还没有记录。输入笔记后，点「记录本轮」保存一条。</small>
+        <div v-for="(play,i) in d.plays.slice(0,5)" :key="play.date+'-'+i" class="entry">
+          <small>
+            {{play.tag || originLabel(play)}}
+            <span v-if="play.round !== undefined"> · {{play.round ? "第 "+play.round+" 回合" : "开局"}}</span>
+            · {{new Date(play.date).toLocaleString('zh-CN',{hour12:false})}}
+          </small>
+          <p>{{play.text}}</p>
+        </div>
       </div>
     </template>
   </div>
@@ -273,7 +344,16 @@ function submitNote(e: KeyboardEvent) {
 .companionBody button { padding: 7px 10px; font-size: 14px; }
 .companionBody p, .companionBody dd, .companionBody dl { margin: 0; }
 .companionBody small { font-size: 13px; line-height: 1.6; color: #506762; }
-.picker, .fields { display: grid; gap: 8px; }
+.picker, .fields, .lookup, .playComposer, .playMeta, .recentNotes { display: grid; min-width: 0; gap: 8px; }
+.lookup, .playComposer, .recentNotes { grid-template-columns: minmax(0, 1fr); }
+.query, .lookupStatus { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.query select { flex: 0 0 86px; padding-inline: 5px; font-size: 14px; }
+.lookupStatus { font-variant-numeric: tabular-nums; }
+.lookupStatus .outside { color: #99451e; }
+.lookupStatus span:last-child { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.lookupStatus span:first-child { flex: none; max-width: 100%; }
+.playMeta { grid-template-columns: minmax(0, 1fr) 102px; align-items: end; }
+.playMeta small { align-self: center; }
 .picker { grid-template-columns: 44px minmax(0, 1fr) 44px; }
 .picker button { font-size: 24px; line-height: 1; }
 .picker select { text-overflow: ellipsis; }
@@ -315,6 +395,8 @@ function submitNote(e: KeyboardEvent) {
   gap: 6px;
 }
 .proofCaption { color: #48605a; font-size: 13px; }
+.proofCaption:has(button) { display: grid; grid-template-columns: 1fr auto; row-gap: 0; }
+.proofCaption button { grid-area: 1/2/3/3; font-size: 13px; padding: 4px 8px; }
 .foot button.primary { margin-left: auto; }
 .companionResolved, .entry p { white-space: pre-wrap; line-height: 1.75; }
 .callout, .companionResolved { padding: 12px; background: #eff5f1; border-radius: 8px; }
@@ -337,5 +419,17 @@ function submitNote(e: KeyboardEvent) {
 @container (min-width: 380px) {
   .fields { grid-template-columns: minmax(0, 1fr) 112px; }
   .proofArea { padding-inline: 18px; }
+}
+@container desk (min-width: 0px) {
+  .foot button { font-size: 13px; padding-inline: 6px; }
+  .recentHeading { border-top: 0; padding-top: 0; }
+  .playComposer { grid-template-columns: minmax(124px, 1fr) minmax(0, 1.6fr); }
+  .playMeta { grid-template-columns: minmax(0, 1fr); grid-row: 1/3; align-content: start; }
+  .playComposer textarea { height: 96px; }
+  .playComposer .foot small { font-size: 12px; }
+  .picker { gap: 4px; }
+  .query input, .picker select { padding-inline: 5px; font-size: 14px; }
+  .query select { flex-basis: 72px; font-size: 13px; }
+  .lookupStatus { font-size: 12px; }
 }
 </style>

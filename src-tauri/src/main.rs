@@ -23,34 +23,70 @@ fn disk_lock(app: &tauri::AppHandle) -> Result<fs::File, String> {
     lock.lock().map_err(|e| e.to_string())?;
     Ok(lock)
 }
-// Readers, writers and update snapshots must all observe complete groups.
+// Whole-library writes and upgrade snapshots must observe complete groups.
 fn draft_lock(app: &tauri::AppHandle) -> Result<fs::File, String> {
     let lock = disk_lock(app)?;
-    draft_group::recover(&folder(app)?)?;
+    draft_group::require_complete(&folder(app)?)?;
     Ok(lock)
 }
-static DRAFT_LOCK: std::sync::Mutex<()> = std::sync::Mutex::new(());
+// Only an exact journal exported and verified during this process may be
+// quarantined. Keep that receipt under the same lock as the draft commands.
+static DRAFT_LOCK: std::sync::Mutex<Option<String>> = std::sync::Mutex::new(None);
 fn digest(data: &str) -> String {
     hex::encode(ring::digest::digest(&ring::digest::SHA256, data.as_bytes()).as_ref())
 }
-#[tauri::command]
-async fn read_drafts(app: tauri::AppHandle) -> Result<Vec<(String, String, String)>, String> {
-    let _guard = DRAFT_LOCK.lock().map_err(|_| "draft lock")?;
-    let _disk = draft_lock(&app)?;
-    let mut list = Vec::new();
-    for entry in fs::read_dir(folder(&app)?).map_err(|e| e.to_string())? {
+#[derive(serde::Serialize)]
+struct DraftSnapshot {
+    rows: Vec<(String, String, String)>,
+    pending: Option<draft_group::Pending>,
+}
+
+fn read_snapshot(dir: &std::path::Path, replay: Option<&str>) -> Result<DraftSnapshot, String> {
+    if let Some(id) = replay {
+        // Even if a write failed partway, return the remaining journal and
+        // actual files together so the UI can isolate only matching rows.
+        let _ = draft_group::recover(dir, id);
+    }
+    let pending = draft_group::inspect(dir);
+    let mut rows = Vec::new();
+    for entry in fs::read_dir(dir).map_err(|e| e.to_string())? {
         let p = entry.map_err(|e| e.to_string())?.path();
         if p.extension().and_then(|s| s.to_str()) == Some("json") {
-            let name = p
-                .file_stem()
-                .unwrap_or_default()
-                .to_string_lossy()
-                .to_string();
+            let name = p.file_stem().unwrap_or_default().to_string_lossy().to_string();
             let data = fs::read_to_string(&p).unwrap_or_default();
-            list.push((name, digest(&data), data));
+            rows.push((name, digest(&data), data));
         }
     }
-    Ok(list)
+    Ok(DraftSnapshot { rows, pending })
+}
+
+#[tauri::command]
+async fn read_drafts(app: tauri::AppHandle, replay: Option<String>) -> Result<DraftSnapshot, String> {
+    let _guard = DRAFT_LOCK.lock().map_err(|_| "draft lock")?;
+    let _disk = disk_lock(&app)?;
+    read_snapshot(&folder(&app)?, replay.as_deref())
+}
+
+#[tauri::command]
+async fn export_pending(app: tauri::AppHandle, id: String) -> Result<bool, String> {
+    let Some(path) = rfd::FileDialog::new()
+        .add_filter("Studio", &["json"])
+        .set_file_name("Studio.pending.json")
+        .save_file()
+    else { return Ok(false); };
+    let mut exported = DRAFT_LOCK.lock().map_err(|_| "draft lock")?;
+    let _disk = disk_lock(&app)?;
+    draft_group::export(&folder(&app)?, &id, &path)?;
+    *exported = Some(id);
+    Ok(true)
+}
+#[tauri::command]
+async fn quarantine_pending(app: tauri::AppHandle, id: String) -> Result<(), String> {
+    let mut exported = DRAFT_LOCK.lock().map_err(|_| "draft lock")?;
+    let _disk = disk_lock(&app)?;
+    draft_group::quarantine(&folder(&app)?, &id, exported.as_deref())?;
+    *exported = None;
+    Ok(())
 }
 fn draft_path(dir: &std::path::Path, data: &str) -> Result<PathBuf, String> {
     #[derive(serde::Deserialize)]
@@ -70,7 +106,11 @@ fn path_for_id(dir: &std::path::Path, id: &str) -> Result<PathBuf, String> {
 #[tauri::command]
 async fn write_group(app: tauri::AppHandle, rows: Vec<String>) -> Result<Vec<String>, String> {
     let _guard = DRAFT_LOCK.lock().map_err(|_| "draft lock")?;
-    let _disk = draft_lock(&app)?;
+    let _disk = if rows.len() > 1 { draft_lock(&app)? } else { disk_lock(&app)? };
+    if let [row] = rows.as_slice() {
+        let dir = folder(&app)?;
+        draft_group::protect_member(&dir, &draft_path(&dir, row)?, None)?;
+    }
     let hashes = rows.iter().map(|s| digest(s)).collect();
     create_group(&folder(&app)?, rows)?;
     Ok(hashes)
@@ -78,7 +118,7 @@ async fn write_group(app: tauri::AppHandle, rows: Vec<String>) -> Result<Vec<Str
 #[tauri::command]
 async fn read_current(app: tauri::AppHandle, id: String) -> Result<(String,String),String> {
     let _guard = DRAFT_LOCK.lock().map_err(|_| "draft lock")?;
-    let _disk = draft_lock(&app)?;
+    let _disk = disk_lock(&app)?;
     let path = path_for_id(&folder(&app)?, &id)?;
     let data = fs::read_to_string(path).map_err(|e| e.to_string())?;
     Ok((digest(&data),data))
@@ -90,8 +130,9 @@ async fn write_draft(
     expected: Option<String>,
 ) -> Result<String, String> {
     let _guard = DRAFT_LOCK.lock().map_err(|_| "draft lock")?;
-    let _disk = draft_lock(&app)?;
-    let path = draft_path(&folder(&app)?, &data)?;
+    let _disk = disk_lock(&app)?;
+    let dir = folder(&app)?;
+    let path = draft_path(&dir, &data)?;
     let now = match fs::read_to_string(&path) {
         Ok(s) => Some(digest(&s)),
         Err(e) if e.kind() == std::io::ErrorKind::NotFound => None,
@@ -100,6 +141,7 @@ async fn write_draft(
     if expected != now {
         return Err("草稿已在外部更改，请另存副本并重启".into());
     }
+    draft_group::protect_member(&dir, &path, now.as_deref())?;
     if expected.is_none() {
         draft_group::create_synced(&path, data.as_bytes())?;
     } else {
@@ -277,6 +319,8 @@ fn main() {
             assistant::list_models,
             assistant::suggest,
             read_drafts,
+            export_pending,
+            quarantine_pending,
             read_current,
             write_draft,
             write_group,

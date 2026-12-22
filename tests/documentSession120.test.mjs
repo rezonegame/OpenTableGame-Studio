@@ -2,6 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { setTimeout as delay } from "node:timers/promises";
 import { nextTick, ref } from "vue";
+import { initialLayout } from "../src/layout.ts";
 import { create, piece } from "../src/model.ts";
 import { planCounts } from "../src/quantityPlan.ts";
 import { useDocumentSession } from "../src/useDocumentSession.ts";
@@ -225,11 +226,13 @@ test("Restoring and forgetting a document discard its old stacks and pending wor
     w.journal();
   }
   assert.equal(w.undo.value.length, 60);
+  const oldUndo = w.undo.value;
   w.pendingCounts.set(w.doc.value, planCounts(w.doc.value.items, 1));
   const prior = w.doc.value;
   w.restoreDraft(saved);
   assert.equal(w.doc.value.rules, "");
   assert.equal(w.pendingCounts.has(prior), false);
+  assert.equal(oldUndo.length, 0);
   assert.equal(w.undo.value.length, 0);
   w.doc.value.rules = "已校对";
   w.leave();
@@ -240,4 +243,127 @@ test("Restoring and forgetting a document discard its old stacks and pending wor
   assert.equal(w.redo.value.length, 0);
   await nextTick();
   assert.equal(w.writes.length, 2);
+});
+
+test("Typing in a large deck does not traverse unrelated layouts on every tick", async () => {
+  const d = create(1);
+  d.items = Array.from({ length: 2005 }, (_, i) => piece(String(i), "card"));
+  d.items[0].layout = initialLayout();
+  let reads = 0;
+  const layout = initialLayout();
+  Object.defineProperty(d.items.at(-1), "layout", {
+    enumerable: true, get() { reads++; return layout; },
+  });
+  const w = workspace([d]);
+  w.activate(d);
+  await nextTick();
+  reads = 0;
+  for (const letter of "起手五张") {
+    w.doc.value.items[0].layout.layers[0].text += letter;
+    await nextTick();
+    assert.equal(w.status.value, "待保存");
+  }
+  assert.equal(reads, 0);
+  await w.flush();
+  await nextTick();
+  assert.equal(w.writes.length, 1);
+  assert.match(w.writes[0][1].items[0].layout.layers[0].text, /起手五张$/);
+  assert.ok(reads <= 2, "the timestamp update should not traverse the deck again");
+  w.leave();
+});
+
+test("Adding, replacing, removing and reordering cards keeps nested edits observable", async () => {
+  const d = create(1), w = workspace([d]);
+  d.items = [];
+  w.activate(d);
+  await nextTick();
+  const live = w.doc.value;
+  async function edit(mutate) {
+    const n = w.writes.length;
+    mutate();
+    await nextTick();
+    assert.equal(w.status.value, "待保存");
+    await w.flush();
+    await nextTick();
+    assert.equal(w.writes.length, n + 1);
+    assert.deepEqual(w.writes.at(-1)[1], JSON.parse(JSON.stringify(live)));
+  }
+  await edit(() => live.items.push(...Array.from({ length: 37 }, (_, i) => piece(String(i), "card"))));
+  await edit(() => { live.items.at(-1).layout = initialLayout(); });
+  await edit(() => { live.items.reverse(); });
+  await edit(() => { live.items[0].layout.layers[0].text = "重排"; });
+  await edit(() => { live.items = live.items.map(p => ({ ...p })); live.items[16].title = "替换"; });
+  await edit(() => { live.items[16].text = "替换后继续修改"; });
+  await edit(() => { live.items.splice(1); });
+  await edit(() => { live.items[0].layout.layers[0].text = "只剩一张"; });
+  await edit(() => { live.items.length = 0; });
+  await edit(() => { live.items.push(piece("重建", "card")); });
+  await edit(() => { live.items[0].countLink = { formula: "价格" }; });
+  await edit(() => { live.price++; });
+  assert.equal(live.items[0].n, live.price);
+  await edit(() => { live.chapters = [{ name: "终局", body: "", players: 0 }]; });
+  await edit(() => { live.chapters[0].body = "计分"; });
+  await edit(() => { delete live.chapters; });
+  w.leave();
+});
+
+test("Continuous changes save within three seconds, then settle after 320ms idle", async t => {
+  t.mock.timers.enable({ apis: ["setTimeout"] });
+  const d = create(2), w = workspace([d]);
+  w.activate(d);
+  await nextTick();
+  for (let i = 0; i < 15; i++) {
+    w.doc.value.rules += "字";
+    await nextTick();
+    assert.equal(w.writes.length, 0);
+    t.mock.timers.tick(200);
+  }
+  await nextTick();
+  assert.equal(w.writes.length, 1);
+  assert.equal(w.writes[0][1].rules.length, 15);
+  w.doc.value.rules += "。";
+  await nextTick();
+  t.mock.timers.tick(319);
+  assert.equal(w.writes.length, 1);
+  t.mock.timers.tick(1);
+  await nextTick();
+  assert.equal(w.writes.length, 2);
+  assert.equal(w.writes[1][1].rules, w.doc.value.rules);
+  assert.equal(w.status.value, "已自动保存");
+  assert.equal(w.undo.value.length, 2);
+  t.mock.timers.tick(3000);
+  assert.equal(w.writes.length, 2);
+  w.leave();
+});
+
+test("Explicit flush and switching tabs cancel both timers, even when the old draft failed to save", async t => {
+  t.mock.timers.enable({ apis: ["setTimeout"] });
+  const a = create(1), b = create(1), attempts = [];
+  const w = workspace([a, b], {
+    async save(d, data) {
+      attempts.push([d.id, JSON.parse(data).rules]);
+      if (attempts.length === 1) throw Error("Quota");
+    },
+  });
+  w.activate(a);
+  w.doc.value.rules = "甲";
+  await nextTick();
+  await w.flush();
+  assert.equal(w.status.value, "保存失败");
+  w.activate(b);
+  await nextTick();
+  w.doc.value.rules = "乙";
+  await nextTick();
+  w.activate(a);
+  await nextTick();
+  assert.equal(w.status.value, "保存失败");
+  w.doc.value.rules += "修订";
+  await w.flush(true);
+  await nextTick();
+  t.mock.timers.tick(4000);
+  await nextTick();
+  assert.deepEqual(attempts, [[a.id, "甲"], [b.id, "乙"], [a.id, "甲修订"]]);
+  assert.equal(w.failures.size, 0);
+  assert.equal(w.status.value, "已自动保存");
+  w.leave();
 });

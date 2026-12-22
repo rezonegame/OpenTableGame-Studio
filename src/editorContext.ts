@@ -6,7 +6,11 @@ type Context = {
   paper?: {only:boolean; expanded:string[]};
   proof?: {open:boolean; board:string; range:string; part:string};
   kitCards?: {page:number; query:string; missing:boolean};
-  batch?: {filter:string; page:number; ids:string[]};
+  batch?: {filter:string; page:number; ids:string[]; top?:number; origin?:{filter:string;page:number;top:number}};
+  proofCard?: {query:string;reverse:boolean};
+  board?: [number,number,number];
+  offsets?: Record<string,{top:number;caret?:[number,number,number]}>;
+  workspace?: { query:string; group:string; only:boolean; scale:number; list:boolean; page:number; quick:boolean; ruleMode:number };
   analysisOpen?: boolean;
   comparison?: { name: string; candidate: number };
   sequence?: { stage: number; tab: number; action: number; expand: boolean; handoff: boolean };
@@ -28,3 +32,10 @@ export function editorContext(d: Draft): Context {
   }
   return context;
 }
+
+// Undo replaces the draft object. Its views belong to the same open tab.
+export function carryContext(previous:Draft, next:Draft) {
+  const context=contexts.get(previous);
+  if (context && previous.id===next.id) contexts.set(next,context);
+}
+export function releaseContext(d:Draft) { contexts.delete(d) }

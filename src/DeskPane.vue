@@ -1,18 +1,19 @@
 <script setup lang="ts">
-import { computed, nextTick, onMounted, ref, watch } from "vue";
+import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from "vue";
 import type { Draft, Piece } from "./model";
 import type { useCardRows } from "./cardRows";
 import { toolGlyph, toolTone } from "./catalog";
 import { initialLayout, layoutFile, pairings, panes, readLayout, sizeFor, type Layout } from "./desk";
 import { trackPointer } from "./gesture";
 import { output } from "./io";
+import { editorContext } from "./editorContext";
 import Glyph from "./Glyph.vue";
 import Companion from "./Companion.vue";
 
 const props = defineProps<{ d:Draft; rows:ReturnType<typeof useCardRows>["value"];
-  layout:Layout; selected:string; pinned:string; compact:boolean }>();
+  layout:Layout; mainId:string; selected:string; pinned:string; compact:boolean }>();
 const emit = defineEmits<{ configure:[patch:Partial<Layout>]; pin:[id:string]; select:[id:string];
-  go:[tool:number]; edit:[p:Piece]; close:[]; ready:[root:HTMLElement] }>();
+  go:[tool:number]; edit:[p:Piece]; close:[]; locate:[id:string] }>();
 const settings = ref<HTMLDialogElement>(), file = ref<HTMLInputElement>(), scroll = ref<HTMLElement>();
 const message = ref("");
 const pane = computed(() => panes.find(p => p.id === props.layout.pane)!);
@@ -20,12 +21,31 @@ const cardId = computed(() => props.rows.find(r => r.p.id === props.selected)?.p
 const bottom = computed(() => props.layout.dock === "bottom");
 const size = computed(() => bottom.value ? props.layout.height : props.layout.width);
 const docks = [["left","靠左"],["right","靠右"],["bottom","底部"]] as const;
-const offsets = new Map<string,number>();
+// Only keep positions, never a live DOM element or a second copy of the text.
+function remember(p:Layout["pane"]) {
+  const root=scroll.value;
+  if(!root) return;
+  const field=root.querySelector("textarea");
+  const ctx=editorContext(props.d);
+  const offsets=ctx.offsets ??= {};
+  offsets[p]={ top:root.scrollTop, caret:field ? [field.selectionStart,field.selectionEnd,field.scrollTop] : undefined };
+}
+function restore(p:Layout["pane"]) {
+  if(p!==props.layout.pane || !scroll.value) return;
+  const pos=editorContext(props.d).offsets?.[p];
+  const field=scroll.value.querySelector("textarea");
+  if(field && pos?.caret) {
+    field.setSelectionRange(pos.caret[0],pos.caret[1]);
+    field.scrollTop=pos.caret[2];
+  }
+  scroll.value.scrollTop=pos?.top ?? 0;
+}
 watch(() => props.layout.pane, (id,old) => {
-  if (scroll.value) offsets.set(old,scroll.value.scrollTop);
-  nextTick(() => { if (scroll.value) scroll.value.scrollTop = offsets.get(id) ?? 0 });
+  remember(old);
+  nextTick(() => restore(id));
 });
-onMounted(() => emit("ready",scroll.value!));
+onMounted(() => restore(props.layout.pane));
+onBeforeUnmount(()=>remember(props.layout.pane));
 
 function changeSize(value:number) {
   const n = sizeFor(value,bottom.value);
@@ -51,6 +71,11 @@ function resize(e:PointerEvent) {
 function arrows(e:KeyboardEvent) {
   const direction = props.layout.dock === "left" ? 1 : -1;
   const keys = bottom.value ? ["ArrowUp","ArrowDown"] : ["ArrowLeft","ArrowRight"];
+  if (e.key==="Enter" || e.key==="Home") {
+    e.preventDefault();
+    changeSize(bottom.value?288:348);
+    return;
+  }
   if (!keys.includes(e.key)) return;
   e.preventDefault();
   e.stopPropagation();
@@ -86,23 +111,27 @@ function reset() {
       :aria-valuemin="bottom?204:292" :aria-valuemax="bottom?540:600"
       title="拖动或用方向键调整大小，双击恢复" @pointerdown.prevent="resize" @keydown="arrows"
       @dblclick="changeSize(bottom?288:348)"></div>
-    <div class="deskBar">
+    <div class="deskBar" :class="{withLocator: pane.id==='card' && cardId && [1,8].includes(d.tool)}">
       <Glyph :i="toolGlyph(pane.tool)" :data-tone="toolTone(pane.tool)"/>
       <select aria-label="副视图" :value="layout.pane" @change="emit('configure',{pane:($event.target as HTMLSelectElement).value as Layout['pane']})">
         <option v-for="p in panes" :key="p.id" :value="p.id">{{p.title}}</option>
       </select>
+      <button v-if="pane.id==='card' && cardId && [1,8].includes(d.tool)" class="deskLocate"
+        :aria-label="d.tool===8?'定位到主表':'定位到卡牌'"
+        :title="d.tool===8?'在主表定位这张牌，保留原筛选':'在主视图定位这张牌，保留原筛选'"
+        @click="emit('locate',cardId!)">定位</button>
       <button v-if="pane.id==='card' && cardId" :aria-pressed="!!pinned" aria-label="固定卡牌"
         :title="pinned?'解除固定，跟随主视图':'固定此卡，与主视图对照'" @click="emit('pin',pinned?'':cardId!)">{{pinned?'已固定':'固定'}}</button>
       <button aria-label="分屏布局" title="选择搭配、停靠和布局文件" @click="message='';settings?.showModal()">布局</button>
       <button aria-label="关闭分屏" title="关闭分屏 · F9" @click="emit('close')">×</button>
     </div>
     <div class="deskScroll" ref="scroll">
-      <Companion :d="d" :rows="rows" :selected="selected" :pane="layout.pane"
+      <Companion :d="d" :rows="rows" :pinned="pinned" :main-id="mainId" :selected="selected" :pane="layout.pane"
         @select="emit('select',$event)" @go="emit('go',$event)" @edit="emit('edit',$event)" />
     </div>
     <dialog class="deskSettings" aria-label="分屏布局" ref="settings">
       <div class="deskHeading"><strong>分屏布局</strong><button @click="settings?.close()">完成</button></div>
-      <p>{{compact?'窄屏可在主、副视图间切换。':'拖动分隔线调整大小。'}}两个视图共同编辑这份作品，共用撤销和保存。</p>
+      <p>{{compact?'窄屏可在主、副视图间切换。':'拖动分隔线调整大小，按 F6 切换编辑位置。'}}两个视图共同编辑这份作品，共用撤销和保存。</p>
       <h3>常用搭配</h3>
       <button v-for="pair in pairings" :key="pair.tool" class="pairing"
         :aria-pressed="d.tool===pair.tool && layout.pane===pair.pane"

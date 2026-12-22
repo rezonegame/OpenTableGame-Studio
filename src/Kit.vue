@@ -82,7 +82,7 @@ function remove(i: number) {
       </div>
     </div>
     <div class="line">
-      <h3>标记与替代件</h3>
+      <h3 id="kitTokens" tabindex="-1">标记与替代件</h3>
       <Inventory />
       <button data-studio="新增标记" @click="set.supplies.push(supply())">＋ 标记</button>
     </div>
@@ -186,12 +186,12 @@ function remove(i: number) {
         >
           仅补打 {{ pending }} 枚
         </button>
-        <button :disabled="!pending || !!problem(set)" @click="confirmTokens">
+        <button :disabled="busy || !pending || !!problem(set)" @click="confirmTokens">
           确认标记已制齐
         </button>
       </div>
     </div>
-    <h3>纸质卡牌</h3>
+
   </section>
   <div v-else class="paper line">
     <span>按人数配齐金币、标记和专属卡</span

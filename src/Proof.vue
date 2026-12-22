@@ -1,5 +1,6 @@
 <script setup lang="ts">
-import {computed,ref,watch} from "vue";
+import {editorContext} from "./editorContext";
+import {computed,ref,watch,nextTick,onBeforeUnmount} from "vue";
 import {defaults,flips,selectPages,type Press} from "./press";
 import {plan,sizeOf,parts,shapes} from "./atlas";
 import {output} from "./io";
@@ -23,12 +24,32 @@ function change(e:Event){
   props.d.press={...settings.value,flip:(e.target as HTMLSelectElement).value as Press["flip"]};
   msg.value="";
 }
-const busy=ref(false),msg=ref(""),part=ref(""),board=ref(""),range=ref("1");
+const saved=editorContext(props.d).proof;
+const panel=ref<HTMLDetailsElement>(),pageField=ref<HTMLInputElement>();
+const busy=ref(false),msg=ref(""),part=ref(saved?.part??""),board=ref(saved?.board??""),range=ref(saved?.range??"1");
+onBeforeUnmount(()=>{
+  editorContext(props.d).proof={open:!!panel.value?.open,part:part.value,board:map.value?.id??"",range:range.value};
+});
 const boards=computed(()=>plan(props.d).boards);
 const map=computed(()=>boards.value.find(b=>b.id===board.value)??boards.value[0]);
 const piece=computed(()=>props.d.atlas?.tiles.find(t=>t.id===part.value)??props.d.atlas?.tiles[0]);
 const dims=computed(()=>piece.value && sizeOf(props.d.atlas,piece.value));
-watch(()=>map.value?.id,()=>range.value="1");
+watch(()=>map.value?.id,()=>range.value="1",{flush:"sync"});
+function showPage(id:string,n:number){
+  board.value=id;
+  range.value=String(n);
+  if(panel.value)panel.value.open=true;
+  nextTick(()=>{
+    pageField.value?.focus({preventScroll:true});
+    pageField.value?.scrollIntoView({block:"center"});
+  });
+}
+defineExpose({showPage});
+function togglePage(index:number){
+ const set=new Set(pages.value);
+ if(set.has(index))set.delete(index);else set.add(index);
+ range.value=[...set].sort((a,b)=>a-b).map(i=>i+1).join(",");
+}
 const pages=computed(()=>{
   try{return map.value?selectPages(range.value,map.value.pages.length):[]}
   catch{return []}
@@ -51,7 +72,7 @@ async function print(kind:keyof typeof names){
 }
 </script>
 <template>
-<details class="studioBox proofs">
+<details class="studioBox proofs" id="kitProof" ref="panel" :open="saved?.open" tabindex="-1">
   <summary>试印与校准 · 单件与版图补页</summary>
   <small>按 A4 实际大小（100%）打印。以下输出用于试样或补页，不记入制作批次。</small>
   <fieldset :disabled="busy">
@@ -88,7 +109,10 @@ async function print(kind:keyof typeof names){
     <select aria-label="补页版图" :value="map.id" @change="board=($event.target as HTMLSelectElement).value">
       <option v-for="b in boards" :key="b.id" :value="b.id">{{b.shape==='free'?'自由':shapes[b.shape]}}版图 · {{b.pages.length}} 页</option>
     </select>
-    <label>补打页码<input v-model="range" maxlength="512" placeholder="例如 1,3-4"/></label>
+    <div class="pagePicker" :style="{gridTemplateColumns:'repeat('+map.pages[0].nx+',minmax(44px,1fr))'}">
+      <button v-for="(p,i) in map.pages" :key="i" :aria-label="'补打第 '+(i+1)+' 页'" :aria-pressed="pages.includes(i)" @click="togglePage(i)">{{pages.includes(i)?"✓ ":""}}{{i+1}}</button>
+    </div>
+    <label>补打页码<input ref="pageField" v-model="range" maxlength="512" placeholder="例如 1,3-4"/></label>
     <p>{{pages.length?"将按原序输出 "+pages.length+" 页，每页一份。":"请输入 1 至 "+map.pages.length+" 之间的页码或范围。"}}</p>
     <button data-studio="导出版图选页" :disabled="!pages.length" @click="print('map')">导出所选版图页 PDF</button>
   </fieldset>
@@ -96,6 +120,10 @@ async function print(kind:keyof typeof names){
 </details>
 </template>
 <style scoped>
+.pagePicker{display:grid;gap:5px;margin:12px 0;max-width:480px;overflow:auto}
+.pagePicker button{min-height:44px;white-space:nowrap;padding:4px}
+.pagePicker button[aria-pressed=false]{background:white;color:#174b40;border:1px solid #b9d2ca}
+.pagePicker button[aria-pressed=true]{background:#166653;color:white}
 .proofs{margin-block:12px;overflow-wrap:anywhere}
 fieldset{border:1px solid #c8dcd3;border-radius:12px;min-width:0;margin:14px 0 0;padding:12px}
 legend{color:#116552;font-weight:650}

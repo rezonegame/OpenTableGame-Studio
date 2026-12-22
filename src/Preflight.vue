@@ -9,7 +9,8 @@ import { resolution, draw, ready } from "./draw";
 import { paint } from "./paint";
 import { face } from "./atlas";
 const props = defineProps<{ d: Draft }>();
-const emit = defineEmits<{ edit: [v: Piece]; tile: [id: string] }>();
+const proof=ref<InstanceType<typeof Proof>>();
+const emit = defineEmits<{ go:[tool:number]; edit: [v: Piece]; tile: [id: string] }>();
 const busy = ref(false),
   checked = ref(""),
   errors = ref<{ id: string; name: string; msg: string }[]>([]);
@@ -120,8 +121,8 @@ function locate(id: string) {
 }
 </script>
 <template>
-  <PaperPlan :d="d"/>
-  <Proof :key="d.id" :d="d"/>
+  <PaperPlan :d="d" @go="emit('go',$event)" @page="(id,n)=>proof?.showPage(id,n)"/>
+  <Proof ref="proof" :key="d.id" :d="d"/>
   <details class="studioBox">
     <summary>
       印前检查 {{ checked && checked !== key ? "· 已过期" : "" }}

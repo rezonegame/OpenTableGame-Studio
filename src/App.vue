@@ -1256,6 +1256,7 @@ function go(i: number, browsing = false) {
   let restorePosition: (()=>void) | undefined;
   const id = doc.value.id;
   if (doc.value.tool !== i) {
+    if(doc.value.tool===7)tileId.value="";
     if (!browsing) {
       const old = journeys.value.get(id)?.past ?? [];
       journeys.value.set(id, {
@@ -2240,7 +2241,7 @@ function selectCard(p: Piece) {
       />
       <Config @go="go" @compare="compareOpen=true" v-if="doc.tool === 6" :doc="doc" @list="go(4)" />
       <template v-if="doc.tool === 4">
-        <Preflight :d="doc" @edit="selectCard" @tile="editTile" />
+        <Preflight @go="go" :d="doc" @edit="selectCard" @tile="editTile" />
         <Kit
           :doc="doc"
           :busy="busy"
@@ -2259,10 +2260,10 @@ function selectCard(p: Piece) {
           <div><b>准备试玩</b><small>与当前配置和价格一致的已制作批次，每类只取最近一次。分批印件请在试玩中补选配套批次，并核实实物。</small></div>
           <button @click="testKit">{{ doc.sessions?.[0] && !doc.sessions[0].end ? '继续当前试玩' : '带入试玩 · ' + readyRuns.length + ' 类配件' }}</button>
         </div>
-        <h3>卡牌</h3>
+        <h3 id="kitCards" tabindex="-1">卡牌</h3>
         <PrintOptions :d="doc" :rows="cards" />
         <p>默认 63 × 88 mm　·　按尺寸分批拼版　·　打印比例 100%</p>
-        <KitCards :rows="cards" @edit="selectCard" />
+        <KitCards :d="doc" :rows="cards" @edit="selectCard" />
         <CardLots v-if="cardTotal && !(doc.setup && problem(doc.setup))" :key="doc.id" :rows="cards" :busy="busy"
          @print="lot=>exportDoc('pdf',lot.only,false,undefined,'card',lot)" />
         <p v-if="cardTotal>1200">本次共 {{cardTotal}} 张，超过单份 PDF 上限。请在上方「分批导出卡牌」中选择批次。</p>

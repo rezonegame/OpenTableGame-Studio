@@ -418,15 +418,22 @@ export function geometry(
     height: h * (g.rows + (hex && g.cols > 1 ? 0.5 : 0)),
   };
 }
+export function looseCount(d:Draft,t:Tile) {
+  return d.setup ? quantity(d.setup,p=>t.n*(t.perPlayer?p.players:1)) : t.n;
+}
+
+export function placedCounts(ids:readonly string[]) {
+  const counts=new Map<string,number>();
+  for(const id of ids)if(id)counts.set(id,(counts.get(id)??0)+1);
+  return counts;
+}
+
 export function plan(d: Draft) {
   const a = d.atlas ?? blank();
   const byId = new Map(a.tiles.map((t) => [t.id, t]));
-  function row(id: string, n: number, content: unknown, perPlayer = false) {
+  function row(id: string, total: number, content: unknown) {
     const key = JSON.stringify(content),
-      old = d.tileMade?.[id],
-      total = d.setup
-        ? quantity(d.setup, (p) => n * (perPlayer ? p.players : 1))
-        : n;
+      old = d.tileMade?.[id];
     return {
       id,
       key,
@@ -438,11 +445,10 @@ export function plan(d: Draft) {
     t,
     ...row(
       "tile/" + t.id,
-      t.n,
+      looseCount(d,t),
       t.part || gridFor(a, t.shape).size === 40
         ? face(d, t)
         : [gridFor(a, t.shape).size, face(d, t)],
-      t.perPlayer,
     ),
   }));
   function board(
@@ -459,7 +465,7 @@ export function plan(d: Draft) {
       objects,
       pages: pages(width, height),
       cells: objects.map((o) => byId.get(o.id)!),
-      ...row("map/" + shape, 1, key),
+      ...row("map/" + shape, d.setup ? quantity(d.setup,()=>1) : 1, key),
     };
   }
   function content(objects: Placement[]) {

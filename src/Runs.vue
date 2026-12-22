@@ -33,7 +33,7 @@ function useRun(r: Run) {
 }
 </script>
 <template>
-  <details class="studioBox" v-if="d.runs?.length">
+  <details class="studioBox" id="kitRuns" tabindex="-1" v-if="d.runs?.length">
     <summary>
       打样批次 · {{ d.runs.length }}　待确认
       {{ d.runs.filter((r) => !r.archive && !r.done).length }}

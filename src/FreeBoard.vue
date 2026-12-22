@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { trackPointer } from "./gesture";
-import { computed, ref } from "vue";
+import PartStrip from "./PartStrip.vue";
+import { computed, ref, watch } from "vue";
 import {
   parts,
   part,
@@ -15,7 +16,7 @@ import type { Draft } from "./model";
 import Qty from "./Qty.vue";
 import { paint } from "./paint";
 const props = defineProps<{ d: Draft; initial: string }>();
-defineEmits<{ layout: [t: Tile] }>();
+const emit=defineEmits<{ layout: [t: Tile];selected:[id:string] }>();
 const a = computed(() => props.d.atlas!);
 a.value.free ??= { width: 320, height: 240, objects: [] };
 const f = computed(() => a.value.free!);
@@ -24,6 +25,7 @@ const id = ref(props.initial),
 const t = computed(
   () => a.value.tiles.find((v) => v.id === id.value) ?? a.value.tiles[0],
 );
+watch(id,value=>emit("selected",value));
 const current = computed(() => f.value.objects[index.value]);
 const bounds = computed(() => ({
   x: Math.max(50, ...f.value.objects.map((o) => Math.ceil(o.x + o.w))),
@@ -148,6 +150,7 @@ function front() {
         放到版图
       </button>
     </div>
+    <PartStrip v-if="t" :d="d" :t="t" :placed="f.objects.filter(o=>o.id===t?.id).length" @layout="emit('layout',$event)" />
     <div class="actions">
       <Qty v-model="f.width" :min="bounds.x" :max="1200">宽 mm</Qty
       ><Qty v-model="f.height" :min="bounds.y" :max="1200">高 mm</Qty

@@ -2,6 +2,10 @@ import type { Draft } from "./model.ts";
 import type { tableSnapshot } from "./handoff.ts";
 
 type Context = {
+  atlas?: {shape:"square"|"hex"; free:boolean; brushes:Partial<Record<"square"|"hex",string>>; part?:string};
+  paper?: {only:boolean; expanded:string[]};
+  proof?: {open:boolean; board:string; range:string; part:string};
+  kitCards?: {page:number; query:string; missing:boolean};
   batch?: {filter:string; page:number; ids:string[]};
   analysisOpen?: boolean;
   comparison?: { name: string; candidate: number };

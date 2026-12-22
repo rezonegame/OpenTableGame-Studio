@@ -1,8 +1,10 @@
 <script setup lang="ts">
-import { computed, ref, watch, watchEffect } from "vue";
+import { computed, ref, watch, watchEffect, onMounted, onBeforeUnmount, nextTick } from "vue";
+import {editorContext} from "./editorContext";
+import PartStrip from "./PartStrip.vue";
 import FreeBoard from "./FreeBoard.vue";
 import {
-  resized,
+  resized, placedCounts,
   gridFor,
   pages,
   colors,
@@ -23,24 +25,48 @@ const emit = defineEmits<{
   source: [id: string];
 }>();
 const a = computed(() => props.d.atlas!);
+const saved=editorContext(props.d).atlas;
+const brushes=ref({...saved?.brushes});
+const partId=ref(props.initial && props.initial!=="@free" ? props.initial : saved?.part);
 const shape = ref<Shape>(
   a.value.tiles.find((t) => t.id === props.initial)?.shape ??
-    a.value.tiles[0]?.shape ??
+    saved?.shape ?? a.value.tiles[0]?.shape ??
     "square",
 );
 const list = computed(() =>
   a.value.tiles.filter((t) => !t.part && t.shape === shape.value),
 );
-const id = ref(props.initial),
+const id = ref(props.initial || brushes.value[shape.value] || ""),
   erase = ref(false);
 const selected = computed(
   () => list.value.find((t) => t.id === id.value) ?? list.value[0],
 );
 const cells = computed(() => a.value[shape.value]);
 const free = ref(
-  props.initial === "@free" ||
+  (!props.initial && !!saved?.free) || props.initial === "@free" ||
     !!a.value.tiles.find((t) => t.id === props.initial)?.part,
 );
+const counts=computed(()=>placedCounts(cells.value));
+const board=ref<HTMLElement>();
+function changeShape(k:Shape){
+  brushes.value[shape.value]=selected.value?.id;
+  shape.value=k;
+  id.value=brushes.value[k]??"";
+  free.value=false;
+  erase.value=false;
+}
+onBeforeUnmount(()=>{
+  brushes.value[shape.value]=selected.value?.id;
+  editorContext(props.d).atlas={shape:shape.value,free:free.value,brushes:brushes.value,part:partId.value};
+});
+onMounted(()=>nextTick(()=>{
+  if(!props.initial || free.value)return;
+  const index=cells.value.indexOf(props.initial);
+  if(index<0)return;
+  const cell=board.value?.querySelectorAll("button")[index];
+  cell?.focus({preventScroll:true});
+  cell?.scrollIntoView({block:"center"});
+}));
 const grid = computed(() => gridFor(a.value, shape.value));
 const next = ref({ ...grid.value });
 watch(grid, (g) => (next.value = { ...g }));
@@ -118,7 +144,7 @@ function style(i: number) {
 }
 function add(copy = false) {
   const t = tile(shape.value);
-  if (copy && selected.value) Object.assign(t, { ...selected.value, id: t.id });
+  if (copy && selected.value) Object.assign(t, JSON.parse(JSON.stringify(selected.value)), {id:t.id});
   a.value.tiles.push(t);
   id.value = t.id;
   erase.value = false;
@@ -138,11 +164,7 @@ function remove() {
       v-for="(name, k) in shapes"
       :key="k"
       :aria-pressed="!free && shape === k" :data-studio="name+'版图'"
-      @click="
-        free = false;
-        shape = k;
-        erase = false;
-      "
+      @click="changeShape(k)"
     >
       {{ name }}版图</button
     ><button data-studio="自由版图与配件" :aria-pressed="free" @click="free = true">
@@ -153,7 +175,7 @@ function remove() {
   <FreeBoard
     v-if="free"
     :d="d"
-    :initial="initial"
+    :initial="partId || ''" @selected="partId=$event"
     @layout="(t) => emit('layout', t)"
   />
   <article v-else>
@@ -175,19 +197,21 @@ function remove() {
         :key="t.id"
         :style="{ background: t.color }"
         :data-guide="t===list[1]?'sea':undefined"
-          :class="{ active: selected === t && !erase }"
+        :aria-pressed="selected === t && !erase"
+        :class="{ active: selected === t && !erase }"
         @click="
           id = t.id;
           erase = false;
         "
       >
-        {{ t.title || "未命名" }}
+        {{ t.title || "未命名" }} · {{counts.get(t.id) || 0}} 格
       </button>
     </div>
+    <PartStrip v-if="selected" :d="d" :t="selected" :placed="counts.get(selected.id) || 0" @layout="emit('layout',$event)" />
     <div class="studio">
       <div>
         <div
-          class="map"
+          class="map" ref="board"
           :class="{ hex: shape === 'hex' }"
           :style="{
             maxWidth: Math.max(110, (560 * dim.width) / dim.height) + 'px',
@@ -315,6 +339,7 @@ function remove() {
   box-shadow: inset 0 0 0 1px white;
   color: #729787;
 }
+.map button:focus-visible{outline:3px solid #15735c;outline-offset:-4px;z-index:1}
 .map button:hover {
   background: #b4d5c9;
   filter: brightness(0.9);

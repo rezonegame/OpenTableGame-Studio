@@ -9,10 +9,76 @@ screens = root / "screens"
 release = "--release" in sys.argv
 if release:
     root = Path(__file__).resolve().parents[1]
-    screens = root / "output" / "release112"
+    screens = root / "output" / "release113"
 desktop = root / ("dist" if release else "desktop")
 html = root / ("portable/index.html" if release else "Studio-1.1-preview.html")
 screens.mkdir(exist_ok=True,parents=True)
+
+
+def production(p,hit,go,shot):
+    import fitz
+    def pdf(name,pages=None):
+        with p.expect_download() as dl:
+            hit(name)
+        with fitz.open(stream=dl.value.path().read_bytes(),filetype="pdf") as doc:
+            assert len(doc)>0
+            if pages: assert len(doc)==pages
+            for page in doc:
+                assert abs(page.rect.width*25.4/72-210)<0.2
+                assert abs(page.rect.height*25.4/72-297)<0.2
+            return len(doc)
+    go("板块与版图")
+    hit("＋ 新建板块")
+    hit("快速编辑")
+    name=p.get_by_label("快速编辑配件名",exact=True)
+    name.fill("雪原")
+    hit("完成编辑")
+    hit("格位 2")
+    hit("格位 3")
+    assert "放置 2 处" in p.locator(".partStrip").inner_text()
+    hit("六角版图")
+    hit("方形版图")
+    assert p.locator(".map img").count()==2
+    shot("grid")
+    p.keyboard.press("F8")
+    pdf("单件试印",1)
+    hit("自由版图与配件")
+    hit("＋ 玩家面板")
+    hit("快速编辑")
+    name.fill("工程师")
+    hit("完成编辑")
+    hit("放到版图")
+    assert "另印 2 件" in p.locator(".partStrip").inner_text()
+    shot("part")
+    hit("查看制作清单 ↗")
+    hit("补打估算")
+    p.locator(".paperPlan summary").filter(has_text="320").click()
+    p.locator(".mapGrid button").filter(has_text="第 2 页").first.click()
+    field=p.get_by_label("补打页码",exact=True)
+    assert field.input_value()=="2"
+    hit("补打第 1 页")
+    assert field.input_value()=="1,2"
+    hit("补打第 1 页")
+    shot("pages")
+    pdf("导出所选版图页 PDF",1)
+    assert not p.locator("#kitRuns").count()
+    row=p.locator("#kitBoards .row").filter(has_text="雪原")
+    assert "铺设 2 格" in row.inner_text()
+    row.click()
+    p.wait_for_function("document.activeElement?.getAttribute('aria-label')==='格位 2'")
+    hit("返回制作清单")
+    field.wait_for()
+    assert p.get_by_role("button",name="补打估算",exact=True).get_attribute("aria-pressed")=="true"
+    assert field.input_value()=="2"
+    p.keyboard.press("F8")
+    shot("list")
+    assert pdf("板块与版图 PDF")>=4
+    p.locator("#kitRuns").wait_for(state="attached")
+    assert "待制作 1 件" in row.inner_text()
+    hit("确认板块与版图制齐")
+    assert "已备齐" in row.inner_text()
+    hit("补打估算")
+    assert "版图 0 页" in p.locator(".paperPlan").inner_text()
 
 
 def run(browser, portable, width, full, imported=None):
@@ -66,8 +132,11 @@ def run(browser, portable, width, full, imported=None):
             original=json.loads(imported)
             copy=json.loads(dl.value.path().read_bytes().decode("utf-8-sig"))
             assert original["id"]!=copy["id"]
-            for key in ["items","rules","sequence","setup","plays","table","playDraft","tool"]:
+            for key in ["items","rules","sequence","setup","plays","table","playDraft","tool","atlas"]:
                 assert original.get(key)==copy.get(key),key
+            if release:
+                assert not copy["tileMade"] and original["tileMade"]
+                assert copy["runs"]==[dict(r,archive=True) for r in original["runs"]]
             assert len(copy["items"])>=2 and copy["plays"]
             print("JSON exchange verified",tag,flush=True)
             p.keyboard.press("Control+o")
@@ -241,6 +310,8 @@ def run(browser, portable, width, full, imported=None):
             hit("查看试玩记录")
             p.get_by_text(re.compile("齿轮过少")).first.wait_for()
             assert any("待验证" in v.input_value() for v in notes.all())
+            if release:
+                production(p,hit,go,shot)
             for title in ["设计方法","板块与版图","制作清单","灵感画板"]:
                 go(title)
             p.keyboard.press("F8")

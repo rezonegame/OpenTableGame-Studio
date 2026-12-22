@@ -9,7 +9,7 @@ screens = root / "screens"
 release = "--release" in sys.argv
 if release:
     root = Path(__file__).resolve().parents[1]
-    screens = root / "output" / "release111"
+    screens = root / "output" / "release112"
 desktop = root / ("dist" if release else "desktop")
 html = root / ("portable/index.html" if release else "Studio-1.1-preview.html")
 screens.mkdir(exist_ok=True,parents=True)
@@ -179,7 +179,51 @@ def run(browser, portable, width, full, imported=None):
             notes=p.locator("main textarea").filter(visible=True)
             assert any("待验证" in v.input_value() for v in notes.all())
             go("机制编排")
+            if release:
+                p.locator("main .line").get_by_text("开局配置",exact=True).first.click()
+                source=p.locator("select[data-jump=hand]")
+                source.select_option("主牌堆")
+                assert "还差 2 张" in p.locator(".dealResult").inner_text()
+                start=p.get_by_label("起始手牌",exact=True)
+                start.fill("1")
+                start.press("Tab")
+                assert "发完剩 0 张" in p.locator(".dealResult").inner_text()
+                shot("opening")
+                p.locator("main .tabs button").nth(1).click()
+                assert source.input_value()==""
+                p.locator("main .tabs button").first.click()
+                assert start.input_value()=="1"
+                p.locator("main .line").get_by_text("规则书",exact=True).first.click()
+                hit("添加章节")
+                chapter=p.get_by_label("章节正文",exact=True)
+                chapter.fill("前后")
+                chapter.evaluate("e=>e.setSelectionRange(1,1)")
+                p.keyboard.press("F8")
+                p.get_by_label("插入卡牌文字副本",exact=True).select_option(index=1)
+                assert chapter.input_value().startswith("前雪地工程师 II") and chapter.input_value().endswith("后")
+                p.keyboard.press("F8")
+                chapter.evaluate("e=>e.setSelectionRange(0,1)")
+                p.locator("main [data-studio='推演机制']").click()
             hit("试用交易机制")
+            if release:
+                assert "每人 1 张" in p.locator(".seq .context").inner_text()
+                shot("sequence")
+                assert p.locator(".mechanismSummary span").last.bounding_box()["height"]<55
+                p.keyboard.press("F8")
+                profile=p.get_by_label("快速切换开局",exact=True)
+                profile.select_option("1")
+                assert "每人 1 张" not in p.locator(".seq .context").inner_text()
+                profile.select_option("0")
+                p.keyboard.press("F8")
+                hit("返回规则书")
+                chapter.wait_for()
+                assert chapter.evaluate("e=>[e.selectionStart,e.selectionEnd]")==[0,1]
+                p.locator("main [data-studio='推演机制']").click()
+                hit("关联流程到规则书")
+                p.locator(".copyDialog[open] button").filter(has_text="新章节").click()
+                chapter.wait_for()
+                assert chapter.input_value().endswith("[[流程]]")
+                hit("返回机制编排")
             hit("写入规则")
             shot("rulecopy")
             p.locator(".copyDialog[open] button").filter(has_text="规则正文").click()

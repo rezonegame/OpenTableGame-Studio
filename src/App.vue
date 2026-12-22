@@ -323,7 +323,7 @@ if (desktop)
   });
 import {
   selectProfile,
-  currentSetup,
+  currentSetup, openingHand,
   initial,
   problem,
   describe,
@@ -462,7 +462,7 @@ const cardStats = computed(() => {
     rows = piles.value.get(name) ?? [],
     total = rows.reduce((a, r) => a + r.total, 0),
     copies = rows.find((r) => r.p.id === p.id)?.total ?? 0;
-  const h = d.sequence?.hand;
+  const h = openingHand(d);
   const draws = h?.pile === name ? h.start : undefined;
   const probability =
     draws === undefined ? undefined : openingChance(total, copies, draws);
@@ -550,16 +550,63 @@ function setPile() {
     cardQuery.value = "";
   } else notice.value = "牌堆名不能包含右方括号或换行";
 }
-function insertRule(token: string) {
-  const el = ruleInput.value;
-  if (!el || !doc.value) return;
-  const start = el.selectionStart,
-    end = el.selectionEnd;
-  doc.value.rules = el.value.slice(0, start) + token + el.value.slice(end);
-  nextTick(() => {
-    el.focus();
-    el.setSelectionRange(start + token.length, start + token.length);
+import type { Chapter } from "./design";
+import { cardRule } from "./handoff";
+const ruleTargetsByDoc=shallowReactive(new WeakMap<Draft,Chapter>());
+const chapter=computed(()=>{
+  const d=doc.value;
+  if(!d)return;
+  const ch=ruleTargetsByDoc.get(d);
+  return ch && d.chapters?.includes(ch) ? ch : undefined;
+});
+const chapterIndex=computed(()=>chapter.value ? doc.value!.chapters!.indexOf(chapter.value) : -1);
+const ruleBody=computed(()=>chapter.value?.body ?? doc.value?.rules ?? "");
+const chapterPositions=new WeakMap<Chapter,[number,number,number]>();
+function focusChapter(ch?:Chapter){
+  if(!doc.value)return;
+  if(ch)ruleTargetsByDoc.set(doc.value,ch);
+  else ruleTargetsByDoc.delete(doc.value);
+}
+function chapterBlur(ch:Chapter,e:FocusEvent){
+  const box=e.target as HTMLTextAreaElement;
+  chapterPositions.set(ch,[box.selectionStart,box.selectionEnd,box.scrollTop]);
+}
+function ruleBox(){
+  return chapter.value ? document.querySelectorAll<HTMLTextAreaElement>('textarea[aria-label="章节正文"]')[chapterIndex.value] : ruleInput.value;
+}
+function restoreChapter(focus=false){
+  const box=ruleBox(),ch=chapter.value;
+  if(!box)return;
+  if(ch){
+    const [a,b,y]=chapterPositions.get(ch)??[ch.body.length,ch.body.length,0];
+    box.setSelectionRange(a,b);
+    box.scrollTop=y;
+  }
+  if(focus){
+    box.focus({preventScroll:true});
+    box.scrollIntoView({block:"center"});
+  }
+}
+function jumpRule(index:number){
+  focusChapter(doc.value?.chapters?.[index]);
+  nextTick(()=>restoreChapter(true));
+}
+function insertRule(token:string){
+  const d=doc.value,box=ruleBox(),ch=chapter.value;
+  if(!d||!box||!token)return;
+  const start=box.selectionStart,end=box.selectionEnd;
+  const body=box.value.slice(0,start)+token+box.value.slice(end);
+  if(ch)ch.body=body;
+  else d.rules=body;
+  nextTick(()=>{
+    box.focus();
+    box.setSelectionRange(start+token.length,start+token.length);
   });
+}
+function convertRule(){
+  const box=ruleBox();
+  const fragment=box?.value.slice(box.selectionStart,box.selectionEnd).trim();
+  fromText("来自规则书 · "+(chapter.value?.name||"正文"),fragment||ruleBody.value,"新增便签");
 }
 const cardTotal = computed(()=>cards.value.reduce((s,x)=>s+x.total,0));
 const pending = computed(() => cards.value.reduce((s, x) => s + x.n, 0));
@@ -575,7 +622,7 @@ const oddsSource=computed(()=>oddsId.value && oddsCards.value.find(v=>v.id===odd
 watch(oddsSource,v=>{
   if(!v){if(doc.value?.tool===3)oddsId.value="";return}
  deck.value=v.size;target.value=v.n;
- const hand=doc.value?.sequence?.hand;
+ const hand=(doc.value && openingHand(doc.value));
  draw.value=hand?.pile===v.name ? hand.start : Math.min(2,v.size);
 });
 const chance = computed(() => {
@@ -589,7 +636,7 @@ const chance = computed(() => {
 });
 function openOdds(){
   go(3);
-  const pile=doc.value?.sequence?.hand?.pile;
+  const pile=(doc.value && openingHand(doc.value))?.pile;
   const chosen=oddsCards.value.find(c=>c.id===selected.value && (!pile||c.name===pile))
     ?? (pile ? oddsCards.value.find(c=>c.name===pile) : oddsCards.value[0]);
   oddsId.value=chosen?.id??"";
@@ -1843,7 +1890,25 @@ function selectCard(p: Piece) {
           />{{ tools[doc.tool] }}
         </h2>
         <AssistantHint v-if="showHints" :tool="doc.tool" :active="assistance==='主动辅助'" @start="showAssistant(false,true)"/>
-        <button v-if="doc.tool===2" data-studio="推演机制" @click="go(11)">推演机制</button>
+        <select
+          class="designProfile" v-if="doc.setup && (doc.tool===2 || doc.tool===11)"
+          aria-label="快速切换开局"
+          :value="doc.setup.selected"
+          @change="
+            (e) =>
+              selectProfile(doc!, Number((e.target as HTMLSelectElement).value))
+          "
+        >
+          <option v-for="(v, i) in doc.setup.profiles" :key="i" :value="i">
+            {{ v.name }}
+          </option>
+        </select>
+        <template v-if="doc.tool===2">
+          <button @click="go(6)">开局配置</button>
+          <button data-studio="推演机制" @click="go(11)">推演机制</button>
+        </template>
+        <button v-if="doc.tool===11 || doc.tool===6" @click="go(2)">规则书</button>
+        <button v-if="doc.tool===11 && !doc.sequence" @click="go(6)">开局配置</button>
         <button v-if="doc.tool===8" @click="go(1)">卡牌设计</button>
         <button v-if="doc.tool===8" data-studio="开局配置" @click="go(6)">开局配置</button>
         <template v-if="doc.tool===6">
@@ -2055,7 +2120,26 @@ function selectCard(p: Piece) {
             {{ v }}
           </button>
         </div>
-        <div v-if="ruleMode !== 2" class="ruleInsert">
+        <section class="workStrip ruleTools" v-if="ruleMode!==2" aria-label="规则插入">
+          <div class="actions">
+            <label>插入位置
+              <select aria-label="插入位置" :value="chapterIndex" @change="jumpRule(Number(($event.target as HTMLSelectElement).value))">
+                <option :value="-1">规则正文</option>
+                <option v-for="(ch,i) in doc.chapters" :key="i" :value="i">{{i+1}} · {{ch.name || '未命名章节'}}</option>
+              </select>
+            </label>
+            <select v-if="cards.length" aria-label="插入卡牌文字副本" @change="e=>{
+              const select=e.target as HTMLSelectElement;
+              const row=cards.find(r=>r.p.id===select.value);
+              if(row)insertRule(cardRule(doc!,row.p));
+              select.value='';
+            }">
+              <option value="">插入卡牌文字副本…</option>
+              <option v-for="{p} in cards" :key="p.id" :value="p.id">{{p.title || '未命名'}} · {{pileName(p)}}</option>
+            </select>
+          </div>
+          <small>点正文或章节放置光标。卡牌副本可自由改写，人数、金币和牌库随方案变化。</small>
+          <div class="ruleInsert">
           <button @click="insertRule('## ')">小节</button
           ><button @click="insertRule('{人数}')">人数</button
           ><button @click="insertRule('{起始金币}')">起始金币</button
@@ -2064,17 +2148,19 @@ function selectCard(p: Piece) {
             回合流程</button
           ><button @click="insertRule('{{桌面}}')">开局图</button>
         </div>
-        <button data-studio="转化选段或全文" v-if="doc.rules.trim()" @click="fromText('来自规则书 · 可选取所需段落',ruleInput?.value.substring(ruleInput.selectionStart,ruleInput.selectionEnd).trim()||doc.rules,'新增便签')">转化选段或全文</button>
+          <button data-studio="转化选段或全文" v-if="ruleBody.trim()" @click="convertRule">转化选段或全文</button>
+        </section>
         <div :class="{ compareRules: ruleMode === 1 }">
           <div v-show="ruleMode !== 2">
             <textarea
-              data-studio="编辑规则正文" ref="ruleInput" @blur="rememberCaret"
+              data-studio="编辑规则正文" ref="ruleInput" @focus="focusChapter()" @blur="rememberCaret"
               aria-label="规则正文"
               class="rules"
               v-model="doc.rules"
               placeholder="用 Markdown 编写规则。输入 {价格} 引用共享价格。"
             ></textarea>
-            <Rules :d="doc" :written-index="writtenIndex" @located="writtenIndex=undefined" />
+            <Rules :d="doc" @insert="insertRule" @focus-chapter="focusChapter" @chapter-blur="chapterBlur"
+              @ready="restoreChapter()" @jump="jumpRule" :active="chapterIndex" :written-index="writtenIndex" @located="writtenIndex=undefined" />
           </div>
           <div class="rulePreview">
             <h3>替换变量后</h3>
@@ -2152,7 +2238,7 @@ function selectCard(p: Piece) {
         @kit="go(4)"
         @source="(id) => locate(doc!.items.find((p) => p.id === id))"
       />
-      <Config @compare="compareOpen=true" v-if="doc.tool === 6" :doc="doc" @list="go(4)" />
+      <Config @go="go" @compare="compareOpen=true" v-if="doc.tool === 6" :doc="doc" @list="go(4)" />
       <template v-if="doc.tool === 4">
         <Preflight :d="doc" @edit="selectCard" @tile="editTile" />
         <Kit
@@ -2485,7 +2571,7 @@ function selectCard(p: Piece) {
       <div v-if="doc.setup">
         <h3>当前开局</h3>
         <select
-          v-if="doc.tool !== 6 && doc.tool !== 4"
+          v-if="![2,4,6,11].includes(doc.tool)"
           aria-label="快速切换开局"
           :value="doc.setup.selected"
           @change="

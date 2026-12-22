@@ -1,4 +1,4 @@
-import type { Draft } from "./model.ts";
+import type { Draft, Piece } from "./model.ts";
 import type { Zone } from "./design.ts";
 import { instructions, type Scenario } from "./engine.ts";
 import { currentSetup } from "./setup.ts";
@@ -7,8 +7,15 @@ import { render } from "./variables.ts";
 
 // A static copy must not turn a user-supplied name into a live Studio token.
 export function ruleCopy(d: Draft, c: Scenario) {
-  return render(d, "开局方案 · " + c.profile + "\n\n" + instructions(c))
-    .replaceAll("[[", "［［")
+  return literalRule(render(d, "开局方案 · " + c.profile + "\n\n" + instructions(c)));
+}
+
+export function cardRule(d:Draft,p:Piece) {
+  return literalRule((p.title.trim() || "未命名卡牌") + " · " + render(d,p.text,p.price));
+}
+
+function literalRule(value:string) {
+  return value.replaceAll("[[", "［［")
     .replaceAll("]]", "］］")
     .replaceAll("{", "｛")
     .replaceAll("}", "｝");

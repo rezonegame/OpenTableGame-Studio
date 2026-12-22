@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { openingHand } from "./setup";
 import { computed, onMounted, onUnmounted, ref, reactive, watch } from "vue";
 import {
   destinations,
@@ -24,7 +25,7 @@ const piles = computed(() => stacks(props.d));
 const hand = computed(
   () =>
     piles.value
-      .get(props.d.sequence?.hand?.pile ?? "")
+      .get(openingHand(props.d)?.pile ?? "")
       ?.filter((r) => r.total) ?? [],
 );
 const stage = computed(() => props.d.sequence?.phases[form.stage]);

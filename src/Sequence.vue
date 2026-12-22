@@ -5,7 +5,7 @@ import { ref, computed, watch, nextTick, onBeforeUnmount } from "vue";
 import { editorContext } from "./editorContext";
 import { resolved, type Draft } from "./model";
 import {
-  concerns,
+  concerns, instructions,
   bidText,
   floorText,
   settlement,
@@ -21,6 +21,7 @@ import {
   type Trace,
 } from "./engine";
 import Survey from "./Survey.vue";
+import OpeningHand from "./OpeningHand.vue";
 import Qty from "./Qty.vue";
 import { output } from "./io";
 const props = defineProps<{
@@ -108,7 +109,7 @@ watch(
   { flush: "sync" },
 );
 const handCards = computed(
-  () => c.value?.piles.find((p) => p.name === s.value?.hand?.pile)?.cards ?? [],
+  () => c.value?.piles.find((p) => p.name === c.value?.hand?.pile)?.cards ?? [],
 );
 function resume(t: Trace) {
   s.value!.run = t;
@@ -117,12 +118,6 @@ function resume(t: Trace) {
   handoff.value = false;
   status.value = "";
 }
-function setDeck(e: Event) {
-  const pile = (e.target as HTMLSelectElement).value;
-  if (pile) s.value!.hand = { pile, start: 2, limit: 5 };
-  else delete s.value!.hand;
-}
-
 const personal = computed(
   () => s.value?.resources.filter((v) => !v.shared) ?? [],
 );
@@ -261,17 +256,26 @@ function choose(i: number) {
 }
 const rulesDialog = ref<HTMLDialogElement>();
 const copyPreview = ref("");
+const live=ref(false);
+const linkedIndex=computed(()=>{
+  const d=props.d;
+  if(d.rules.includes("[[流程]]"))return -1;
+  const index=d.chapters?.findIndex(ch=>ch.body.includes("[[流程]]") && (!ch.players||ch.players===c.value?.players));
+  return index!==undefined && index>=0 ? index : undefined;
+});
+const block=computed(()=>live.value?"[[流程]]":copyPreview.value);
 const destinations = computed(() =>
-  copyPreview.value ? ruleTargets(props.d, copyPreview.value) : [],
+  copyPreview.value ? ruleTargets(props.d, block.value) : [],
 );
-function previewRules() {
+function previewRules(asLink=false) {
   if (!c.value || errors.value.length) return;
-  copyPreview.value = ruleCopy(props.d, c.value);
+  live.value=asLink;
+  copyPreview.value = asLink ? instructions(c.value) : ruleCopy(props.d, c.value);
   rulesDialog.value?.showModal();
 }
 function writeRules(index: number) {
   if (!rulesDialog.value?.open || !c.value || errors.value.length) return;
-  const patch = rulePatch(props.d, index, copyPreview.value);
+  const patch = rulePatch(props.d, index, block.value);
   if (!patch) return;
   emit("checkpoint");
   Object.assign(props.d, patch);
@@ -280,8 +284,8 @@ function writeRules(index: number) {
   emit("checkpoint");
 }
 function link() {
-  if (!props.d.rules.includes("[[流程]]")) props.d.rules += "\n\n[[流程]]";
-  emit("go", 2);
+  if(linkedIndex.value!==undefined)emit("writeRules",linkedIndex.value);
+  else previewRules(true);
 }
 const summary = computed(() => {
   const g = game.value;
@@ -328,24 +332,29 @@ async function report() {
     </section>
     <template v-else-if="c">
       <div class="context">
-        <strong>{{ c.profile }} · {{ c.players }} 人</strong
-        ><span>{{ s.phases.length }} 阶段　{{ s.resources.length }} 资源</span
-        ><button @click="emit('go', 6)">调整开局</button
-        ><button data-studio="对照开局方案" v-if="d.setup" @click="emit('compare')">对照开局方案</button><button @click="link">
+        <div class="mechanismSummary">
+          <strong>{{ c.players }} 人 · {{ s.rounds }} 轮</strong>
+          <span>{{ s.phases.length }} 阶段 · {{ s.resources.length }} 资源</span>
+          <span v-if="c.hand">{{c.hand.pile}} · 每人 {{c.hand.start}} 张</span>
+        </div>
+        <button @click="emit('go', 6)">调整开局</button
+        ><button data-studio="对照开局方案" v-if="d.setup" @click="emit('compare')">对照开局方案</button><button :disabled="linkedIndex===undefined && !!errors.length" @click="link">
           {{
-            d.rules.includes("[[流程]]") ? "查看关联规则" : "关联流程到规则书"
+            linkedIndex!==undefined ? "查看关联规则" : "关联流程到规则书"
           }}
         </button>
-        <button data-studio="写入规则" :disabled="!!errors.length" @click="previewRules">
+        <button data-studio="写入规则" :disabled="!!errors.length" @click="previewRules()">
           写入规则
         </button>
       </div>
+      <small class="ruleHint">关联流程会随机制更新，写入规则会保留当前文字。两种方式都能先预览再选择章节。</small>
       <dialog ref="rulesDialog" class="copyDialog" aria-label="写入规则" @close="copyPreview = ''">
         <div class="actions copyHeading">
-          <h2>写入规则</h2>
+          <h2>{{live?"关联流程":"写入规则"}}</h2>
           <button autofocus @click="rulesDialog?.close()">取消</button>
         </div>
-        <p>选择目标后，在原文末尾追加一份可编辑的副本。以后修改机制不会改动这段文字。</p>
+        <p v-if="live">在所选章节末尾插入 [[流程]]。阅读和导出时按当前方案与机制实时生成。</p>
+        <p v-else>在所选章节末尾追加可编辑的文字副本。修改机制不会改变这段文字。</p>
         <div tabindex="0" class="copyText">{{ copyPreview }}</div>
         <h3>追加到</h3>
         <div class="actions">
@@ -372,7 +381,9 @@ async function report() {
         </button>
         <b v-if="tab===2 && game && !game.done" class="turnBadge">第 {{game.round}} 轮 · 玩家 {{game.actor+1}} · {{stages[game.phaseIndex].name}}</b>
       </div>
-      <p v-for="msg in errors" class="warn" :key="msg">{{ msg }}</p>
+      <p v-for="msg in errors" class="warn" :key="msg">{{ msg }}
+        <button v-if="msg.includes('手牌')" @click="tab=1;locate('hand')">检查起手分配</button>
+      </p>
       <template v-if="tab === 0">
         <div class="track" tabindex="-1" data-jump="moves">
           <button
@@ -528,7 +539,7 @@ async function report() {
                 先定义资源
               </button>
               <select
-                v-if="s.hand || m.play"
+                v-if="c.hand || m.play"
                 aria-label="行动出牌"
                 :value="m.play || ''"
                 @change="
@@ -580,28 +591,9 @@ async function report() {
               ><input type="checkbox" data-jump="rotate" v-model="s.rotate" />轮换起始玩家</label
             >
           </div>
-          <h3>个人手牌</h3>
-          <p v-if="!s.hand" class="waypoint">{{piles.size?'选择发给玩家的牌堆，再设置起手数量和上限。':'先点「管理卡牌」添加卡牌，再回来选择手牌来源。'}}</p>
-          <p v-if="pendingGuide==='discard'&&!c.piles.length">要设置弃牌洗回，请指定手牌来源，或在阶段行动中选择抽取的牌堆。</p>
+          <OpeningHand :d="d" @cards="emit('go',1)" />
           <button v-if="pendingGuide==='discard'&&c.piles.length" @click="locate('discard')">前往抽牌与弃牌 ↓</button>
-          <div class="bar">
-            <label
-              >手牌来源<select data-jump="hand" :value="s.hand?.pile || ''" @change="setDeck">
-                <option value="">不使用手牌</option>
-                <option v-for="name in piles.keys()" :value="name" :key="name">
-                  {{ name }}
-                </option>
-              </select></label
-            >
-            <template v-if="s.hand"
-              ><Qty v-model="s.hand.start" :max="30">起始手牌</Qty
-              ><Qty v-model="s.hand.limit" :min="1" :max="30"
-                >手牌上限</Qty
-              ></template
-            >
-            <button @click="emit('go', 1)">管理卡牌</button>
-          </div>
-          <p v-if="s.hand">
+          <p v-if="c.hand">
             在「阶段与行动」里指定出牌和补牌。此堆的效果在打出时执行。洗回仅限弃牌。
           </p>
           <h3 data-jump="loss" tabindex="-1">结算顺序</h3><p v-if="!shared.length">设置共同失败前，请在下方添加资源并勾选共享。</p>
@@ -787,7 +779,7 @@ async function report() {
             <p v-if="game.stalled">
               {{ game.stalled }} · {{ game.blocked.join(" / ") }}
             </p>
-            <div v-if="s.hand && !game.done && !bidPhase" class="private">
+            <div v-if="c.hand && !game.done && !bidPhase" class="private">
               <button @click="reveal = !reveal" :aria-pressed="reveal">
                 {{
                   reveal ? "收起手牌" : "玩家 " + (game.actor + 1) + " 查看手牌"
@@ -795,7 +787,7 @@ async function report() {
               </button>
               <small
                 >当前 {{ game.hands[game.actor].length }} /
-                {{ s.hand.limit }} 张 · 交接设备前收起，行动后自动隐藏</small
+                {{ c.hand.limit }} 张 · 交接设备前收起，行动后自动隐藏</small
               >
               <div v-if="reveal" class="hand">
                 <article v-for="(id, i) in game.hands[game.actor]" :key="i">
@@ -816,7 +808,7 @@ async function report() {
             <div
               v-else-if="
                 !game.done &&
-                (!s.hand ||
+                (!c.hand ||
                   bidPhase ||
                   reveal ||
                   !c.phases[game.phaseIndex].moves.some(
@@ -954,7 +946,7 @@ async function report() {
 }
 @media (any-pointer: coarse) {
   .seq .seg button {
-    min-height: 36px !important;
+    min-height: 44px !important;
   }
 }
 .turnStats,
@@ -1050,8 +1042,13 @@ async function report() {
   flex-wrap: wrap;
   margin: 10px 0;
 }
+.mechanismSummary {
+  display:flex;flex-wrap:wrap;align-items:center;gap:6px 18px;
+  flex-basis:100%;background:#e6f2ed;border-radius:10px;padding:11px 13px;
+}
+.context .mechanismSummary span{flex:0 1 auto;min-width:0;max-width:100%}
 .context {
-  margin: 0 0 14px;
+  margin: 0 0 8px;
   color: #507069;
 }
 .bar span,

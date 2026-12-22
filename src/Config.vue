@@ -8,9 +8,10 @@ import {
   currentSetup,
   initial,
 } from "./setup";
+import OpeningHand from "./OpeningHand.vue";
 import Qty from "./Qty.vue";
 const props = defineProps<{ doc: Draft }>();
-const emit = defineEmits<{ compare:[]; list: [] }>();
+const emit = defineEmits<{ compare:[]; list: []; go:[tool:number] }>();
 const set = computed(() => props.doc.setup!);
 const c = computed(() => currentSetup(props.doc)!);
 const cards = computed(() => props.doc.items.filter((i) => i.kind === "card"));
@@ -78,8 +79,9 @@ function remove() {
         >
       </div>
     </section>
+    <OpeningHand :d="doc" @cards="emit('go',1)" />
     <section class="paper">
-      <h3>本局用牌</h3>
+      <h3>本局用牌 · {{cards.reduce((n,p)=>n+cardCount(p,c),0)}} 张</h3>
       <p>默认沿用卡牌设计中的数量。设成 0 可从本局移除，其他方案不变。</p>
       <div v-for="p in cards" :key="p.id" class="cardline">
         <b>{{ p.title }}</b>

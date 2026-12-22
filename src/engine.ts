@@ -1,5 +1,5 @@
 import type { Draft, Piece } from "./model.ts";
-import { cardCount, currentSetup, startCoins } from "./setup.ts";
+import { cardCount, currentSetup, openingHand, startCoins } from "./setup.ts";
 
 export const pileName = (p: Piece) => p.pile?.trim() || "主牌堆";
 export function stacks(d: Draft) {
@@ -12,6 +12,20 @@ export function stacks(d: Draft) {
       result.get(key)!.push({ p, total: c ? cardCount(p, c) : p.n });
     }
   return result;
+}
+export function dealSummary(d:Draft) {
+  const hand=openingHand(d);
+  if(!hand)return;
+  const rows=stacks(d).get(hand.pile);
+  const total=rows?.reduce((n,r)=>n+r.total,0) ?? 0;
+  const players=currentSetup(d)?.players ?? 2;
+  const need=players*hand.start;
+  const remaining=total-need;
+  const issue=!rows ? "找不到牌堆，请重新选择" :
+    !total ? "牌堆为空，请添加卡牌" :
+    remaining<0 ? "还差 "+(-remaining)+" 张" :
+    hand.start>hand.limit ? "起始手牌超过手牌上限" : "";
+  return {players,total,need,remaining,issue,hand};
 }
 // Probability of at least one copy in a uniform opening hand, without replacement.
 export function openingChance(total: number, copies: number, size: number) {
@@ -241,7 +255,8 @@ export function scenario(d: Draft, s: Sequence) {
   const used = new Set(
     s.phases.flatMap((p) => p.moves.map((m) => m.draw)).filter(Boolean),
   );
-  if (s.hand) used.add(s.hand.pile);
+  const hand=openingHand(d,s.hand);
+  if (hand) used.add(hand.pile);
   const piles = [...stacks(d)]
     .filter(([name]) => used.has(name))
     .map(([name, rows]) => ({
@@ -256,7 +271,7 @@ export function scenario(d: Draft, s: Sequence) {
     rounds: s.rounds,
     goal: s.goal,
     rotate: s.rotate,
-    hand: s.hand,
+    hand,
     triggers: s.triggers,
     recycle: s.recycle,
     floors: s.floors,

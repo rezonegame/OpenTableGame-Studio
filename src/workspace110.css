@@ -61,3 +61,22 @@
 @media(pointer:coarse),(max-width:900px){
  #app .workStrip :is(button,input),#app .boardFinder :is(input,button),#app .workspace .plane .floating button{min-height:44px;min-width:44px}
 }
+
+.workspace .ruleTools .actions label{display:flex;align-items:center;flex-wrap:wrap;gap:8px;margin:0;font-size:13px}
+.workspace .ruleTools select{min-width:0;max-width:100%;padding:8px;border:1px solid #bbd4cc;background:white;border-radius:8px;color:inherit}
+.workspace .ruleTools>.actions>*{min-width:0;max-width:100%}
+.workspace .ruleTools>.ruleInsert{margin:0;flex-wrap:wrap}
+.workspace .ruleTools>button{justify-self:start}
+.workspace .activeChapter{box-shadow:inset 3px 0 #14775e;background:#f5faf7}
+.workspace .seq .ruleHint{display:block;line-height:1.6;margin:8px 0 12px;color:#47645d}
+.workspace .seq .context{flex-wrap:wrap;overflow-wrap:anywhere}
+.workspace .seq .context>*{min-width:0;max-width:100%}
+.workspace .line .designProfile{min-width:0;max-width:min(100%,190px);border:1px solid #bad7cb;border-radius:8px;background:#e6f2ed;color:#195749;padding:8px;font:inherit;font-size:14px}
+@media(max-width:600px){
+ #app .workspace .seq .context button{flex:1 1 42%;white-space:normal}
+ #app .workspace .line .designProfile{min-height:44px;max-width:52%}
+ #app .workspace .ruleTools .actions>select{width:100%}
+}
+@media(max-width:900px),(pointer:coarse){
+ #app .workspace :is(.ruleTools,.seq .context,.opening,.seq .seg,.tabs) :is(button,select){min-height:44px}
+}

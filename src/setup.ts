@@ -1,6 +1,9 @@
 import type { Draft, Piece } from "./model.ts";
 export const modes = { single: "单次试玩", box: "完整盒装", multi: "多桌测试" };
+export type OpeningHand = { pile:string; start:number; limit:number };
 export type Profile = {
+  // Missing inherits the shared hand of older games. Null explicitly opts out.
+  hand?: OpeningHand | null;
   layout?: import("./design.ts").Table;
   name: string;
   players: number;
@@ -58,6 +61,10 @@ export function initial(coins: number): Setup {
 }
 export function currentSetup(d: Draft) {
   return d.setup?.profiles[d.setup.selected];
+}
+export function openingHand(d:Draft, legacy=d.sequence?.hand) {
+  const hand=currentSetup(d)?.hand;
+  return hand===undefined ? legacy : hand ?? undefined;
 }
 export function startCoins(d: Draft) {
   return currentSetup(d)?.coins ?? d.coins;
@@ -162,6 +169,9 @@ export function validateSetup(s: Setup) {
       (p) =>
         p &&
         typeof p.name === "string" &&
+        (p.hand===undefined || p.hand===null ||
+          (typeof p.hand.pile==="string" && !!p.hand.pile.trim() &&
+            valid(p.hand.start,0,30) && valid(p.hand.limit,1,30))) &&
         valid(p.players, 1, 99) &&
         valid(p.tables, 0, 99) &&
         valid(p.coins, 1) &&

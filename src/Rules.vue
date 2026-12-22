@@ -5,13 +5,14 @@ import { currentSetup, problem } from "./setup";
 import { stacks, instructions, scenario } from "./engine";
 import { diagram } from "./diagram";
 import { objects, deck, ruleIssue, tableIssue } from "./design";
+import type { Chapter } from "./design";
 import Qty from "./Qty.vue";
 import { output } from "./io";
-const props = defineProps<{ d: Draft; writtenIndex?: number }>();
-const emit = defineEmits<{ located: [] }>();
+const props = defineProps<{ d: Draft; active:number; writtenIndex?: number }>();
+const emit = defineEmits<{ located: []; ready:[]; insert:[text:string]; focusChapter:[ch:Chapter]; chapterBlur:[ch:Chapter,e:FocusEvent]; jump:[index:number] }>();
 onMounted(async () => {
   const index = props.writtenIndex;
-  if (index === undefined) return;
+  if (index === undefined) { emit("ready"); return; }
   // This editor is lazy-loaded. Wait until the destination and its scroll container exist.
   await nextTick();
   if (props.writtenIndex !== index) return;
@@ -196,7 +197,7 @@ async function print() {
     <button data-studio="导出规则 PDF" @click="print">规则 PDF</button
     ><button data-studio="添加章节"
       @click="
-        (d.chapters ??= []).push({ name: '新章节', body: '', players: 0 })
+        (d.chapters ??= []).push({ name: '新章节', body: '', players: 0 });emit('jump',d.chapters.length-1)
       "
     >
       添加章节</button
@@ -209,55 +210,48 @@ async function print() {
       @change="
         (e) => {
           const s = e.target as HTMLSelectElement;
-          if (s.value) d.rules += '[[' + s.value + ']]';
+          if (s.value) emit('insert','[[' + s.value + ']]');
           s.value = '';
         }
       "
     >
-      <option value="">追加配件引用…</option>
+      <option value="">插入配件引用…</option>
       <option v-for="v in choices" :key="v.id" :value="v.id">
         {{ v.title }}
       </option>
     </select>
   </div>
-  <details v-if="d.sequence && d.rules.includes('[[流程]]')" class="waypoint">
+  <details v-if="d.sequence && (d.rules.includes('[[流程]]') || d.chapters?.some(ch=>ch.body.includes('[[流程]]')))" class="waypoint">
     <summary>已关联机制流程 · 展开预览</summary>
     <p>阅读与导出时，[[流程]] 会自动替换为当前规则。要修改下面的内容，请到机制编排。</p>
     <div style="white-space:pre-wrap">{{instructions(scenario(d,d.sequence))}}</div>
   </details>
   <div class="actions">
-    <button @click="d.rules += '[[牌库]]'">追加单桌牌库</button
-    ><select
+    <select
       v-if="groups.size"
       aria-label="插入牌堆"
       @change="
         (e) => {
           const el = e.target as HTMLSelectElement;
-          if (el.value) d.rules += '[[牌库:' + el.value + ']]';
+          if (el.value) emit('insert','[[牌库:' + el.value + ']]');
           el.value = '';
         }
       "
     >
-      <option value="">追加指定牌堆…</option>
+      <option value="">插入指定牌堆…</option>
       <option v-for="n in groups.keys()" :key="n">{{ n }}</option>
     </select>
-    <button
-      v-if="d.sequence"
-      :disabled="d.rules.includes('[[流程]]')"
-      @click="d.rules += '\n\n[[流程]]'"
-    >
-      追加机制流程</button
-    ><select
+    <select
       aria-label="插入数量"
       @change="
         (e) => {
           const s = e.target as HTMLSelectElement;
-          if (s.value) d.rules += '[[数量:' + s.value + ']]';
+          if (s.value) emit('insert','[[数量:' + s.value + ']]');
           s.value = '';
         }
       "
     >
-      <option value="">追加数量…</option>
+      <option value="">插入数量…</option>
       <option
         v-for="v in choices.filter((v) => v.n !== undefined)"
         :key="v.id"
@@ -271,7 +265,7 @@ async function print() {
     核对数量 · {{ m.label }} <button @click="m.fix()">改用实时引用</button>
   </p>
   <p role="status">{{ status }}</p>
-  <div class="studioBox" v-for="(c, i) in d.chapters" :key="i">
+  <div class="studioBox" :class="{activeChapter:active===i}" v-for="(c, i) in d.chapters" :key="i">
     <div class="actions">
       <input aria-label="章节名称" v-model="c.name" /><Qty
         v-model="c.players"
@@ -285,7 +279,7 @@ async function print() {
         上移</button
       ><button @click="d.chapters!.splice(i, 1)">移除章节</button>
     </div>
-    <textarea v-model="c.body" aria-label="章节正文"></textarea>
+    <textarea v-model="c.body" aria-label="章节正文" @focus="emit('focusChapter',c)" @blur="emit('chapterBlur',c,$event)"></textarea>
     <svg
       v-if="
         d.table &&

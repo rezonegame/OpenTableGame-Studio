@@ -9,7 +9,7 @@ import { useAsset, type Entry } from "./asset";
 const list = ref<Entry[]>([]),
   message = ref(""),
   busy = ref(true);
-const visible=computed(()=>list.value.map((r,i)=>({r,i})).filter(({r})=>!r.card&&!r.set&&!r.part&&!r.behavior));
+const visible=computed(()=>list.value.map((r,i)=>({r,i})).filter(({r})=>!r.card&&!r.set&&!r.part&&!r.behavior&&!r.strategy));
 let previous = "[]";
 onMounted(async () => {
   try {

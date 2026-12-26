@@ -1,3 +1,4 @@
+import { validStrategyEntry, type StrategyAsset } from "./strategyAsset.ts";
 import { validPart, type PartAsset, type PartEntry } from "./partAsset.ts";
 import { validBehavior, type BehaviorAsset } from "./behaviorAsset.ts";
 import { validSet, type CardSet, type SetEntry } from "./cardSet.ts";
@@ -16,9 +17,10 @@ export type Entry = {
   part?: PartAsset;
   previousPart?: PartEntry;
   behavior?: BehaviorAsset;
+  strategy?: StrategyAsset;
 };
 export function useAsset(d: Draft, r: Entry) {
-  if(r.card || r.set || r.part || r.behavior) throw Error("请在个人资料库中选择对应的资产类型。");
+  if(r.card || r.set || r.part || r.behavior || r.strategy) throw Error("请在个人资料库中选择对应的资产类型。");
   const ids = new Map<string, string>();
   for (const [k, url] of Object.entries(r.media)) {
     d.media ??= {};
@@ -43,14 +45,19 @@ export function useAsset(d: Draft, r: Entry) {
 }
 
 export function validEntries(input:unknown):input is Entry[] {
-  const ids=new Set<string>(),sets=new Set<string>(),parts=new Set<string>(),behaviors=new Set<string>();
+  const ids=new Set<string>(),sets=new Set<string>(),parts=new Set<string>(),behaviors=new Set<string>(),strategies=new Set<string>();
   return Array.isArray(input) && input.every((r:Entry)=>{
     if(!r || typeof r.name!=="string" || !r.media ||
       !libraryValid({media:r.media,templates:r.template?[r.template]:[]} as Draft)) return false;
     // A single entry has one material type. Reject mixed files before
     // they reach a renderer or a restore that would choose just one key.
-    if([r.part,r.behavior,r.card,r.set,r.template].filter(v=>v!==undefined).length>1) return false;
+    if([r.part,r.behavior,r.strategy,r.card,r.set,r.template].filter(v=>v!==undefined).length>1) return false;
     if((r.previousSet!==undefined && !r.set)||(r.previousPart!==undefined && !r.part))return false;
+    if(r.strategy!==undefined){
+      if(!validStrategyEntry(r)||strategies.has(r.strategy.id))return false;
+      strategies.add(r.strategy.id);
+      return true;
+    }
     if(r.behavior!==undefined){
       if(!r.name.trim()||!validBehavior(r.behavior,r.media)||behaviors.has(r.behavior.id))return false;
       behaviors.add(r.behavior.id);

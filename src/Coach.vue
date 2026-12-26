@@ -192,6 +192,7 @@ const tip = computed<Tip>(() => {
       "的「视觉排版」改卡面。相同的牌只需调整制作数量。";
   if (t === 11 && d.sequence)
     text = props.section===2 ? "轮到谁就由谁选择行动。按钮不可用时，先看缺少的牌或资源。"
+      : props.section===4 ? "先跑一组，看看换座后谁更常赢。点「看决策」可逐步核对每个玩家的选择。"
       : props.section===3 ? "先用少量对局找出卡住的阶段，调整规则后沿用同一种子复测。"
       : props.section===1 && d.sequence.resources.length ? "起始手牌是每人发几张，上限是最多持有几张。全桌共享的资源可设置共同失败条件。"
       : !d.sequence.resources.length ? "先添加资源，例如每人持有的金币或全桌共用的水位。"

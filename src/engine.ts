@@ -1,3 +1,4 @@
+import { makeChooser, type Strategy, type Decision } from "./strategy.ts";
 import type { Draft, Piece } from "./model.ts";
 import { cardCount, currentSetup, openingHand, startCoins } from "./setup.ts";
 
@@ -515,6 +516,8 @@ export type Obstruction = {
 export type ActionCheck = { label: string; detail: string; ok: boolean };
 // Only the on-demand inspector asks for this data. Survey runs keep their fast path.
 export type Inspection = {
+  legal?: (phase: number, actor: number, allowed: readonly number[]) => void;
+  decision?: (decision: Decision) => void;
   visit?: (round: number, phase: number, actor: number, choice: number) => void;
   checks?: ActionCheck[][];
   lastOnly?: boolean;
@@ -523,7 +526,7 @@ export function simulate(
   c: Scenario,
   seed: number,
   choices: number[],
-  policy?: Policy,
+  policy?: Policy | readonly Strategy[],
   bonus?: number[],
   obstacles?: Map<string, Obstruction>,
   inspection?: Inspection,
@@ -682,6 +685,11 @@ export function simulate(
     visits = [...forced];
   checkFloor(false);
   locked();
+  const choose = policy && typeof policy !== "string" ? makeChooser(
+    { phases: c.phases, resources: c.resources, players: c.players }, policy, seed, indexes, triggers,
+    i => slots[i][c.resources[i].shared ? 0 : actor()],
+    inspection?.decision,
+  ) : undefined;
   let strategy = Math.imul(seed, 2654435761) >>> 0;
   for (let step = 0; step < (policy ? 4096 : choices.length); step++) {
     if (done && policy) break;
@@ -689,13 +697,18 @@ export function simulate(
     let choice = choices[step];
     if (policy && phase) {
       const allowed = phase.moves.flatMap((v, i) => (reason(v) ? [] : [i]));
-      strategy = (Math.imul(strategy, 1664525) + 1013904223) >>> 0;
-      choice =
-        allowed[
-          policy === "priority"
-            ? 0
-            : Math.floor((strategy / 4294967296) * allowed.length)
-        ] ?? -1;
+      if (choose) choice = choose(step, round, phaseIndex, actor(), allowed);
+      else {
+        // Preserve the historical survey's seed stream and tie-breaking.
+        strategy = (Math.imul(strategy, 1664525) + 1013904223) >>> 0;
+        choice =
+          allowed[
+            policy === "priority"
+              ? 0
+              : Math.floor((strategy / 4294967296) * allowed.length)
+          ] ?? -1;
+      }
+      inspection?.legal?.(phaseIndex, actor(), allowed);
       if (choice === -1) recordBlock();
     }
     path.push(choice);

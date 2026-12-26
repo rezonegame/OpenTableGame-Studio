@@ -1,3 +1,4 @@
+import { validArena, type Arena } from "./arena.ts";
 import { validStudy, type Goal, type Decision } from "./study.ts";
 import { validForms, type Form, type ResponseRecord } from "./questionnaire.ts";
 import { validTraceEvidence, type TraceEvidence } from "./traceEvidence.ts";
@@ -72,6 +73,7 @@ export type Piece = {
 };
 export type Draft = Design & {
   sequence?: Sequence;
+  arena?: Arena;
   runs?: Run[];
   project?: { id: string; name: string; source?: string };
   ink?: Stroke[];
@@ -227,7 +229,7 @@ export function validateDraft(d: any, local = false): Draft {
   const num = (v: any) => Number.isSafeInteger(v) && v > 0 && v <= 9999;
   if (
     !d ||
-    !validSequence(d.sequence) ||
+    !validSequence(d.sequence) || !validArena(d.arena) ||
     !validDesign(d) ||
     !validRuns(d.runs) ||
     !validPress(d.press) ||

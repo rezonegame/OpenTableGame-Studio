@@ -244,7 +244,7 @@ const destination=ref<{anchor:string}>();
 function fromGuide(i:number,anchor?:string){
   guideOpen.value=false;
   if(anchor==="assets"){showLibrary();return}
-  if(anchor==="parts"||anchor==="behavior"){showSpecialty(anchor);return}
+  if(anchor==="parts"||anchor==="behavior"||anchor==="strategy"){showSpecialty(anchor);return}
   if(anchor==="experiment"){experiment();return}
   if(anchor==="sets"){showSets();return}
   if(anchor==="idea"){ideaFromSelection();return}
@@ -263,7 +263,7 @@ function startTask(tool:number){
 function convertFirst(){ fromObject(doc.value?.items[0]); }
 function showDirectory(){drawer.value="";menu.value?.show()}
 const AssetDesk = defineAsyncComponent(()=>import("./AssetDesk.vue"));
-type Specialty="parts"|"behavior";
+type Specialty="parts"|"behavior"|"strategy";
 const assetDesk=ref<{id:string;file?:File;temp?:Draft;sets?:string[];category?:Specialty;focusId?:string;collect?:boolean}>();
 const atlasEditor=ref<{locate(id:string):void}>();
 const sequenceEditor=ref<{locateBehavior(id:string):void}>();
@@ -307,7 +307,10 @@ async function applySpecialty(category:Specialty,message:string,id?:string){
     if(d.tool!==tool)go(tool);
   }
   closeLibrary();
-  if(id){
+  if(category==="strategy") {
+    targetMove.value=undefined;
+    destination.value={anchor:"arena:"+(id??"0")};
+  }else if(id){
     if(parts)tileId.value=id;
     else {
       const [stage,action]=id.split(":").map(Number);
@@ -1419,6 +1422,8 @@ async function load(e: Event) {
       importFile.value=file;
       if(data.format==="otgs.archive/1") backupOpen.value=true;
       else projects.value=true;
+    } else if(data?.format==="otgs.strategy/1"){
+      showSpecialty("strategy",undefined,file);
     } else if(data?.format==="otgs.part/1" || data?.format==="otgs.behavior/1"){
       showSpecialty(data.format==="otgs.part/1"?"parts":"behavior",undefined,file);
     } else if(data?.format==="otgs.card-set/1"){
@@ -2150,8 +2155,8 @@ const dockStyle = computed(() => professional.value ?
           导出 Markdown
         </button>
       </div>
-      <TrialPath v-if="[9,3,10,5].includes(doc.tool)" :d="doc" @go="go" @locate="locate" />
-      <SequencePanel ref="sequenceEditor" @assets="id=>showSpecialty('behavior',id)" @experiment="experiment" @transfer="(title,text)=>conversion={label:'来自机制编排 · '+title,title,text,to:'新增卡牌'}" @section="sequenceTab=$event" @compare="compareOpen=true"
+      <TrialPath @arena="fromGuide(11,'arena')" v-if="[9,3,10,5].includes(doc.tool)" :d="doc" @go="go" @locate="locate" />
+      <SequencePanel ref="sequenceEditor" @strategy="(seat,collect)=>showSpecialty('strategy',String(seat),undefined,collect)" @assets="id=>showSpecialty('behavior',id)" @experiment="experiment" @transfer="(title,text)=>conversion={label:'来自机制编排 · '+title,title,text,to:'新增卡牌'}" @section="sequenceTab=$event" @compare="compareOpen=true"
         v-if="doc.tool === 11" @checkpoint="journal()" @write-rules="(index)=>{writtenIndex=index;ruleMode=0;go(2)}"
         :target="targetMove" :destination="destination"
         :d="doc"

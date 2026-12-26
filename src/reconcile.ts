@@ -2,7 +2,7 @@ import type { Draft } from "./model.ts";
 
 type Row = Record<string, unknown>;
 const same=(a:unknown,b:unknown)=>JSON.stringify(a)===JSON.stringify(b);
-const labels:Record<string,string>={title:"名称",text:"正文",rules:"规则",n:"数量",countLink:"张数公式",price:"价格",layout:"排版",setup:"开局",sequence:"机制编排",atlas:"版图",items:"设计对象",variables:"变量",value:"数值",plays:"试玩记录",goals:"设计目标",decisions:"修改决策",sessions:"试玩场次",forms:"离线问卷",links:"连线"};
+const labels:Record<string,string>={title:"名称",text:"正文",rules:"规则",n:"数量",countLink:"张数公式",price:"价格",layout:"排版",setup:"开局",sequence:"机制编排",arena:"自动试玩",atlas:"版图",items:"设计对象",variables:"变量",value:"数值",plays:"试玩记录",goals:"设计目标",decisions:"修改决策",sessions:"试玩场次",forms:"离线问卷",links:"连线"};
 export type Difference={field:string;mine:string;other:string;conflict:boolean};
 function describe(value:unknown){
   if(value===undefined)return "无";

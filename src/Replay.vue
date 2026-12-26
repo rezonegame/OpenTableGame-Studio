@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { computed, nextTick, onMounted, ref, shallowRef, watch } from "vue";
+import type { Sample } from "./arenaReport";
 import type { Draft } from "./model";
 import TraceEvidence from "./TraceEvidence.vue";
 import { captureStep, traceRecord, linkedPrice, type TraceEvidence as Evidence } from "./traceEvidence";
@@ -7,7 +8,7 @@ import type { Scenario, Sequence } from "./engine";
 import { delta, forkRoute, frameAt, openRoute, trial, type Route } from "./replay";
 
 type Mode="review"|"check";
-const props=defineProps<{ d:Draft; s:Sequence; c:Scenario; initial:Mode }>();
+const props=defineProps<{ d:Draft; s:Sequence; c:Scenario; initial:Mode; sample?:Sample }>();
 const emit=defineEmits<{close:[];fork:[name:string];act:[choice:number];checkpoint:[]}>();
 const dialog=ref<HTMLDialogElement>(), body=ref<HTMLElement>();
 const selected=ref(-1), position=ref(0), choice=ref(0), mode=ref<Mode>(props.initial);
@@ -19,7 +20,8 @@ const frame=computed(()=>route.value && frameAt(route.value,position.value));
 const game=computed(()=>frame.value?.game);
 const row=computed(()=>route.value?.steps[position.value]);
 const phase=computed(()=>game.value ? c.value!.phases[game.value.phaseIndex] : undefined);
-const recorded=computed(()=>selected.value!==-1);
+const recorded=computed(()=>selected.value!==-1 || !!props.sample);
+const agent=computed(()=>props.sample?.decisions[position.value-1]);
 const archived=computed(()=>route.value?.trace.key!==JSON.stringify(props.c));
 const current=computed(()=>!recorded.value && !archived.value && position.value===end.value);
 const past=computed(()=>!recorded.value && !archived.value && position.value<end.value);
@@ -60,7 +62,9 @@ function open(index:number, next:Mode){
     if(!t)throw Error("未找到这条推演路线。");
     route.value=openRoute(t);
     selected.value=index;
-    goto(end.value,next);
+    const meaningful=props.sample?.decisions.findIndex(v=>v.options.length>1)??-1;
+    const played=props.sample?.decisions.findIndex(v=>v.choice>=0 && !c.value!.phases[v.phase].bid && c.value!.phases[v.phase].moves.length>1)??-1;
+    goto(props.sample?Math.min(end.value,meaningful>=0?meaningful+1:played>=0?played+1:1):end.value,next);
   }catch(e){route.value=undefined;error.value=String(e instanceof Error?e.message:e)}
 }
 function scrollTop(){
@@ -94,7 +98,7 @@ function apply(){
 }
 const candidate=shallowRef<Evidence>(), saveError=ref(""), saved=ref("");
 const privateSample=computed(()=>mode.value==="check" && (handSensitive.value || phase.value?.bid || phase.value?.moves[choice.value]?.play));
-const captureAllowed=computed(()=>!game.value?.submitted && (mode.value==="review"
+const captureAllowed=computed(()=>!props.sample && !game.value?.submitted && (mode.value==="review"
   ? position.value>0
   : !!example.value && !privateSample.value && position.value<4096));
 function collect(){
@@ -142,7 +146,8 @@ onMounted(()=>{
           <input aria-label="跳至第几步" type="range" :min="0" :max="end" :value="position" :disabled="!end" @input="goto(Number(($event.target as HTMLInputElement).value))"/>
         </div>
         <button :disabled="position===end" @click="goto(position+1)">下一步</button>
-        <button v-if="!recorded" :disabled="position===end" @click="goto(end)">回到当前</button>
+        <button v-if="sample" :disabled="position===end" @click="goto(end)">看结局</button>
+        <button v-else-if="!recorded" :disabled="position===end" @click="goto(end)">回到当前</button>
         <button v-else @click="open(-1,'review')">回到当前</button>
       </div>
       <div class="repBody" ref="body">
@@ -153,13 +158,25 @@ onMounted(()=>{
           </button>
         </div>
         <div class="repDetail">
-          <p v-if="archived || recorded" class="repHint">{{archived?'沿用当时的规则和开局，只读回放。':'正在查看已存路线，当前推演不变。'}} · 洗牌编号 {{route.trace.seed}}</p>
+          <p v-if="sample" class="repHint">{{sample.label}} · 只读样本。回放中的玩家编号代表座位。<br/>{{sample.order.map((p,i)=>(i+1)+' 号座 → P'+(p+1)).join('　')}}</p>
+          <p v-else-if="archived || recorded" class="repHint">{{archived?'沿用当时的规则和开局，只读回放。':'正在查看已存路线，当前推演不变。'}} · 洗牌编号 {{route.trace.seed}}</p>
           <button v-if="captureAllowed && !confirm" class="repSave" :disabled="!!collected" @click="collect">
             {{collected?"已存入试玩记录":"存为模拟证据"}}
           </button>
           <template v-if="mode==='review'">
             <small>{{position?'第 '+row.round+' 轮 · '+c.phases[row.phase].name:'开局配置 · '+c.profile}}{{position&&row.actor>=0?' · 玩家 '+(row.actor+1):''}}</small>
             <h2>{{row.label}}</h2>
+            <div v-if="sample && agent" class="repLead rationale">
+              <b>P{{sample.order[agent.actor]+1}} · {{agent.strategy}}</b>
+              <span>{{agent.reason}}</span>
+              <details v-if="agent.options.length>1">
+                <summary>比较 {{agent.options.length}} 个合法选项</summary>
+                <p v-for="o in agent.options" :key="o.action">
+                  <b>{{agent.choice===o.action?'已选 · ':''}}{{c.phases[agent.phase].moves[o.action].name}}</b>
+                  <br/>{{o.reason}}{{o.reason.includes('×')?' = '+o.score:''}}
+                </p>
+              </details>
+            </div>
             <p v-if="position && game.log.length" class="repLine">{{game.log.at(-1)}}</p>
             <p v-else-if="game.submitted">已有 {{game.submitted}} 人提交，全部提交后揭示结果。</p>
             <p v-else>{{c.players}} 人 · {{c.rounds}} 轮{{c.hand?' · 每人起手 '+c.hand.start+' 张':''}}</p>
@@ -227,13 +244,15 @@ onMounted(()=>{
         <template v-else>
           <button v-if="past" @click="confirm=true">从此步继续</button>
           <button v-if="canTest" class="primary" @click="goto(position,'check')">验证下一步</button>
-          <button v-else class="primary" @click="emit('close')">返回推演</button>
+          <button v-else class="primary" @click="emit('close')">{{sample?'返回分析':'返回推演'}}</button>
         </template>
       </div>
     </template>
   </dialog>
 </template>
 <style scoped>
+.rationale summary{display:flex;min-height:44px;align-items:center;cursor:pointer;text-decoration:underline}
+.rationale p{margin:6px 0;padding-top:6px;border-top:1px solid #bcdbd1}
 #app .replay {
   width:min(862px,95vw);height:min(670px,91dvh);padding:0;color:var(--ink);
   overflow:hidden;border:1px solid var(--line);border-radius:14px;

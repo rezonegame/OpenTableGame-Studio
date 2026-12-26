@@ -2,7 +2,7 @@
 import {computed} from "vue";
 import type {Draft,Piece} from "./model";
 const props=defineProps<{d:Draft}>();
-const emit=defineEmits<{go:[id:number];locate:[p:Piece]}>();
+const emit=defineEmits<{arena:[];go:[id:number];locate:[p:Piece]}>();
 const steps=[
   [9,"设计方法"],[3,"设计实验室"],[10,"虚拟桌面"],[5,"试玩记录"]
 ] as const;
@@ -35,6 +35,7 @@ function jump(id:string){
         <button @click="jump('labFlow')">资源收支</button>
         <button @click="jump('odds')">起手概率</button>
         <button @click="emit('go',11)">机制编排</button>
+        <button @click="emit('arena')">自动试玩</button>
       </div>
       <small>先算出预期，再到桌面试摆或记录真人反馈。只有主动带入的结果才会追加到试玩草稿。</small>
     </template>

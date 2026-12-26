@@ -29,9 +29,11 @@ const props = defineProps<{
   destination?: {anchor:string};
   target?: { stage: number; action: number };
 }>();
+const Arena=defineAsyncComponent(()=>import("./Arena.vue"));
+const seat=ref(0);
 const Replay=defineAsyncComponent(()=>import("./Replay.vue"));
 const inspector=ref<"review"|"check">();
-const emit = defineEmits<{ assets:[origin?:string];experiment:[stage:number,action:number];transfer:[string,string];section:[number]; compare:[]; go: [number]; checkpoint: []; writeRules: [number] }>();
+const emit = defineEmits<{ strategy:[seat:number,collect:boolean]; assets:[origin?:string];experiment:[stage:number,action:number];transfer:[string,string];section:[number]; compare:[]; go: [number]; checkpoint: []; writeRules: [number] }>();
 const s = computed(() => props.d.sequence),
   c = computed(() => s.value && scenario(props.d, s.value));
 const errors = computed(() => (c.value ? concerns(c.value) : []));
@@ -81,6 +83,12 @@ function assets(){
 function route(){
  const key=pendingGuide.value;
  if(!s.value || !key)return;
+ if(key==="arena" || key.startsWith("arena:")){
+   seat.value=Number(key.split(":")[1])||0;
+   tab.value=4;
+   locate("play");
+   return;
+ }
  tab.value=key==="moves"?0:key==="play"?2:1;
  locate(key==="discard"&&!c.value?.piles.length?"hand":key);
 }
@@ -362,7 +370,7 @@ async function report() {
       </div>
     </section>
     <template v-else-if="c">
-      <div class="context">
+      <div v-if="tab!==4" class="context">
         <div class="mechanismSummary">
           <strong>{{ c.players }} 人 · {{ s.rounds }} 轮</strong>
           <span>{{ s.phases.length }} 阶段 · {{ s.resources.length }} 资源</span>
@@ -379,7 +387,7 @@ async function report() {
           写入规则
         </button>
       </div>
-      <small class="ruleHint">关联流程会随机制更新，写入规则会保留当前文字。两种方式都能先预览再选择章节。</small>
+      <small v-if="tab!==4" class="ruleHint">关联流程会随机制更新，写入规则会保留当前文字。两种方式都能先预览再选择章节。</small>
       <dialog ref="rulesDialog" class="copyDialog" aria-label="写入规则" @close="copyPreview = ''">
         <div class="actions copyHeading">
           <h2>{{live?"关联流程":"写入规则"}}</h2>
@@ -403,6 +411,7 @@ async function report() {
             '资源与胜负',
             '回合推演',
             '批量试算',
+            '自动试玩',
           ]"
           :key="i"
           :data-guide="i===2?'simulation':undefined"
@@ -766,6 +775,8 @@ async function report() {
           </button>
         </section>
       </template>
+      <Arena v-else-if="tab===4" :d="d" :c="c" :seat="seat" :key="d.id"
+        @strategy="(i,collect)=>emit('strategy',i,collect)" @checkpoint="emit('checkpoint')" @go="emit('go',$event)" />
       <Survey
         v-else-if="tab === 3"
         :d="d"

@@ -143,7 +143,8 @@ export function restorePlan(
     assets = new Map<string, string>(),
     sets = new Map<string, string>(),
     parts = new Map<string, string>(),
-    behaviors = new Map<string, string>();
+    behaviors = new Map<string, string>(),
+    strategies = new Map<string, string>();
   function id(map: Map<string, string>, key: string) {
     if (!map.has(key)) map.set(key, makeId());
     return map.get(key)!;
@@ -181,6 +182,7 @@ export function restorePlan(
   const occupied = new Set(next.library.flatMap(r=>r.card?[r.card.id]:[]));
   const occupiedSets = new Set(next.library.flatMap(r=>r.set?[r.set.id]:[]));
   const occupiedParts = new Set(next.library.flatMap(r=>r.part?[r.part.id]:[]));
+  const occupiedStrategies = new Set(next.library.flatMap(r=>r.strategy?[r.strategy.id]:[]));
   const occupiedBehaviors = new Set(next.library.flatMap(r=>r.behavior?[r.behavior.id]:[]));
   const restored = new Set(a.rows.map(r=>r.doc.id));
   for (const entry of incoming.library) {
@@ -218,6 +220,15 @@ export function restorePlan(
         if(r.previousPart)r.previousPart.part.id=r.part.id;
       }
       occupiedParts.add(r.part.id);
+    } else if (r.strategy) {
+      const source=r.strategy.source;
+      if(restored.has(source.doc))source.doc=id(docs,source.doc);
+      if(known.has(JSON.stringify(r)))continue;
+      if(occupiedStrategies.has(r.strategy.id)){
+        conflicts.push("策略已另存 · "+r.name);
+        r.strategy.id=id(strategies,r.strategy.id);
+      }
+      occupiedStrategies.add(r.strategy.id);
     } else if (r.behavior) {
       const source=r.behavior.source;
       if(restored.has(source.doc))source.doc=id(docs,source.doc);

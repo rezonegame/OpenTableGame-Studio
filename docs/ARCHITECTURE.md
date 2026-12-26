@@ -1,5 +1,12 @@
 # 技术实施与数据迁移
 
+## 1.7.0 实现位置
+
+- [strategy.ts](../src/strategy.ts) 在现有 [engine.ts](../src/engine.ts) 合法行动上实现可复现的玩家选择。每个座位使用自己的随机序列，原有手动路线和旧策略保持原算法。决策只接收当前玩家可用的信息。
+- [arena.ts](../src/arena.ts) 校验 v1 作品上的可选 arena。人数减少时保留非活跃位置。对照组只修改场景副本。[strategyAsset.ts](../src/strategyAsset.ts) 使用 otgs.strategy/1，按名称核对行动与资源。预览和写入之间若原稿变化则要求重试。
+- [balance.ts](../src/balance.ts) 对每个编号整组换座，按策略槽位和座位分别汇总。后台任务按需启动，失败时按单局让出主线程。修改输入、取消与离开会停止旧任务，未完成的组不写入历史。
+- [arenaReport.ts](../src/arenaReport.ts) 重算样本、核对选择并脱敏，复用只读局内回放。仅确认后把摘要写入 simulation 类型记录，不登记真人场次。详见[两端操作测试](../tests/arena170.py)与[跨游戏映射](../tests/strategyAsset170.py)。
+
 ## 1.6.0 实现位置
 
 - [study.ts](../src/study.ts) 在 v1 作品内用可选字段关联目标、场次、观察、决策和复测。保留历史标准，未计数与零次不同。旧稿可以不含这些字段，不靠相同时间或标题猜测归属。加载时校验标识、跨目标引用、基线与复测关系。

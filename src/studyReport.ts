@@ -7,7 +7,7 @@ import type { Draft } from "./model.ts";
 
 // Untrusted player replies and imported titles must never become active HTML,
 // Markdown images or links. Only fixed strings below introduce formatting.
-function literal(text:string){
+export function literal(text:string){
   return text.replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;")
     .replace(/[\\`*_\[\]~|#!]/g,"\\$&")
     .replace(/:\/\//g,"&#58;//")

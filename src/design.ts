@@ -18,6 +18,14 @@ export type Table = { players?: number; w: number; h: number; objects: Zone[] };
 export type Chapter = { name: string; body: string; players: number };
 export type Term = { name: string; meaning: string };
 export type Session = {
+  id?: string;
+  goalId?: string;
+  goalTitle?: string;
+  test?: import("./study.ts").Goal;
+  decisionId?: string;
+  edition?: string;
+  measure?: number;
+  batchIds?: string[];
   issueId?: string;
   issueTitle?: string;
   title: string;

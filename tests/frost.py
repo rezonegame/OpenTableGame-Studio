@@ -120,6 +120,10 @@ def check(p,tag,save=None,baseline=False):
             row.get_by_label("变化",exact=True).fill(n)
         hit("对照试算 · 写入前后各 100 局",modal)
         modal.locator(".compare").wait_for(timeout=20000)
+        # Profile comparisons use dispersed seeds since 1.5. Check that the
+        # visible, deterministic A/B result is exactly the one retained.
+        rates=modal.locator(".compare strong").inner_text().strip()
+        assert rates=="31.1% → 28.0%",rates
         print(tag,"A/B",modal.locator(".compare").inner_text()[:190],flush=True)
         modal.locator(".compare").scroll_into_view_if_needed()
         modal.get_by_label("确认写入时将对照结果存入试玩记录").check()
@@ -180,7 +184,7 @@ def check(p,tag,save=None,baseline=False):
         print(tag,len(choices),choices.count("徒步救援"),p.locator(".seq .round").inner_text()[:100],flush=True)
         doc=json.loads(export("导出 JSON","final.json").read_bytes())
         assert len(doc["sequence"]["run"]["choices"])==len(choices)>0
-        assert any("32.9% → 29.2%" in v["text"] and v["issueId"]==doc["items"][-1]["id"] for v in doc["plays"])
+        assert any(rates in v["text"] and v["issueId"]==doc["items"][-1]["id"] for v in doc["plays"])
         assert len(doc["runs"])==4 and doc["runs"][0]["rows"][0]["printed"]==6
         assert all(r["done"] for r in doc["runs"])
         assert len(doc["sessions"])==2 and len(doc["sessions"][0]["batches"])==3

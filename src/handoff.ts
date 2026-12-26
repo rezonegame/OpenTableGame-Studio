@@ -71,6 +71,7 @@ export function tableSnapshot(d: Draft, selection?: Zone) {
   ].filter(Boolean).join(" · ");
   return {
     ...selectedIssue(d),
+    ...(d.goalId?{goalId:d.goalId,goalTitle:d.goals?.find(g=>g.id===d.goalId)?.title}:{}),
     price: d.price,
     configuration: summary,
   };

@@ -1,3 +1,6 @@
+import { validStudy, type Goal, type Decision } from "./study.ts";
+import { validForms, type Form, type ResponseRecord } from "./questionnaire.ts";
+import { validTraceEvidence, type TraceEvidence } from "./traceEvidence.ts";
 import { validSequence, type Sequence } from "./engine.ts";
 import { validSetLink, type SetLink } from "./cardSet.ts";
 import { validCardLink, type CardLink } from "./cardAsset.ts";
@@ -82,6 +85,12 @@ export type Draft = Design & {
   methodDraft?: Method;
   methods?: Method[];
   playIssue?: string;
+  goals?: Goal[];
+  goalId?: string;
+  decisions?: Decision[];
+  forms?: Form[];
+  playKind?: "quote" | "note" | "plan";
+  playRole?: string;
   assets?: string[];
   templates?: Template[];
   media?: Record<string, string>;
@@ -107,12 +116,20 @@ export type Draft = Design & {
   playTag?: string;
   playRound?: number;
   tableMemo?: {
-    snapshot:{configuration:string;price:number;issueId?:string;issueTitle?:string};
+    snapshot:{configuration:string;price:number;goalId?:string;goalTitle?:string;issueId?:string;issueTitle?:string};
     text:string; tag:string; round:number;
   };
   setup?: Setup;
   tokenMade?: Draft["made"];
   plays: {
+    id?: string;
+    sessionId?: string;
+    goalId?: string;
+    goalTitle?: string;
+    response?: ResponseRecord;
+    trace?: TraceEvidence;
+    kind?: "quote" | "note" | "plan";
+    role?: string;
     tag?: string;
     round?: number;
     source?: "table" | "note" | "session" | "simulation";
@@ -286,6 +303,7 @@ export function validateDraft(d: any, local = false): Draft {
       (p: any) =>
         p &&
         typeof p.text === "string" &&
+        (p.trace===undefined || p.source==="simulation" && validTraceEvidence(p.trace)) &&
         (p.tag===undefined || typeof p.tag==="string") &&
         (p.source===undefined || ["note","table","session","simulation"].includes(p.source)) &&
         (p.round===undefined || p.round===0 || Number.isSafeInteger(p.round) && p.round>0) &&
@@ -296,7 +314,7 @@ export function validateDraft(d: any, local = false): Draft {
           typeof p.configuration === "string") &&
         typeof p.date === "number" &&
         num(p.price),
-    )
+    ) || !validStudy(d) || !validForms(d)
   )
     throw Error("无法读取此文档");
   const ids = new Set();

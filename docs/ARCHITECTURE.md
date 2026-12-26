@@ -1,5 +1,12 @@
 # 技术实施与数据迁移
 
+## 1.6.0 实现位置
+
+- [study.ts](../src/study.ts) 在 v1 作品内用可选字段关联目标、场次、观察、决策和复测。保留历史标准，未计数与零次不同。旧稿可以不含这些字段，不靠相同时间或标题猜测归属。加载时校验标识、跨目标引用、基线与复测关系。
+- [target160.ts](../src/target160.ts) 局部保留原稿和拟改内容。确认前重新核对关联片段和影响，已有制作批次不自动完成。[trialLog.ts](../src/trialLog.ts) 保存当局配置、批次和收尾笔记。
+- [questionnaire.ts](../src/questionnaire.ts) 生成独立 HTML。问卷定义保留在原稿，回执 `otgs.reply/1` 按问卷号解析、按随机回执号排重。回执用既有 note 来源加 response 数据，模拟步骤用 simulation 加 [traceEvidence.ts](../src/traceEvidence.ts) 公开摘要。
+- [studyReport.ts](../src/studyReport.ts) 为导出分配可读编号，保留各类证据和判断依据。[study160.py](../tests/study160.py) 与 [问卷](../tests/questionnaire160.py)、[回放](../tests/trace160.py) 演练覆盖断网填写、写入、撤销、重开和导出。
+
 ## 1.5.0 实现位置
 
 - [partAsset.ts](../src/partAsset.ts) 和 [behaviorAsset.ts](../src/behaviorAsset.ts) 分别处理 `otgs.part/1`、`otgs.behavior/1`。用类型专属校验和隔离的预览稿解析依赖，确认后一次写入。配件保留引用、局部覆盖和上版快照。行为按个人或共享作用域显式映射，写成独立的推演配置。

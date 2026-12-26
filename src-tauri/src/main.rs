@@ -164,10 +164,13 @@ async fn export_file(
         "md" => "md",
         "csv" => "csv",
         "png" => "png",
+        "html" => "html",
         _ => return Err("unsupported format".into()),
     };
     let name = if archive.is_some() {
         "Studio.archive.json".to_owned()
+    } else if ext == "html" {
+        "studio-feedback.html".to_owned()
     } else {
         format!("studio.{ext}")
     };

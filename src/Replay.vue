@@ -1,10 +1,13 @@
 <script setup lang="ts">
-import { computed, nextTick, onMounted, ref, shallowRef } from "vue";
+import { computed, nextTick, onMounted, ref, shallowRef, watch } from "vue";
+import type { Draft } from "./model";
+import TraceEvidence from "./TraceEvidence.vue";
+import { captureStep, traceRecord, linkedPrice, type TraceEvidence as Evidence } from "./traceEvidence";
 import type { Scenario, Sequence } from "./engine";
 import { delta, forkRoute, frameAt, openRoute, trial, type Route } from "./replay";
 
 type Mode="review"|"check";
-const props=defineProps<{ s:Sequence; c:Scenario; initial:Mode }>();
+const props=defineProps<{ d:Draft; s:Sequence; c:Scenario; initial:Mode }>();
 const emit=defineEmits<{close:[];fork:[name:string];act:[choice:number];checkpoint:[]}>();
 const dialog=ref<HTMLDialogElement>(), body=ref<HTMLElement>();
 const selected=ref(-1), position=ref(0), choice=ref(0), mode=ref<Mode>(props.initial);
@@ -89,6 +92,31 @@ function apply(){
   }
   emit("act",choice.value);
 }
+const candidate=shallowRef<Evidence>(), saveError=ref(""), saved=ref("");
+const privateSample=computed(()=>mode.value==="check" && (handSensitive.value || phase.value?.bid || phase.value?.moves[choice.value]?.play));
+const captureAllowed=computed(()=>!game.value?.submitted && (mode.value==="review"
+  ? position.value>0
+  : !!example.value && !privateSample.value && position.value<4096));
+function collect(){
+  if(!route.value || !captureAllowed.value)return;
+  try {
+    saveError.value="";
+    candidate.value=captureStep(route.value,position.value,mode.value==="check"?choice.value:undefined);
+  }catch(e){error.value=e instanceof Error?e.message:String(e)}
+}
+function save(goal:string){
+  if(!candidate.value || !route.value)return;
+  try{
+    const record=traceRecord(props.d,candidate.value,goal,linkedPrice(route.value.scenario)??props.d.price);
+    emit("checkpoint");
+    props.d.plays.unshift(record);
+    emit("checkpoint");
+    candidate.value=undefined;
+    saved.value=record.id!;
+  }catch(e){saveError.value=e instanceof Error?e.message:String(e)}
+}
+watch([choice,position,mode,selected],()=>{saved.value=""});
+const collected=computed(()=>saved.value && props.d.plays.some(v=>v.id===saved.value));
 onMounted(()=>{
   open(-1,props.initial);
   dialog.value?.showModal();
@@ -126,6 +154,9 @@ onMounted(()=>{
         </div>
         <div class="repDetail">
           <p v-if="archived || recorded" class="repHint">{{archived?'沿用当时的规则和开局，只读回放。':'正在查看已存路线，当前推演不变。'}} · 洗牌编号 {{route.trace.seed}}</p>
+          <button v-if="captureAllowed && !confirm" class="repSave" :disabled="!!collected" @click="collect">
+            {{collected?"已存入试玩记录":"存为模拟证据"}}
+          </button>
           <template v-if="mode==='review'">
             <small>{{position?'第 '+row.round+' 轮 · '+c.phases[row.phase].name:'开局配置 · '+c.profile}}{{position&&row.actor>=0?' · 玩家 '+(row.actor+1):''}}</small>
             <h2>{{row.label}}</h2>
@@ -178,8 +209,10 @@ onMounted(()=>{
             <span v-for="(score,i) in game.scores" :key="i">玩家 {{i+1}} 得分 <b>{{score}}</b></span>
             <span v-for="p in game.piles" :key="p.name">{{p.name}} · 余 {{p.left}} 张 · 弃 {{p.discarded}} 张</span>
           </div>
+          <small v-if="!captureAllowed && (privateSample || game.submitted)">涉及手牌或暗标时，请在行动公开后从回放保存证据。</small>
         </div>
       </div>
+      <TraceEvidence v-if="candidate" :value="candidate" :draft="d" :error="saveError" @save="save" @close="candidate=undefined"/>
       <div class="repFoot" v-if="confirm">
         <p>原局会保留在「推演分支」。本局将从第 {{position}} 步继续，之后的行动和裁定只保留在原局。</p>
         <button @click="confirm=false">取消</button>
@@ -232,6 +265,8 @@ onMounted(()=>{
 #app .repHistory button[aria-pressed=true] {background:#dcefE9;color:#0e513e;box-shadow:inset 3px 0 var(--green)}
 .repHistory button :is(small,b){display:block;overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
 .repDetail {min-width:0;padding:18px 22px}
+#app .repDetail .repSave{float:right;margin:0 0 5px 8px;font-size:13px;padding-inline:9px}
+.repDetail :is(.repLine,.repPick,.repHint){clear:both}
 .repLine {color:#4b625e}
 .repHint {background:#fef5e8;padding:10px;border-radius:8px;color:#70400f}
 #app .repPick {font-weight:600;margin:4px 0 8px}

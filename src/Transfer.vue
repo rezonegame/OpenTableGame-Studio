@@ -88,12 +88,13 @@ function submit() {
     const { issueId, issueTitle } = props.source;
     const text = [
       "行动试算 · " + stage.value?.name + " / " + form.title,
-      "原版 → 草案 · 各 100 局 · 随机行动 · 种子 42",
+      "原版 → 草案 · 各 100 局 · 随机行动 · 分散取样 · 起始种子 42",
       "无可用行动（含可跳过阶段） " + pair[0].rate + " → " + pair[1].rate,
       ...pair.map((r,i) => (i ? "草案" : "原版") + " · 共同失败 " + r.failed + " 局 · 必做阶段卡住 " + r.stalled + " 局 · " + r.detail),
       "试算只用于发现问题，仍需真人试玩。",
     ].join("\n");
-    const entry = { source:"simulation" as const,tag:"行动试算",date:Date.now(), configuration:pair[0].name, price:props.d.price, text, issueId, issueTitle };
+    const goal=props.d.goals?.find(g=>g.id===(props.source.feedback?.goalId??props.d.goalId));
+    const entry = { id:crypto.randomUUID(),goalId:goal?.id,goalTitle:goal?.title,source:"simulation" as const,tag:"行动试算",date:Date.now(), configuration:pair[0].name, price:props.d.price, text, issueId, issueTitle };
     emit("accept", { ...plan, patch: { ...plan.patch, plays:[entry, ...props.d.plays] } });
     return;
   }
@@ -299,7 +300,7 @@ const copy = computed(() => form.to === "新增卡牌" || form.to === "新增板
                 停止试算 · {{ progress }} / 200
               </button>
               <small
-                >当前开局方案 · 随机行动 · 起始种子
+                >当前开局方案 · 随机行动 · 分散取样 · 起始种子
                 42。不会覆盖手动推演。</small
               >
               <div v-if="scores" class="compare">

@@ -330,6 +330,7 @@ const summary = computed(() => {
 });
 function archive() {
   props.d.plays.unshift({
+    id:crypto.randomUUID(),goalId:props.d.goalId,goalTitle:props.d.goals?.find(g=>g.id===props.d.goalId)?.title,
     text: summary.value, source:"simulation",tag:"机制推演",round:game.value?.round,
     date: Date.now(),
     price: props.d.price,
@@ -781,7 +782,7 @@ async function report() {
           <button v-if="run" @click="inspector='review'">局内回放</button>
           <small>种子是洗牌用的编号。保持编号、配置和行动相同，就能重现抽牌顺序。</small>
         </div>
-        <Replay v-if="run && inspector" :s="s" :c="c" :initial="inspector"
+        <Replay v-if="run && inspector" :d="d" :s="s" :c="c" :initial="inspector"
           @checkpoint="emit('checkpoint')" @fork="continueFrom" @act="inspectAction" @close="inspector=undefined" />
         <p v-if="status" role="status" class="ruling">{{status}}</p>
         <p class="warn" v-if="changed">

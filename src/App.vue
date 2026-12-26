@@ -1017,12 +1017,6 @@ function command(n: number) {
   if (doc.value) go(n);
   else startTask(n);
 }
-function submitPlay(e:KeyboardEvent) {
-  if (!e.isComposing && (e.ctrlKey || e.metaKey) && e.key==="Enter" && doc.value) {
-    e.preventDefault();
-    recordNote(doc.value);
-  }
-}
 function showNavigation() {
   if (compactUI.value) toggleDrawer("nav");
   else if (focus.value) {
@@ -1544,24 +1538,13 @@ function made() {
   );
 }
 import TrialPath from "./TrialPath.vue";
-import FeedbackList from "./FeedbackList.vue";
-import {observationTags,activeRound} from "./trialLog";
-import Qty from "./Qty.vue";
-function showFeedback(){
-  const el=document.querySelector<HTMLElement>(".observations");
-  el?.focus({preventScroll:true});
-  el?.scrollIntoView({block:"start"});
+import type { TargetLocation } from "./target160";
+function studySource(v:TargetLocation){
+  if(v.stage!==undefined && v.action!==undefined)editMove(v.stage,v.action);
+  else if(v.id)jump(v.id);
+  else go(v.tool);
 }
-function followUp(p:Piece){
-  const d=doc.value;
-  if(!d || (d.sessions?.[0] && !d.sessions[0].end))return;
-  d.playIssue=p.id;
-  nextTick(()=>document.querySelector<HTMLTextAreaElement>('[aria-label="试玩笔记"]')?.focus());
-}
-const issueSteps = ["待验证","需调整","已解决"] as const;
 const issues = computed(() => doc.value?.items.filter((p) => p.issue) ?? []);
-const linkedIssue = (id?: string) =>
-  id ? doc.value?.items.find((p) => p.id === id) : undefined;
 function issueStatus(e: Event) {
   const next = (e.target as HTMLSelectElement).value as Piece["issue"];
   if (next) current.value!.issue = next;
@@ -1570,7 +1553,7 @@ function issueStatus(e: Event) {
     if (doc.value!.playIssue === selected.value) delete doc.value!.playIssue;
   }
 }
-import { matchingRuns, recordNote } from "./trialLog";
+import { matchingRuns } from "./trialLog";
 const readyRuns = computed(() => doc.value ? matchingRuns(doc.value) : []);
 const useKit = ref("");
 function testKit() {
@@ -2542,58 +2525,9 @@ const dockStyle = computed(() => professional.value ?
           <button v-if="readyRuns.length" @click="testKit">前往试玩核对批次 →</button>
         </p></template
       >
-      <template v-if="doc.tool === 5"
-        ><p v-if="doc.setup">{{ describe(doc.setup) }}</p>
-        <label v-if="issues.length"
-          >关联试玩问题<select
-            class="issuePick"
-            :disabled="!!doc.sessions?.[0] && !doc.sessions[0].end"
-            :value="doc.playIssue ?? ''"
-            @change="doc.playIssue = ($event.target as HTMLSelectElement).value"
-          >
-            <option value="">常规记录</option>
-            <option v-for="p in issues" :key="p.id" :value="p.id">
-              {{ p.area || "画板" }} · {{ p.title }} · {{ p.issue }}
-            </option>
-          </select></label
-        >
-        <div v-if="linkedIssue(doc.playIssue)?.issue" class="issueProgress">
-          <span>验证进度</span>
-          <button v-for="step in issueSteps" :key="step"
-            :aria-pressed="linkedIssue(doc.playIssue)?.issue === step"
-            @click="linkedIssue(doc.playIssue)!.issue = step">{{ step }}</button>
-        </div>
-        <section class="workStrip playEntry" aria-label="快速记录">
-          <div class="actions">
-            <b>试玩笔记</b>
-            <label>分类<select aria-label="记录分类" :value="doc.playTag||''" @change="doc.playTag=($event.target as HTMLSelectElement).value">
-              <option value="">一般观察</option>
-              <option v-for="tag in observationTags" :key="tag">{{tag}}</option>
-            </select></label>
-            <small v-if="doc.sessions?.[0] && !doc.sessions[0].end">计时中 · {{activeRound(doc)?'第 '+activeRound(doc)+' 回合':'开局'}}</small>
-            <Qty v-else :model-value="doc.playRound??0" @update:model-value="n=>doc!.playRound=n">轮次 · 0 开局</Qty>
-          </div>
-        <textarea
-          data-studio="撰写试玩笔记" data-guide="play" aria-label="试玩笔记"
-          @keydown="submitPlay"
-          v-model="doc.playDraft"
-          placeholder="哪一步卡住了？下次准备试什么？"
-        ></textarea
-        ><div class="actions entryActions">
-        <button v-if="doc.plays.length" @click="showFeedback">查看反馈 · {{doc.plays.length}}</button>
-        <button title="记录本轮 · Ctrl / ⌘ Enter" data-studio="记录本轮"
-          @click="recordNote(doc)"
-          class="primary"
-          :disabled="!doc.playDraft?.trim()"
-        >
-          记录本轮
-        </button></div>
-        </section>
-        <Play :key="doc.id" :d="doc" :use-kit="useKit === doc.id" @loaded="useKit=''" @kit="go(4)" />
-        <FeedbackList v-if="doc.plays.length" :d="doc"
-          @locate="locate" @follow="followUp"
-          @transfer="(v,to)=>fromText('来自试玩记录 · '+fmt(v.date),v.text,to,v)" />
-      </template>
+      <Play v-if="doc.tool===5" :key="doc.id" :d="doc" :use-kit="useKit===doc.id"
+        @loaded="useKit=''" @kit="go(4)" @locate="locate" @source="studySource" @checkpoint="journal"
+        @transfer="(v,to)=>fromText('来自试玩记录 · '+fmt(v.date),v.text,to,v)" />
     </main>
     <DeskPane v-if="professional" :layout="layout" :d="doc" :rows="cards" :selected="previewId"
       :pinned="pinned" :main-id="selected" :compact="compactUI" @configure="configure" @pin="pinCard"
@@ -2744,6 +2678,7 @@ const dockStyle = computed(() => professional.value ?
           >
           <button
             v-if="current.issue"
+            :disabled="!!doc.sessions?.[0] && !doc.sessions[0].end"
             @click="
               doc.playIssue = current.id;
               go(5);

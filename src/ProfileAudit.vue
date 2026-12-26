@@ -124,6 +124,7 @@ const report = computed(() =>
 );
 function save() {
   props.d.plays.unshift({
+    id:crypto.randomUUID(),goalId:props.d.goalId,goalTitle:props.d.goals?.find(g=>g.id===props.d.goalId)?.title,
     date: Date.now(),
     price: props.d.price,
     text: report.value,

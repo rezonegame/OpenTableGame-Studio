@@ -1,3 +1,4 @@
+import { linkedGoal, goalTest, measured } from "./study.ts";
 import type { Draft } from "./model.ts";
 import type { Session } from "./design.ts";
 import { label, type Run } from "./production.ts";
@@ -25,11 +26,14 @@ export function selectedIssue(d: Draft) {
 }
 
 export function originLabel(v:Draft["plays"][number]){
+  if(v.response)return "匿名问卷";
+  if(v.kind==="plan")return "待验证假设";
+  if(v.kind==="quote")return "玩家原话";
   if(v.source==="session")return "场次复盘";
   if(v.source==="simulation" || (!v.source && (v.text.startsWith("## 机制推演 · ") ||
     v.text.startsWith("行动试算 · ") || v.configuration==="多方案对照")))return "模拟分析";
   if(v.source==="table" || (!v.source && v.text.startsWith("试摆 · ")))return "虚拟试摆";
-  return "试玩笔记";
+  return v.sessionId?"现场观察":"试玩笔记";
 }
 export const observationTags=["规则疑问","等待过久","资源不足","平衡问题","精彩决策","需要调整","主动合作"];
 export function activeRound(d:Draft){
@@ -40,7 +44,7 @@ export function saveTableMemo(d:Draft,now=Date.now()){
   const m=d.tableMemo;
   if(!m?.text.trim())return;
   d.plays.unshift({
-    ...m.snapshot,source:"table",tag:m.tag,round:m.round,date:now,
+    id:crypto.randomUUID(), ...m.snapshot,source:"table",tag:m.tag,round:m.round,date:now,
     text:"试摆 · "+m.tag+"\n"+m.text.trim(),
   });
   delete d.tableMemo;
@@ -53,17 +57,23 @@ export function recordNote(d: Draft, now = Date.now()) {
   const text = (s ? s.title + (round ? " · 第 " + round + " 回合 · " : " · 开局 · ") : "") + d.playDraft.trim();
   s?.events.push({ at: now, name: text });
   d.plays.unshift({
-    ...selectedIssue(d), source:"note",tag:d.playTag||undefined,round,
+    id:crypto.randomUUID(),source:"note",tag:d.playTag||undefined,round,
+    ...(s?{issueId:s.issueId,issueTitle:s.issueTitle,sessionId:s.id,goalId:s.goalId,goalTitle:s.goalTitle}:{...selectedIssue(d),...linkedGoal(d)}),
+    kind:d.playKind??(d.playDraft.startsWith("待验证 · ")?"plan":undefined),
+    role:d.playKind==="quote"?d.playRole?.trim()||undefined:undefined,
     date: now, text, price: s?.price ?? d.price,
     configuration: s?.config ?? (d.setup ? describe(d.setup) : undefined),
   });
   d.playDraft = "";
+  delete d.playRole;
+  delete d.playKind;
 }
 
 export function archivePlay(d: Draft, now = Date.now()) {
   const s = d.sessions?.[0];
   if (!s || s.end) return;
   // A final unsent note belongs to this session, not the next one.
+  if(d.playDraft?.trim() && (s.goalId||d.playKind||d.playRole?.trim()))recordNote(d,now);
   if (d.playDraft?.trim()) {
     s.events.push({ at: now, name: "收尾笔记 · " + d.playDraft.trim() });
     d.playDraft = "";
@@ -71,9 +81,13 @@ export function archivePlay(d: Draft, now = Date.now()) {
   s.end = now;
   const batch = d.runs?.find(r => r.id === s.batch);
   d.plays.unshift({
-    source:"session", issueId:s.issueId, issueTitle:s.issueTitle,
+    id:crypto.randomUUID(),source:"session", issueId:s.issueId, issueTitle:s.issueTitle,
+    sessionId:s.id,goalId:s.goalId,goalTitle:s.goalTitle,
     configuration:s.config, date: now, price:s.price,
     text:[s.title, elapsed(now-s.start),
+      ...(s.edition?["试玩版本 · "+s.edition]:[]),
+      ...(s.test?[s.test.title+" · "+s.test.criterion]:[]),
+      ...(s.test?.metric?[goalTest(s.test)+" · "+measured(s)]:[]),
       s.batches?.length ? s.batches.join("\n") : batch ? label(batch) : "未指定批次",
       ...(s.scores?.length ? ["得分 " + s.scores.join(" / ")] : []),
       ...s.events.map(e => elapsed(e.at-s.start) + " · " + e.name)

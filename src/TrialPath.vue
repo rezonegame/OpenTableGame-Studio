@@ -20,8 +20,8 @@ function jump(id:string){
       <button v-for="[id,label] in steps" :key="id" :aria-current="id===d.tool?'step':undefined"
         @click="emit('go',id)">{{label}}</button>
     </div>
-    <div class="actions" v-if="question || d.tableMemo && d.tool!==10">
-      <button v-if="question" @click="emit('locate',question)">{{question.issue}} · {{question.title}} ↗</button>
+    <div class="actions" v-if="(question && d.tool!==5) || d.tableMemo && d.tool!==10">
+      <button v-if="question && d.tool!==5" @click="emit('locate',question)">{{question.issue}} · {{question.title}} ↗</button>
       <button v-if="d.tableMemo && d.tool!==10" @click="emit('go',10)">桌面有暂存观察</button>
     </div>
     <details v-if="d.playDraft?.trim() && d.tool!==5" :key="d.id" class="goalPreview">

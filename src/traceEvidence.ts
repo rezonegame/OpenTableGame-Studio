@@ -98,7 +98,7 @@ export function traceRecord(d:Draft,t:TraceEvidence,goalId:string,price:number,n
   return {
     id:crypto.randomUUID(), date:now, source:"simulation", tag:"推演步骤",
     ...(goal?{goalId:goal.id,goalTitle:goal.title}:{}),
-    trace:t, price, round:t.round, configuration:t.profile+" · "+t.players+" 人",
+    trace:{...t,changes:t.changes.map(v=>({...v}))}, price, round:t.round, configuration:t.profile+" · "+t.players+" 人",
     text:[
       traceMode(t)+" · 第 "+t.step+" 步 · "+t.phase+(t.actor?" · 玩家 "+t.actor:"")+" · "+t.action,
       t.outcome,

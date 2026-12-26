@@ -98,12 +98,24 @@ export const references = [
     "后期是否经常出现完全无处可放的板块？",
   ],
 ];
+// Restoring a document in undo/redo replaces the Vue prop. Reflecting a
+// pristine editor in the UI must not save a new method over that snapshot.
+export function recordMethod(d: Draft, name: string, prompts: string[]) {
+  const current = d.methodDraft ?? methods[0];
+  if (name === current.name && prompts.length === current.prompts.length &&
+      prompts.every((s,i) => s === current.prompts[i])) return;
+  d.methodDraft = { name, prompts: [...prompts] };
+}
 export function insert(d: Draft, m: Method) {
   const top = d.items.reduce((y, p) => Math.max(y, p.y + 240), 72);
-  const names = new Set(d.items.map((p) => p.area));
+  const names = new Set([...d.items.map((p) => p.area), ...d.stage?.skip ?? []]);
   let name = m.name,
     n = 2;
   while (names.has(name)) name = m.name + " · " + n++;
+  // Do not reveal hidden notes or unmute a layer managed by the author.
+  const unavailable = new Set([...d.stage?.hidden ?? [], ...d.stage?.muted ?? []]);
+  let layer = "设计方法";
+  for (let i=2; unavailable.has(layer); i++) layer = "设计方法 · " + i;
   const notes = m.prompts.map((text, i) => {
     const p = piece(
       i === m.prompts.length - 1 ? "试玩问题" : "构思 " + (i + 1),
@@ -113,13 +125,12 @@ export function insert(d: Draft, m: Method) {
       text,
     );
     p.area = name;
-    p.layer = "设计方法";
+    p.layer = layer;
     if (i === m.prompts.length - 1) p.issue = "待验证";
     return p;
   });
   d.items.push(...notes);
   for (let i = 1; i < notes.length; i++)
     d.links.push([notes[i - 1].id, notes[i].id]);
-  if (d.stage) d.stage.hidden = d.stage.hidden.filter((x) => x !== "设计方法");
   return notes;
 }

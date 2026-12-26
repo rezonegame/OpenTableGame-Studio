@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { documentLabel } from "./documentIdentity";
 import {computed, defineAsyncComponent, onMounted, nextTick, ref, shallowRef, watch} from "vue";
 import type {Draft} from "./model";
 import { roles180, maxFamilyBytes, type MemberKind } from "./familyTag";
@@ -271,7 +272,7 @@ onMounted(()=>{
    <template v-if="all.length">
     <h3>从现有作品建立家族</h3>
     <label>基础游戏<select aria-label="基础游戏" v-model="sourceId">
-     <option v-for="d in all" :key="d.id" :value="d.id">{{d.title||'未命名'}}</option></select></label>
+     <option v-for="d in all" :key="d.id" :value="d.id">{{documentLabel(d)}}</option></select></label>
     <div class="fdPair">
      <label>家族名称<input v-model="familyName" maxlength="96"/></label>
      <label>基础版本<input v-model="edition" maxlength="48"/></label>

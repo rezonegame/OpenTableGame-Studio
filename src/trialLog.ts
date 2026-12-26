@@ -1,7 +1,7 @@
 import { linkedGoal, goalTest, measured } from "./study.ts";
 import type { Draft } from "./model.ts";
 import type { Session } from "./design.ts";
-import { label, type Run } from "./production.ts";
+import { label, snapshot, type Run } from "./production.ts";
 import { describe, currentSetup } from "./setup.ts";
 
 export function matchingRuns(d: Draft) {
@@ -13,7 +13,26 @@ export function matchingRuns(d: Draft) {
     const prior = selected.get(run.kind);
     if (!prior || prior.at < run.at) selected.set(run.kind, run);
   }
-  return [...selected.values()];
+  // A batch can still have the same title, profile, price and player count
+  // after its printed faces or required quantities changed.
+  return [...selected.values()].filter(run=>matchesPaper(d,run));
+}
+
+export function matchesPaper(d:Draft,run:Run){
+  const current=new Map(snapshot(d,run.kind,false).rows.map(row=>[row.id,row]));
+  if(!run.rows.length)return false;
+  for(const row of run.rows){
+    const v=current.get(row.id);
+    if(!v||v.key!==row.key||v.n!==row.n)return false;
+    current.delete(row.id);
+  }
+  // A supplemental batch intentionally omits unchanged stock. Unprinted new
+  // components, however, cannot be supplied by that earlier batch.
+  for(const row of current.values()){
+    const stock=d[run.kind]?.[row.id];
+    if(!stock||stock.key!==row.key||stock.n<row.n)return false;
+  }
+  return true;
 }
 
 export const elapsed = (n: number) =>

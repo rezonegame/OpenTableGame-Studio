@@ -57,6 +57,9 @@ export type Run = {
     key: string;
     n: number;
     printed: number;
+    received?: number;
+    // Actual stock after a partial delivery, including already made faces.
+    stock?: {key:string;n:number};
   }[];
   done?: number;
   archive?: boolean;
@@ -119,7 +122,7 @@ function newerRows(d: Draft, r: Run) {
       !v.archive &&
       (v.at > r.at || (v.at === r.at && i < index))
     )
-      for (const row of v.rows) ids.add(row.id);
+      for (const row of v.rows) if(row.received!==0)ids.add(row.id);
   });
   return ids;
 }
@@ -128,18 +131,57 @@ export function outdated(d: Draft, r: Run) {
   return r.rows.some((row) => ids.has(row.id));
 }
 export function adopt(d: Draft, r: Run) {
+  if(!r.done||r.archive)return;
   const state = (d[r.kind] ??= {});
-  for (const v of r.rows) state[v.id] = { key: v.key, n: v.n };
+  for (const v of r.rows) if(v.received!==0)
+    state[v.id]=v.stock?{...v.stock}:{key:v.key,n:v.n};
 }
-export function complete(d: Draft, r: Run) {
+export function complete(d: Draft, r: Run,received?:ReadonlyMap<string,number>) {
   if (r.done || r.archive) return;
+  const amounts=r.rows.map(row=>received?.get(row.id)??row.printed);
+  if(amounts.some((n,i)=>!Number.isSafeInteger(n)||n<0||n>r.rows[i].printed))
+    throw Error("实收数量应为整数，且不能超过本次印量。");
+  if(received&&!amounts.some(Boolean))throw Error("没有收到任何印件时，请作废这一批。");
   const newer = newerRows(d, r);
   const state = (d[r.kind] ??= {});
-  for (const row of r.rows) {
-    if (newer.has(row.id)) continue;
-    state[row.id]=confirmedFaceCounts(state[row.id],row);
+  for (const [i,row] of r.rows.entries()) {
+    const n=amounts[i];
+    if(n!==row.printed)row.received=n;
+    if (!n)continue;
+    const stale=newer.has(row.id);
+    const stock=confirmedFaceCounts(stale?undefined:state[row.id],row,n);
+    if(n!==row.printed||stock.key!==row.key||stock.n!==row.n)row.stock={...stock};
+    if(!stale)state[row.id]=stock;
   }
   r.done = Date.now();
+}
+export function partial(r:Run){
+  return r.rows.some(row=>row.received!==undefined&&row.received!==row.printed);
+}
+// Recounting a current batch is deliberately separate from changing a design.
+// Its historical print quantity remains the original PDF quantity.
+export function canRecount(d:Draft,r:Run){
+  return !!r.done&&!r.archive&&!outdated(d,r)&&r.rows.every(v=>{
+    if(v.received===0)return true;
+    const current=d[r.kind]?.[v.id],stock=v.stock??v;
+    return current?.key===stock.key && current.n===stock.n;
+  });
+}
+export function recount(d:Draft,r:Run,amounts:ReadonlyMap<string,number>){
+  if(!canRecount(d,r))throw Error("制作基准已变化，请核对当前批次。");
+  const rows=r.rows.map(v=>{
+    const stock=v.stock??v;
+    const limit=v.received===0?0:stock.n;
+    const n=amounts.get(v.id)??limit;
+    if(!Number.isSafeInteger(n)||n<0||n>limit)throw Error("现存数量应为整数，且不能超过原有数量。");
+    return {v,n,limit,key:stock.key};
+  });
+  const state=d[r.kind]!;
+  for(const {v,n,limit,key} of rows){
+    if(n===limit)continue;
+    v.stock={key,n};
+    state[v.id]={key,n};
+  }
 }
 export function label(r: Run) {
   return (
@@ -148,7 +190,7 @@ export function label(r: Run) {
     new Date(r.at).toLocaleString() +
     " · " +
     r.rows.reduce((s, v) => s + v.printed, 0) +
-    " 件 · 价格 " +
+    " 件"+(partial(r)?" · 实收 "+r.rows.reduce((s,v)=>s+(v.received??v.printed),0)+" 件":"")+" · 价格 " +
     r.price
   );
 }
@@ -197,7 +239,11 @@ export function validRuns(rs?: Run[]) {
               Number.isInteger(v.n) &&
               Number.isInteger(v.printed) &&
               v.printed > 0 &&
-              v.printed <= v.n,
+              v.printed <= v.n &&
+              (v.received===undefined || (!!r.done && Number.isSafeInteger(v.received) &&
+                v.received>=0 && v.received<=v.printed && (!v.received||!!v.stock))) &&
+              (v.stock===undefined || (!!r.done && !!v.stock && typeof v.stock.key==="string" &&
+                Number.isSafeInteger(v.stock.n) && v.stock.n>=0)),
           ),
       ))
   );

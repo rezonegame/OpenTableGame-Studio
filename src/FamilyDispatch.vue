@@ -19,7 +19,7 @@ const focus=ref("preview"),compare=ref<"full"|"base"|"prior">(
   props.selection.selected.length||props.selection.current?"base":"full");
 const linked=computed(()=>props.all.filter(member).filter(g=>g.family.kind==="base"&&
   g.id!==props.base.id&&lineage(g)===lineage(props.base)));
-const name=(g:Game)=>g.title+" · "+g.family.edition;
+const name=(g:Game)=>g.title.endsWith(" "+g.family.edition)?g.title:g.title+" · "+g.family.edition;
 const samples=computed(()=>{
  const list=[props.base,...linked.value];
  return list.flatMap(b=>[

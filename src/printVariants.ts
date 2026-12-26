@@ -97,14 +97,14 @@ export function combineFaces(d:Draft,old:Printed|undefined,values:{profile:numbe
 
 // A capped batch can end halfway through a face. Store the quantities that
 // were actually printed, including previously available unchanged faces.
-export function confirmedFaceCounts(old:Printed|undefined,row:Printed & {printed:number}):Printed{
+export function confirmedFaceCounts(old:Printed|undefined,row:Printed & {printed:number},received=row.printed):Printed{
   const available=unpacked(old);
   if(!row.key.startsWith(prefix)){
     const n=available.get(row.key)??0;
-    return {key:row.key,n:Math.min(Math.max(n,row.n),n+row.printed)};
+    return {key:row.key,n:row.n===row.printed?Math.max(n,received):Math.min(Math.max(n,row.n),n+received)};
   }
   const have:Printed[]=[];
-  let left=row.printed;
+  let left=received;
   for(const [key,total] of unpacked({key:row.key,n:Number.MAX_SAFE_INTEGER})){
     const prior=available.get(key)??0;
     const full=row.n===row.printed;

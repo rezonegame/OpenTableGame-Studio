@@ -2,11 +2,13 @@
 import {editorContext} from "./editorContext";
 import {computed,ref,watch,nextTick,onBeforeUnmount} from "vue";
 import {defaults,flips,selectPages,type Press} from "./press";
+import {profileView} from "./printVariants";
 import {plan,sizeOf,parts,shapes} from "./atlas";
 import {output} from "./io";
 import type {Draft} from "./model";
 const props=defineProps<{d:Draft}>();
 const settings=computed(()=>props.d.press??defaults());
+const opening=ref(-1);
 const x=ref<number|string>(0),y=ref<number|string>(0);
 const active=computed(()=>settings.value.offset?.flip===settings.value.flip ? settings.value.offset:undefined);
 watch(active,o=>{x.value=o?.x??0;y.value=o?.y??0},{immediate:true});
@@ -59,14 +61,16 @@ async function print(kind:keyof typeof names){
   if(busy.value)return;
   busy.value=true;msg.value="";
   try{
-    const d=JSON.parse(JSON.stringify(props.d)) as Draft;
+    const source=JSON.parse(JSON.stringify(props.d)) as Draft;
+    const d=source.setup?.profiles[opening.value]?profileView(source,opening.value):source;
     const id=kind==="map"?map.value?.id:piece.value?.id;
     const input=range.value;
     const pdf=await import("./print");
     const data=await (kind==="map"?pdf.boardProof(d,id!,input):
       kind==="part"?pdf.partProof(d,id!):
       kind==="proof"?pdf.sheet(d,false,true):pdf.calibration(d.press??defaults()));
-    if(await output(d.title+"-"+names[kind],"pdf",data))msg.value="已提交 PDF 导出，制作数量和批次未改变。";
+    const profile=kind!=="calibration"&&opening.value>=0?d.setup?.profiles[opening.value]:undefined;
+    if(await output(d.title+"-"+names[kind]+(profile?"-"+profile.name:""),"pdf",data))msg.value="已提交 PDF 导出，制作数量和批次未改变。";
   }catch(e){msg.value=e instanceof Error?e.message:String(e)}
   finally{busy.value=false}
 }
@@ -75,6 +79,13 @@ async function print(kind:keyof typeof names){
 <details class="studioBox proofs" id="kitProof" ref="panel" :open="saved?.open" tabindex="-1">
   <summary>试印与校准 · 单件与版图补页</summary>
   <small>按 A4 实际大小（100%）打印。以下输出用于试样或补页，不记入制作批次。</small>
+  <label v-if="d.setup&&d.setup.profiles.length>1">试印开局
+    <select v-model.number="opening" :disabled="busy">
+      <option :value="-1">沿用当前制作范围</option>
+      <option v-for="(profile,i) in d.setup.profiles" :key="i" :value="i">{{profile.name}} · {{profile.players}} 人</option>
+    </select>
+    <small>多人数组合中，单件与补页默认使用当前开局的印面。选择方案只影响本次试印。</small>
+  </label>
   <fieldset :disabled="busy">
     <legend>检查尺寸和双面对位</legend>
     <label>卡牌翻边方式<select :value="settings.flip" @change="change">

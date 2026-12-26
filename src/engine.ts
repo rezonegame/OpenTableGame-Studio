@@ -1,6 +1,7 @@
 import { makeChooser, type Strategy, type Decision } from "./strategy.ts";
 import type { Draft, Piece } from "./model.ts";
-import { cardCount, currentSetup, openingHand, startCoins } from "./setup.ts";
+import { currentSetup, openingHand, startCoins } from "./setup.ts";
+import { countResult } from "./variables.ts";
 
 export const pileName = (p: Piece) => p.pile?.trim() || "主牌堆";
 export function stacks(d: Draft) {
@@ -10,7 +11,10 @@ export function stacks(d: Draft) {
     if (p.kind === "card") {
       const key = pileName(p);
       if (!result.has(key)) result.set(key, []);
-      result.get(key)!.push({ p, total: c ? cardCount(p, c) : p.n });
+      // A profile switch can precede the editor's refresh of the cached n.
+      const total=c?.cards[p.id]??(p.countLink&&!p.countLink.override
+        ?countResult(d,p.countLink.formula)??p.n:p.n);
+      result.get(key)!.push({ p, total });
     }
   return result;
 }
@@ -272,10 +276,10 @@ export function scenario(d: Draft, s: Sequence) {
     rounds: s.rounds,
     goal: s.goal,
     rotate: s.rotate,
-    hand,
-    triggers: s.triggers,
-    recycle: s.recycle,
-    floors: s.floors,
+    hand:hand&&{...hand},
+    triggers: s.triggers?.map(t=>({...t})),
+    recycle: s.recycle?.slice(),
+    floors: s.floors?.map(f=>({...f})),
     review: s.review?.trim() || undefined,
     resources: s.resources.map((v) => ({
       ...v,
@@ -283,6 +287,7 @@ export function scenario(d: Draft, s: Sequence) {
     })),
     phases: s.phases.map((p) => ({
       ...p,
+      ...(p.bid?{bid:{...p.bid}}:{}),
       moves: p.bid
         ? bidOptions(p.bid)
         : p.moves.map((m) => ({

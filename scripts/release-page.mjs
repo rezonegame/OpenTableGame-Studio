@@ -4,7 +4,7 @@ import { pathToFileURL } from "node:url";
 export function releasePage(repo, channel, notes) {
   if (!/^[\w.-]+\/[\w.-]+$/.test(repo)) throw Error("Invalid repository");
   const channels = {
-    nightly: "当前版本",
+    nightly: "1.x 升级入口",
     beta: "Beta · 测试版",
     stable: "Stable · 正式版",
   };
@@ -16,7 +16,7 @@ export function releasePage(repo, channel, notes) {
 
 | 下载 | 适用设备 | 使用方法 |
 | --- | --- | --- |
-| **[🪟 下载 Windows 版](${base}/Studio-Windows-x64.exe)** | Windows · x64 | 双击运行 \`.exe\` |
+| **[🪟 下载 Windows 版](${base}/Studio-Windows-x64.exe)** | Windows · x64 | 需要 WebView2，双击运行 \`.exe\` |
 | **[🌐 下载单文件便携版](${base}/Studio-Portable.html)** | 电脑、平板、手机 | 保存 HTML，用支持本地网页的浏览器打开 |
 
 两版共用设计组件、JSON 文档、项目包和整库备份。换设备时可从启动台「备份与恢复」迁移。

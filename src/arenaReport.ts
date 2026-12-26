@@ -3,6 +3,7 @@ import type { Decision } from "./strategy.ts";
 import { simulate } from "./engine.ts";
 import type { Draft } from "./model.ts";
 import { linkedGoal } from "./study.ts";
+import { linkedPrice } from "./traceEvidence.ts";
 
 export type Report={plan:BalancePlan;result:BalanceResult;label:string};
 export type Sample={label:string;order:number[];decisions:Decision[]};
@@ -64,6 +65,7 @@ function summary(reports:Report[]){
     conditions(reports[0].plan),
     ...reports.flatMap(({label,result:r,plan})=>[
       label+" · "+headline(r),
+      "起始量 · "+plan.scenario.resources.map(v=>v.name+" "+v.start).join(" · "),
       overview(r),
       r.players.map((v,i)=>"P"+(i+1)+" "+plan.strategies[i].name+" "+share(v.win)+"（均分 "+v.score.toFixed(2)+"）").join(" · "),
       "座位份额差 "+gap(r.seats)+" · 无合法行动 "+r.blocked+" / "+r.visits+" 次",
@@ -72,7 +74,7 @@ function summary(reports:Report[]){
   ].join("\n");
 }
 export function simulationNote(d:Draft,reports:Report[],note:string,at=Date.now()):Draft["plays"][number]{
-  return {id:crypto.randomUUID(),date:at,source:"simulation",tag:"平衡问题",price:d.price,
+  return {id:crypto.randomUUID(),date:at,source:"simulation",tag:"平衡问题",price:linkedPrice(reports[0].plan.scenario)??d.price,
     configuration:reports[0].plan.scenario.profile,...linkedGoal(d),
     text:["自动试玩 · "+(note.trim()||"策略与座位对照"),summary(reports)].join("\n")};
 }

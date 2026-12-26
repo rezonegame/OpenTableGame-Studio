@@ -1,7 +1,8 @@
 <script setup lang="ts">
+import { familyCaption, documentLabel, matchesDocument } from "./documentIdentity";
 import { computed, ref, watch } from "vue";
 import { create, imported, tools, type Draft } from "./model";
-import { toolById, toolGlyph as glyph, toolTone } from "./catalog";
+import { toolGlyph as glyph, toolTone } from "./catalog";
 import { paths } from "./guide";
 import { beacons } from "./beacons";
 import { expedition } from "./expedition";
@@ -75,10 +76,8 @@ const searching = computed(() => expanded.value || !!normalized.value);
 const filtered = computed(() => {
   const q = normalized.value;
   if (!q) return props.docs;
-  return props.docs.filter((doc) =>
-    [doc.title, doc.project?.name, tools[doc.tool], toolById.get(doc.tool)?.aliases]
-      .join(" ").toLowerCase().includes(q),
-  );
+  const terms = q.split(/\s+/);
+  return props.docs.filter(doc => matchesDocument(doc, terms));
 });
 const pages = computed(() => Math.max(1, Math.ceil(filtered.value.length / pageSize)));
 watch([query, expanded], () => page.value = 1);
@@ -116,7 +115,7 @@ function lessonHint(i: number) {
     <div v-else-if="warning" class="splash caution" role="alert">
       <h1>{{ unavailable ? "无法读取完整的草稿库" : "请检查需要恢复的草稿" }}</h1>
       <p>{{ unavailable ? "仍可创作，请先导出 JSON 保留新内容，再检查本地存储。" : "可读取的作品仍然可用。请先处理保存或读取提示，保留原件。" }}</p>
-      <button v-if="resume" class="resumeDraft" @click="emit('open', resume)">继续编辑 · {{ resume.title || "未命名" }}</button>
+      <button v-if="resume" class="resumeDraft" @click="emit('open', resume)">继续编辑 · {{ documentLabel(resume) }}</button>
     </div>
     <div v-else class="splash">
       <svg v-if="!resume" class="landscape" viewBox="0 0 760 240" preserveAspectRatio="xMaxYMid slice" aria-hidden="true">
@@ -144,7 +143,7 @@ function lessonHint(i: number) {
         <div aria-hidden="true" class="cover"><Glyph :i="glyph(resume.tool)" /></div>
         <strong><Glyph :i="12" /> 继续创作 · {{ tools[resume.tool] }}</strong>
         <h1 :title="resume.title">{{ resume.title || "未命名" }}</h1>
-        <p>{{ resume.project?.name ? resume.project.name + " · " : "" }}{{ modifiedAt(resume.date) }}</p>
+        <p>{{ resume.family ? familyCaption(resume) + " · " : "" }}{{ resume.project?.name ? resume.project.name + " · " : "" }}{{ modifiedAt(resume.date) }}</p>
         <div class="resumeRow">
           <button class="resumeDraft" @click="emit('open', resume)">继续编辑 <span aria-hidden="true">→</span></button>
           <button v-if="sessionSize>1" @click="emit('resume-tabs')"><Glyph :i="12"/> 恢复上次会话 · {{sessionSize}} 份</button>
@@ -193,7 +192,7 @@ function lessonHint(i: number) {
         <h2>{{ searching ? "全部草稿" : "最近打开" }}</h2>
         <button v-if="sessionSize>1 && !searching" class="forgetSession" title="仅忘记标签组合，保留全部草稿" @click="emit('forget-tabs')">忘记会话</button>
         <button v-if="docs.length > 3 || searching" @click="toggleList">{{ searching ? "收起" : "查看全部 · " + docs.length }}</button>
-        <input v-if="docs.length > 3" type="search" aria-label="查找本地文档" v-model="query" placeholder="按标题、项目或组件查找" />
+        <input v-if="docs.length > 3" type="search" aria-label="查找本地文档" v-model="query" placeholder="搜标题、版号、项目或组件" />
       </div>
       <div v-if="searching && pages > 1" class="paging">
         <button :disabled="page <= 1" @click="page--">上页</button>
@@ -201,9 +200,9 @@ function lessonHint(i: number) {
         <button :disabled="page >= pages" @click="page++">下页</button>
       </div>
       <div v-if="displayed.length" class="recentList">
-        <button v-for="draft in displayed" :key="draft.id" class="row" @click="emit('open', draft)">
+        <button v-for="draft in displayed" :key="draft.id" class="row" :title="documentLabel(draft)" @click="emit('open', draft)">
           <Glyph :i="glyph(draft.tool)" :data-tone="toolTone(draft.tool)" />
-          <b>{{ draft.title || "未命名" }}</b>
+          <b>{{ draft.title || "未命名" }}<em v-if="draft.family">{{ familyCaption(draft) }}</em></b>
           <span>{{ draft.project?.name ? draft.project.name + " · " : "" }}{{ tools[draft.tool] }}</span>
           <small>{{ modifiedAt(draft.date) }}</small>
         </button>
@@ -307,6 +306,7 @@ function lessonHint(i: number) {
 .recentList .row:last-child { border: 0; }
 .recentList .row .glyph { flex-shrink: 0; width: 32px; height: 32px; padding: 6px; border-radius: 8px; }
 .recentList .row b, .recentList .row span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.recentList .row b em { display:block; line-height:1.5; font-style:normal; font-weight:500; font-size:12px; margin-top:3px; overflow:hidden; text-overflow:ellipsis; color:#21634e; }
 .recentList .row span { max-width: 35%; }
 .recentList .row small { flex-shrink: 0; }
 .paging { justify-content: center; margin: 8px 0; }

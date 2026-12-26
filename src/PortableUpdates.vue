@@ -7,7 +7,8 @@ import { bundle } from "./project";
 import { checkPortable, endpoints, type readRelease } from "./portableUpdate";
 
 const props = defineProps<{ home: boolean; docs: Draft[]; blocked:string }>();
-const channel = import.meta.env.VITE_PORTABLE_CHANNEL;
+// 1.9.2 is served to existing 1.x clients through their original URL.
+const channel = import.meta.env.VITE_PORTABLE_CHANNEL === "beta" ? "beta" : "stable";
 const build = Number(import.meta.env.VITE_PORTABLE_BUILD);
 const version = import.meta.env.VITE_APP_VERSION;
 const links = endpoints(channel);
@@ -20,7 +21,8 @@ const auto = ref(false),
 const found = ref<ReturnType<typeof readRelease>>(null);
 onMounted(() => {
   try {
-    auto.value = localStorage.getItem(pref) === "yes";
+    const saved = localStorage.getItem(pref);
+    auto.value = (saved ?? (channel === "stable" ? localStorage.getItem("studio.portable.auto.nightly") : null)) === "yes";
   } catch {
     /* Storage may be disabled. */
   }
@@ -84,7 +86,7 @@ async function backup() {
       <button @click="dialog?.close()">关闭</button>
     </div>
     <p>
-      <b>单文件便携版 {{ version }}</b> · {{ channel }}
+      <b>单文件便携版 {{ version }}</b> · 检查{{ channel==="stable"?"正式版":"测试版" }}
       {{ build ? "#" + build : "本地构建" }}
     </p>
     <label

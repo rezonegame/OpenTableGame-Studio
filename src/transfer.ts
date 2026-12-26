@@ -1,4 +1,4 @@
-import { countResult } from "./variables.ts";
+import { countResult, evaluate } from "./variables.ts";
 import { piece, manifestRow, type Draft, type Piece } from "./model.ts";
 import { blank, tile, plan, type Shape } from "./atlas.ts";
 import {
@@ -57,8 +57,8 @@ export function proposal(d: Draft, s: Source): Proposal {
       Array.from(s.text.trim().split(/\r?\n/)[0]).slice(0, 24).join(""),
     text: s.text,
     target: card?.id ?? "",
-    quantity: 1,
-    pile: "",
+    quantity: s.object?.kind === "card" ? s.object.n : 1,
+    pile: s.object?.kind === "card" ? s.object.pile ?? "" : "",
     shape: "square",
     stage: d.sequence?.phases.findIndex((p) => !p.bid) ?? -1,
     effects: [],
@@ -86,8 +86,10 @@ export function freePosition(d: Draft) {
 // Replace only touched branches. The preview shares unmodified layouts and media.
 export function propose(d: Draft, s: Source, v: Proposal) {
   const title = v.title.trim(),
-    text = v.text.trim(),
     to = v.to;
+  // Whitespace belongs to the design (notably Markdown indentation and
+  // hard breaks). Only trim a temporary copy when checking for empty input.
+  let text = v.text;
   const patch: Partial<Draft> = {},
     impacts: string[] = [],
     warnings: string[] = [];
@@ -105,7 +107,7 @@ export function propose(d: Draft, s: Source, v: Proposal) {
   };
   ensure(destinations.includes(to), "请选择转化目标");
   if (to !== "更新牌文" && to !== "追加规则") ensure(title, "请先填写名称");
-  if (to !== "新增行动") ensure(text, "请填写要写入的内容");
+  if (to !== "新增行动") ensure(text.trim(), "请填写要写入的内容");
   const formula = to === "新增卡牌" ? v.formula?.trim() : "";
   if (formula) {
     const n = countResult(d,formula);
@@ -183,7 +185,7 @@ export function propose(d: Draft, s: Source, v: Proposal) {
     if (d.rules.includes("[[流程]]"))
       impacts.push("已关联的规则流程会自动更新");
     else if (v.link) {
-      patch.rules = d.rules.trimEnd() + "\n\n[[流程]]";
+      patch.rules = d.rules ? d.rules + "\n\n[[流程]]" : "[[流程]]";
       impacts.push("向正文末尾追加 [[流程]]，阅读与导出时展开完整流程");
     } else warnings.push("规则书未关联流程，本次不会改写规则正文");
     if (v.play) {
@@ -199,7 +201,16 @@ export function propose(d: Draft, s: Source, v: Proposal) {
     }
   } else if (to === "追加规则") {
     const prior = d.rules;
-    ensure(!prior.trimEnd().endsWith(text), "正文末尾已经是这段内容");
+    // The rulebook has no per-card price. Keep a local override's amount
+    // without flattening unrelated shared variables in the same sentence.
+    const price = s.object?.price;
+    if (price != null) {
+      text = text.replace(/\{([^{}]{1,64})\}/gu, (raw, key: string) =>
+        /^价格(?:\s*[*×+-]|$)/u.test(key.trim()) ? String(evaluate(d,key,price) ?? raw) : raw);
+      if (text !== v.text) impacts.push("来源使用局部价格，已将价格表达式写为当前数值，其他变量仍保留关联。");
+    }
+    const end = prior.trimEnd(), paragraph = text.trimEnd();
+    ensure(end !== paragraph && !end.endsWith("\n\n" + paragraph), "正文末尾已经是这段内容");
     patch.rules = prior ? prior + "\n\n" + text : text;
     result.before = prior.slice(-200) || "空白规则书";
     result.after = text;
@@ -247,6 +258,10 @@ export function propose(d: Draft, s: Source, v: Proposal) {
   } else {
     const { x, y } = freePosition(d);
     const item = piece(title, to === "新增卡牌" ? "card" : "note", x, y, text);
+    if (s.object?.price != null) {
+      item.price = s.object.price;
+      impacts.push("沿用来源的局部价格 · " + item.price);
+    }
     result.after = title + "\n" + text;
     if (to === "待验证问题") item.issue = "待验证";
     if (to === "新增卡牌" || to === "新增板块") {
@@ -254,7 +269,6 @@ export function propose(d: Draft, s: Source, v: Proposal) {
       if (formula) item.countLink = { formula };
       if (s.object?.kind === "note") {
         item.sourceId = s.object.id;
-        item.price = s.object.price;
         item.baseline = { title: s.object.title, text: s.object.text };
         impacts.push(
           "保留来源便签。可在快速原型中按差异更新，已编辑字段保留。",
@@ -275,6 +289,8 @@ export function propose(d: Draft, s: Source, v: Proposal) {
       if (to === "新增卡牌") {
         ensure(!/[\]\r\n]/.test(v.pile), "牌堆名称不能包含右方括号或换行");
         item.pile = v.pile.trim();
+        if (s.object?.kind === "card" && s.object.category !== undefined)
+          item.category = s.object.category;
         changedCard = item;
       }
       patch.items = [...d.items, item];

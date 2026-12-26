@@ -45,7 +45,7 @@ export function combine(a: Method, b: Method): Method {
 export function notesFor(d: Draft, x: Exercise) {
   const notes = insert(d, {
     name: x.name,
-    prompts: x.prompts.map((p, i) => x.answers[i].trim() || p),
+    prompts: x.prompts.map((p, i) => x.answers[i].trim() ? x.answers[i] : p),
   });
   return notes;
 }
@@ -64,7 +64,7 @@ export function markdown(x: Exercise) {
           "\n\n" +
           p +
           "\n\n" +
-          (x.answers[i].trim() || "（待填写）"),
+          (x.answers[i].trim() ? x.answers[i] : "（待填写）"),
       )
       .join("\n\n") +
     "\n"

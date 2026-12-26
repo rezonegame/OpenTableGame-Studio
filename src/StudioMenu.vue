@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { familyCaption, documentLabel, matchesDocument } from "./documentIdentity";
 import { ref, shallowRef, computed, nextTick } from "vue";
 import {
   tools,
@@ -135,7 +136,7 @@ function act(fn: () => void) {
 }
 let request = 0;
 const readFailed = ref(false);
-type Action={tool?:number;title:string;tag:string;run:()=>void;control?:HTMLElement};
+type Action={draft?: Draft;tool?:number;title:string;tag:string;run:()=>void;control?:HTMLElement};
 const pageOnly=ref(false);
 const pageActions=shallowRef<Action[]>([]);
 function collectActions():Action[] {
@@ -294,14 +295,15 @@ const actions = computed(() => {
     if(query.value.trim())for (const d of others.value)
       out.push({
         title: d.title || "未命名",
-        tag: "打开草稿",
+        draft:d, tag: familyCaption(d) || "打开草稿",
         run: () => emit("open", d),
       });
     if(query.value.trim())out.push(...pageActions.value);
   }
   const terms = query.value.trim().toLowerCase().split(/\s+/);
   return out.filter(v => {
-    const aliases = v.tag === "打开草稿" ? "" : Object.hasOwn(keywords,v.title) ? keywords[v.title] : "";
+    if (v.draft) return matchesDocument(v.draft,terms.filter(t=>t!=="打开草稿"));
+    const aliases = Object.hasOwn(keywords,v.title) ? keywords[v.title] : "";
     const text = (v.title + v.tag + " " + aliases).toLowerCase();
     return terms.every(term => text.includes(term));
   }).sort((a,b)=>Number(b.title===query.value.trim())-Number(a.title===query.value.trim()));
@@ -393,7 +395,7 @@ const headings = computed(()=>{
           <div class="actionLine" :class="{ toolAction: a.tool!==undefined }">
           <button
             class="cmd" :aria-current="a.tool!==undefined && d?.tool===a.tool ? 'page' : undefined"
-            :class="{ highlight: i === cursor }"
+            :class="{ highlight: i === cursor, familyResult: a.draft?.family }"
             @click="act(a.run)"
           >
             <Glyph v-if="a.tool!==undefined" :i="toolGlyph(a.tool)" :data-tone="toolTone(a.tool)"/>
@@ -532,7 +534,7 @@ const headings = computed(()=>{
           <label
             >来源文档<select v-model="source" @change="object = ''">
               <option v-for="o in others" :key="o.id" :value="o.id">
-                {{ o.title }}
+                {{ documentLabel(o) }}
               </option>
             </select></label
           >
@@ -660,6 +662,8 @@ section button {
 @media(max-width:600px){.actionLine button{min-height:44px}.actionLine .cmd small{display:none}.actionLine b{white-space:normal}.actionIntro span{font-size:12px}}
 .results.directory { display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:5px;max-height:52dvh;align-content:start }
 .directoryTitle,.scopeNote {grid-column:1/-1;font-size:13px;color:#426557;margin:6px 0 2px;overflow-wrap:anywhere}
+.actionLine .cmd.familyResult {align-items:flex-start;flex-direction:column;gap:3px;white-space:normal}
+.actionLine .cmd.familyResult small {display:block;color:#21634e;font-size:12px}
 .directory .cmd {justify-content:center;padding:8px 4px;min-height:44px;white-space:normal;text-align:center}
 .directory .cmd small{display:none}
 /* Current component and keyboard cursor are independent states. */

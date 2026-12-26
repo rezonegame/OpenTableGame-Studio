@@ -7,7 +7,7 @@ import Practice from "./Practice.vue";
 import { parsePack } from "./resources";
 import { output } from "./io";
 import Resources from "./Resources.vue";
-import { methods, insert } from "./methods";
+import { methods, insert, recordMethod } from "./methods";
 import type { Draft, Method, Piece } from "./model";
 const props = defineProps<{ d: Draft }>();
 const emit = defineEmits<{ prototype:[seed:IdeaSeed]; go:[tool:number];collect:[text:string]; board: [p: Piece]; issue: [p: Piece] }>();
@@ -53,13 +53,13 @@ watch(
 watch(
   [name, prompts],
   () => {
-    props.d.methodDraft = { name: name.value, prompts: [...prompts.value] };
+    recordMethod(props.d, name.value, prompts.value);
   },
   { deep: true },
 );
 const draft = computed(() => ({
   name: name.value.trim(),
-  prompts: prompts.value.map((p) => p.trim()).filter(Boolean),
+  prompts: prompts.value.filter((p) => p.trim()),
 }));
 function save() {
   props.d.methods ??= [];

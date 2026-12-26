@@ -1,5 +1,7 @@
 import type { Draft } from "./model.ts";
 import type { Session } from "./design.ts";
+import { currentSetup, openingHand, startCoins } from "./setup.ts";
+import { stacks } from "./engine.ts";
 import { applyTargetChange, snapshotNow, validTargetChange, type TargetChangeSet } from "./target160.ts";
 
 export type Note = Draft["plays"][number];
@@ -55,19 +57,44 @@ export function createGoal(d:Draft,fields:Omit<Goal,"id">){
   chooseGoal(d,g.id);
   return g;
 }
+// Lightweight change labels for comparison only. No hands, artwork, raw rules,
+// player identities, or mutable references are embedded in the session.
+type Context={opening:string;rules:string;mechanism:string};
+type TrackedSession=Session&{conditions?:Context};
+function label(value:unknown){
+  const text=JSON.stringify(value);
+  let a=2166136261,b=5381;
+  for(let i=0;i<text.length;i++){
+    const n=text.charCodeAt(i);
+    a=Math.imul(a^n,16777619);b=Math.imul(b,33)^n;
+  }
+  return [text.length,a,b].join(".");
+}
+function context(d:Draft):Context{
+  const p=currentSetup(d),s=d.sequence;
+  const piles=Array.from(stacks(d),([name,rows])=>[name,rows.map(({p,total})=>[p.id,total])]);
+  return {
+    opening:label([p?.players,startCoins(d),p?.bank,p?.fixed,openingHand(d),piles,
+      d.setup?.supplies.map(v=>[v.id,v.per,v.extra])]),
+    rules:label([d.rules,d.chapters?.filter(c=>!c.players||c.players===p?.players),d.terms,d.variables]),
+    mechanism:label(s?[s.rounds,s.rotate,s.goal,s.resources,s.phases,s.triggers,s.recycle,s.floors,s.review]:[]),
+  };
+}
 export function sessionLink(d:Draft,decisionId?:string,edition=""){
   const g=activeGoal(d);
   const id=crypto.randomUUID();
   if(decisionId&&!d.decisions?.some(a=>a.id===decisionId&&a.goalId===g?.id))
     throw Error("请重新选择要复测的决策。");
-  if(!g)return {id,edition};
+  const conditions=context(d);
+  if(!g)return {id,edition,conditions};
   // Capture only the related object and criteria, never clone an entire game.
   const selected=d.decisions?.find(a=>a.id===decisionId)?.target??g.target;
   const target=selected?snapshotNow(d,selected):undefined;
-  return {id,edition,decisionId,goalId:g.id,goalTitle:g.title,
+  return {id,edition,conditions,decisionId,goalId:g.id,goalTitle:g.title,
     test:JSON.parse(JSON.stringify({...g,target})) as Goal};
 }
 export function human(v:Note){
+  if(v.source==="simulation"||v.trace)return false;
   return !!v.response || v.source==="note" && v.kind!=="plan" && !!v.sessionId;
 }
 export function saveDecision(d:Draft,fields:Omit<Decision,"id"|"at"|"goalId"|"evidence">,notes:Note[],at=Date.now()){
@@ -130,6 +157,12 @@ export function cautions(l:Session,r:Session){
   if((l.batchIds??l.batches??[l.batch]).join("/")!==(r.batchIds??r.batches??[r.batch]).join("/"))rows.push("制作批次有变");
   if(l.test?.criterion!==r.test?.criterion||JSON.stringify(l.test?.metric)!==JSON.stringify(r.test?.metric))rows.push("观察标准不同");
   if(Boolean(l.test?.target)!==Boolean(r.test?.target))rows.push("一局缺少关联对象");
+  const a=(l as TrackedSession).conditions,b=(r as TrackedSession).conditions;
+  if(a&&b){
+    if(a.opening!==b.opening)rows.push("开局资源、手牌或牌堆不同");
+    if(a.rules!==b.rules)rows.push("规则文本或变量不同");
+    if(a.mechanism!==b.mechanism)rows.push("机制编排不同");
+  }else if(a||b)rows.push("一局缺少开局和规则摘要");
   return rows;
 }
 const str=(x:unknown,n=2400):x is string=>typeof x==="string"&&x.length<=n;
@@ -161,6 +194,8 @@ export function validStudy(d:Draft){
   const decisions=new Map(d.decisions?.map(a=>[a.id,a]));
   if(goals.size!==(d.goals?.length??0)||decisions.size!==(d.decisions?.length??0)||(d.goalId!==undefined&&!goals.has(d.goalId)))return false;
   for(const s of d.sessions??[]){
+    const context=(s as TrackedSession).conditions;
+    if(context!==undefined&&(!context||![context.opening,context.rules,context.mechanism].every(v=>nonempty(v,64))))return false;
     if(!opt(s.id)||s.id&&sessions.has(s.id)||!opt(s.goalTitle,160)||!opt(s.goalId)||!opt(s.decisionId)||
       s.goalId&&!goals.has(s.goalId)||s.decisionId&&(!s.goalId||decisions.get(s.decisionId)?.goalId!==s.goalId)||
       s.edition!==undefined&&!str(s.edition,80)||s.measure!==undefined&&!amount(s.measure)||
@@ -179,7 +214,7 @@ export function validStudy(d:Draft){
     if(a.baseline&&(!base?.end||base.goalId!==a.goalId||base.decisionId===a.id))return false;
     for(const r of a.reviews??[]){
       const s=sessions.get(r.sessionId);
-      if(!s?.end||s.decisionId!==a.id||r.evidence.some(id=>records.get(id)?.sessionId!==s.id))return false;
+      if(!s?.end||s.decisionId!==a.id||r.evidence.some(id=>records.get(id)?.sessionId!==s.id||!human(records.get(id)!)))return false;
     }
   }
   return true;

@@ -20,7 +20,10 @@ const info = ref<{
 }>();
 function setting(key:string){try{return localStorage.getItem(key)}catch{return null}}
 function remember(key:string,value:string){try{localStorage.setItem(key,value)}catch{message.value="更新偏好无法保存。"}}
-const channel = ref(setting("studio.channel") || "");
+// 1.x silently stored the build channel ("nightly") on first launch.
+const explicit = setting("studio.channel.explicit");
+const legacy = setting("studio.channel");
+const channel = ref(explicit || (legacy === "beta" ? "beta" : "stable"));
 const auto = ref(setting("studio.auto") === "yes");
 const dialog = ref<HTMLDialogElement>();
 const message = ref(""),
@@ -29,11 +32,10 @@ const message = ref(""),
   applying = ref(false);
 onMounted(async () => {
   info.value = await invoke("update_info");
-  if (!channel.value) channel.value = info.value!.channel;
   if (auto.value) await check(false);
 });
 watch(channel, (v) => {
-  remember("studio.channel", v);
+  remember("studio.channel.explicit", v);
   found.value = null;
   message.value = "";
 });
@@ -99,12 +101,13 @@ async function apply(rollback = false) {
       }}
     </p>
     <label
-      >发布通道　<select v-model="channel" :disabled="busy">
+      >检查更新通道　<select v-model="channel" :disabled="busy">
         <option value="stable">Stable · 正式版</option>
         <option value="beta">Beta · 测试版</option>
         <option value="nightly">Nightly · 开发版</option>
       </select></label
     >
+    <p v-if="!explicit && legacy==='nightly' && channel==='stable'">1.x 默认通道已转到正式版。需要开发版时，可在上方重新选择。</p>
     <label
       ><input class="opt" type="checkbox" v-model="auto" :disabled="busy" />
       启动时检查 GitHub（不自动安装）</label

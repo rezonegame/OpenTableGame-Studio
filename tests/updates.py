@@ -8,6 +8,7 @@ with sync_playwright() as pw:
     page.set_default_timeout(4000)
     page.add_init_script("""
       window.isTauri=true;
+      localStorage.setItem("studio.channel","nightly");
       window.calls=[];
       window.__TAURI_INTERNALS__={
         metadata:{currentWindow:{label:'main'}},transformCallback:()=>1,
@@ -30,6 +31,7 @@ with sync_playwright() as pw:
         return page.evaluate('name=>calls.filter(c=>c[0]===name).length', name)
     hit('版本与更新')
     assert count('update_check') == 0
+    assert page.locator('select').input_value()=='stable'
     hit('检查更新')
     page.get_by_text('验证更新').wait_for()
     assert count('update_apply') == 0
@@ -43,12 +45,12 @@ with sync_playwright() as pw:
     hit('导入离线包')
     page.get_by_text('更新签名不可信',exact=False).wait_for()
     assert not page.get_by_role('button',name='确认升级并重启').count()
-    page.locator('select').select_option('stable')
+    page.locator('select').select_option('nightly')
     page.get_by_role('checkbox').check()
     page.reload()
     hit('有新版本')
     assert count('update_check') == 1
-    assert page.locator('select').input_value()=='stable'
+    assert page.locator('select').input_value()=='nightly'
     hit('关闭')
     page.locator('.sample').click()
     assert not page.locator('.launch-update').is_visible()

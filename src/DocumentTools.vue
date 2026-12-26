@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { documentLabel } from "./documentIdentity";
 import {ref} from "vue";
 import type {Draft} from "./model";
 import {tools} from "./catalog";
@@ -25,12 +26,12 @@ defineExpose({close,showModal});
 <template>
  <dialog class="toolMenu" ref="dialog" aria-label="文档工具">
   <div class="mobileTop">
-   <div><b>{{doc.title||'未命名'}}</b><small>{{tools[doc.tool]}} · {{status}}</small></div>
+   <div><b>{{documentLabel(doc)}}</b><small>{{tools[doc.tool]}} · {{status}}</small></div>
    <button @click="close">关闭</button>
   </div>
   <label v-if="tabs.length>1" class="tabChoice">切换文档
    <select aria-label="切换文档" :value="doc.id" @change="pick">
-    <option v-for="t in tabs" :key="t.id" :value="t.id">{{t.title||'未命名'}} · {{tools[t.tool]}}</option>
+    <option v-for="t in tabs" :key="t.id" :value="t.id">{{documentLabel(t)}} · {{tools[t.tool]}}</option>
    </select>
   </label>
   <div @click.capture="beforeAction">

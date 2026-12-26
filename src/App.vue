@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { documentLabel } from "./documentIdentity";
 import { conflictCopy, reconcile } from "./reconcile";
 import { localStorage, previewVersion } from "./storage";
 import { useWorkspace } from "./useWorkspace";
@@ -570,6 +571,11 @@ const docs = ref<Draft[]>([]),
   status = ref("正在读取"),
   input = ref<HTMLInputElement>(),
   busy = ref(false);
+watch(notice,(value,_,onCleanup)=>{
+  if (!value.startsWith("已提交导出 · ")) return;
+  const timer = setTimeout(()=>{if(notice.value===value)notice.value=""},6000);
+  onCleanup(()=>clearTimeout(timer));
+});
 const {prefs,rail,spaceName,minimal:focus,recentId,damagedSpace,useDefault,applySpace,enter,pinCurrent,setMinimal}=useWorkspace(doc,err);
 const recent=computed(()=>docs.value.find(d=>d.id===recentId.value) ?? docs.value[0]);
 const current = computed(() =>
@@ -740,8 +746,8 @@ function insertRule(token:string){
 }
 function convertRule(){
   const box=ruleBox();
-  const fragment=box?.value.slice(box.selectionStart,box.selectionEnd).trim();
-  fromText("来自规则书 · "+(chapter.value?.name||"正文"),fragment||ruleBody.value,"新增便签");
+  const fragment=box?.value.slice(box.selectionStart,box.selectionEnd);
+  fromText("来自规则书 · "+(chapter.value?.name||"正文"),fragment?.trim()?fragment:ruleBody.value,"新增便签");
 }
 const cardTotal = computed(()=>cards.value.reduce((s,x)=>s+x.total,0));
 const pending = computed(() => cards.value.reduce((s, x) => s + x.n, 0));
@@ -1980,11 +1986,11 @@ const dockStyle = computed(() => professional.value ?
     </div>
     <div class="tabStrip" aria-label="已打开的文档" role="group" @keydown="switchTab">
       <div v-for="d in tabs" :key="d.id" :class="{ selected: d.id === doc.id }">
-        <button :aria-current="d.id===doc.id ? 'page' : undefined" :title="d.title" @click="open(d)">
+        <button :aria-current="d.id===doc.id ? 'page' : undefined" :title="documentLabel(d)" @click="open(d)">
           <Glyph :i="toolGlyph(d.tool)" /><span>{{
             (d.id === doc.id ? doc.title : d.title) || "未命名"
-          }}</span></button
-        ><button :aria-label="'关闭标签 ' + d.title" @click="closeTab(d.id)">
+          }}</span><small v-if="d.family" class="tabEdition">{{ d.family.edition }}</small></button
+        ><button :aria-label="'关闭标签 ' + documentLabel(d)" @click="closeTab(d.id)">
           ×
         </button>
       </div>

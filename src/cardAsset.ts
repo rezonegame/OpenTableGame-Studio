@@ -106,10 +106,12 @@ function materialize(d: Draft, text: string) {
   });
 }
 export function collectCard(d: Draft, p: Piece, previous?: CardAsset): CardEntry {
-  if (p.kind !== "card" || !d.items.some(v => v.id === p.id))
+  if (p.kind !== "card" || !d.items.includes(p))
     throw Error("请先在当前作品中选择一张卡牌。");
   if (previous && (!isId(previous.id) || !positive(previous.version)))
     throw Error("原资产的版本标识无效。");
+  if (previous && (previous.source?.doc !== d.id || previous.source?.item !== p.id))
+    throw Error("请从原作品的同一张卡牌发布新版，或另存为独立资产。");
   const data: CardData = {
     title: p.title, text: materialize(d, p.text), price: p.price ?? d.price,
     n: p.countLink && !p.countLink.override ?
@@ -240,7 +242,7 @@ export function cardChanges(d: Draft, p: Piece, entry: CardEntry): CardChange[] 
   const rows: CardChange[] = [];
   for (const key of fields) {
     const local = key === "pile" || key === "category" ? p[key] ?? "" : p[key];
-    const binding = key === "n" && p.countLink && !p.countLink.override ? "公式 · " :
+    const binding = key === "n" && p.countLink ? (p.countLink.override ? "局部覆盖 · " : "公式 · ") :
       key === "layout" && p.templateId ? "模板 · " : "";
     const before = token(old.base[key]);
     const here = token(local);

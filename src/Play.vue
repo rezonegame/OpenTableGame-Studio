@@ -6,8 +6,8 @@ import { label } from "./production";
 import type { Draft,Piece } from "./model";
 import type { Destination } from "./transfer";
 import type { TargetLocation } from "./target160";
-import { archivePlay, count, elapsed, matchingRuns, selectedIssue,recordNote,activeRound,observationTags } from "./trialLog";
-import { activeGoal,activePlay,chooseGoal,sessionLink,pending,goalTest,measured,type Note,type Decision } from "./study";
+import { archivePlay, count, elapsed, matchingRuns, matchesPaper, selectedIssue,recordNote,activeRound,observationTags } from "./trialLog";
+import { activeGoal,activePlay,chooseGoal,sessionLink,pending,goalTest,measured,cautions,type Note,type Decision } from "./study";
 import FeedbackList from "./FeedbackList.vue";
 import Qty from "./Qty.vue";
 const Questionnaire=defineAsyncComponent(()=>import("./Questionnaire.vue"));
@@ -112,7 +112,7 @@ const comparisons = computed(() => {
   if (!latest?.end) return;
   const previous = props.d.sessions?.slice(1).find(s=>s.end && s.issueId === latest.issueId && !s.goalId && !latest.goalId);
   if (!previous) return;
-  return {latest,previous,changed:previous.config!==latest.config || previous.price!==latest.price};
+  return {latest,previous,warnings:cautions(previous,latest)};
 });
 const reportStatus = ref("");
 async function report() {
@@ -271,7 +271,7 @@ function measure(n:number|undefined){
           main.price !== d.price ||
           main.config !== (d.setup ? describe(d.setup) : "") ||
           selected.some(
-            (r) => r.price !== main?.price || r.config !== main?.config,
+            (r) => r.price !== main?.price || r.config !== main?.config || !matchesPaper(d,r),
           )
             ? "（版本差异，请核对）"
             : ""
@@ -333,7 +333,7 @@ function measure(n:number|undefined){
       <section v-if="comparisons" class="roundCompare">
       <b>{{ comparisons.latest.issueTitle || '常规试玩' }} · 前后两局</b>
       <small>{{comparisons.previous.title}} → {{comparisons.latest.title}}</small>
-      <small v-if="comparisons.changed">两局配置或价格不同，请结合场次明细解读。</small>
+      <small v-if="comparisons.warnings.length">{{comparisons.warnings.join("，")}}。请结合场次明细解读。</small>
       <div v-for="t in tags" :key="t">
         <span>{{t}}</span><b>{{count(comparisons.previous,t)}} → {{count(comparisons.latest,t)}}</b>
       </div>

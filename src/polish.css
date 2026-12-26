@@ -10,6 +10,7 @@
 #app .historyTools button:disabled { opacity: .44 }
 #app .status:is([data-state="待保存"],[data-state="正在保存"])::before { background: #b47415 }
 #app .status:is([data-state="保存失败"],[data-state="读取异常"])::before { background: #b33226 }
+#app .tabStrip .tabEdition { color:#155c48; background:#d7ede4; font-size:12px; padding:1px 5px; border-radius:4px; max-width:8em; flex:none; overflow:hidden; white-space:nowrap; text-overflow:ellipsis }
 #app .tabStrip > .selected { box-shadow: inset 0 -2px var(--green); color: var(--green) }
 #app .tabStrip button[aria-current] { font-weight: 600; color: var(--green) }
 #app .tabStrip button[aria-label^="关闭标签"]:hover { color: #a63024; background: #ffebe6 }

@@ -7,8 +7,8 @@ root = Path(__file__).resolve().parents[1]
 out = root / "output/0.6.2"
 out.mkdir(parents=True, exist_ok=True)
 url = (root / "portable/index.html").as_uri()
-api = "https://api.github.com/repos/rezonegame/OpenTableGame-Studio/releases/tags/studio-nightly"
-download = "https://github.com/rezonegame/OpenTableGame-Studio/releases/download/studio-nightly/Studio-Portable.html"
+api = "https://api.github.com/repos/rezonegame/OpenTableGame-Studio/releases/tags/studio-stable"
+download = "https://github.com/rezonegame/OpenTableGame-Studio/releases/download/studio-stable/Studio-Portable.html"
 
 with sync_playwright() as pw:
     browser = pw.chromium.launch(channel="msedge", headless=True)
@@ -22,8 +22,8 @@ with sync_playwright() as pw:
         if not available or r.request.url != api:
             r.abort()
             return
-        r.fulfill(json=dict(tag_name="studio-nightly",draft=False,
-            name="OpenTableGame Studio nightly · build 999999",
+        r.fulfill(json=dict(tag_name="studio-stable",draft=False,
+            name="OpenTableGame Studio stable · build 999999",
             body="## 更新说明\n\n99.0.0 · 验证版本",
             assets=[dict(name="Studio-Portable.html",size=980000,browser_download_url=download)]),
             headers={"access-control-allow-origin":"*"})
@@ -31,7 +31,7 @@ with sync_playwright() as pw:
     def hit(name):p.get_by_role("button",name=name,exact=True).click()
     p.goto(url)
     hit("示例 · 雾海灯塔")
-    hit("← 启动台")
+    hit("OpenTableGame Studio")
     hit("版本与更新")
     assert not calls
     check=p.get_by_role("checkbox",name="启动时自动检查更新")

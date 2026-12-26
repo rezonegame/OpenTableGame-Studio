@@ -418,6 +418,12 @@ import { blank, tile, type Shape } from "./atlas";
 const Batch = defineAsyncComponent(() => import("./Batch.vue"));
 const FamilyDesk = defineAsyncComponent(()=>import("./FamilyDesk.vue"));
 const familyDesk=shallowRef<{file?:File}>();
+function syncSelection(){
+  const d=doc.value;
+  if(!d)return;
+  if(!d.items.some(p=>p.id===selected.value&&(d.tool!==1||p.kind==="card")))selected.value=d.items.find(p=>d.tool!==1||p.kind==="card")?.id??"";
+  clearImages();
+}
 function showFamily(file?:File){
   if(!backupAvailable())return;
   drawer.value="";
@@ -1431,6 +1437,8 @@ async function load(e: Event) {
       importFile.value=file;
       if(data.format==="otgs.archive/1") backupOpen.value=true;
       else projects.value=true;
+    } else if(data?.format==="otgs.delivery/1"){
+      notice.value="这是交付明细。请查看同包的 delivery.md，继续编辑需要作品 JSON 或家族包。";
     } else if(data?.format==="otgs.family/1"){
       showFamily(file);
     } else if(data?.format==="otgs.strategy/1"){
@@ -1858,7 +1866,7 @@ const dockStyle = computed(() => professional.value ?
     </section>
     <p role="status">{{ rescueMessage }}</p>
   </dialog>
-  <FamilyDesk v-if="familyDesk" :current="doc" :docs="docs" :file="familyDesk.file"
+  <FamilyDesk v-if="familyDesk" :current="doc" :docs="docs" :file="familyDesk.file" @focus="open" @applied="syncSelection"
     @close="familyDesk=undefined" @added="incorporate" @open="d=>{familyDesk=undefined;open(d)}"
     @checkpoint="journal()"/>
   <IdeaLab v-if="idea" :seed="idea" @create="acceptIdea" @close="idea=undefined" />

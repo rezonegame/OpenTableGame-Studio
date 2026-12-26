@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import {computed, onMounted, nextTick, ref, shallowRef, watch} from "vue";
+import {computed, defineAsyncComponent, onMounted, nextTick, ref, shallowRef, watch} from "vue";
 import type {Draft} from "./model";
 import { roles180, maxFamilyBytes, type MemberKind } from "./familyTag";
 import { newFamily, branch, member, members, layer, withDependencies, readBundle, familyBundle,
@@ -8,8 +8,14 @@ import { emptySelection, materialize, preview, notes, reopen, baseChanged } from
 import { output, saveGroup, flushWrites } from "./io";
 import FamilyReview from "./FamilyReview.vue";
 
+import "./familyWorkspace.css";
+const FamilyUpdate=defineAsyncComponent(()=>import("./FamilyUpdate.vue"));
+const FamilyEvolve=defineAsyncComponent(()=>import("./FamilyEvolve.vue"));
+const FamilyDispatch=defineAsyncComponent(()=>import("./FamilyDispatch.vue"));
+const areas={desk:"组合预演",updates:"资产更新",edit:"版本演进",send:"制作交付"} as const;
+const area=ref<keyof typeof areas>("desk");
 const props=defineProps<{docs:Draft[];current?:Draft;file?:File}>();
-const emit=defineEmits<{close:[];added:[Draft[]];open:[Draft];checkpoint:[]}>();
+const emit=defineEmits<{close:[];added:[Draft[]];open:[Draft];checkpoint:[];focus:[Game];applied:[]}>();
 const dialog=ref<HTMLDialogElement>(), body=ref<HTMLElement>(), picker=ref<HTMLInputElement>(), review=ref<HTMLElement>();
 const mode=ref<"start"|"desk"|"member"|"package"|"save">("start");
 const busy=ref(false),status=ref(""),error=ref("");
@@ -24,8 +30,7 @@ const mixes=computed(()=>games.value.filter(d=>d.family.kind==="mix"));
 const sourceId=ref(props.current?.id??all.value[0]?.id??"");
 const source=computed(()=>all.value.find(d=>d.id===sourceId.value));
 const familyName=ref(""),edition=ref("1.0");
-const current=props.current;
-const orphan=computed(()=>current?.family&&!roots.value.some(g=>g.family.group===current.family?.group));
+const orphan=computed(()=>props.current?.family&&!roots.value.some(g=>g.family.group===props.current?.family?.group));
 const chosen=ref(emptySelection()),recipe=ref(""),title=ref("");
 const kind=ref<MemberKind>("expansion"),from=ref(""),requires=ref<string[]>([]),excludes=ref<string[]>([]);
 const editing=ref(false);
@@ -41,14 +46,14 @@ const autoTitle=computed(()=>[...layers.value.filter(d=>chosen.value.selected.in
 const canReuse=computed(()=>withDependencies(layers.value,chosen.value.selected).length>count.value);
 const upgraded=computed(()=>{try{return !!base.value&&baseChanged(base.value)}catch{return false}});
 const summary=computed(()=>{
-  if(!base.value||!["desk","save"].includes(mode.value))return {};
+  if(!base.value||!["desk","save"].includes(mode.value)||!["desk","send"].includes(area.value))return {};
   try{return {result:preview(base.value,games.value,chosen.value)}}
   catch(e){return {error:message(e)}}
 });
 const report=computed(()=>summary.value.result);
 const valid=computed(()=>report.value?.count===0);
 const pendingCount=computed(()=>report.value?.count??0);
-const selectable=computed(()=>layers.value.filter(d=>!editing.value||d.id!==current?.id));
+const selectable=computed(()=>layers.value.filter(d=>!editing.value||d.id!==props.current?.id));
 
 function message(e:unknown){return e instanceof Error?e.message:String(e)}
 function reset(){status.value="";error.value=""}
@@ -60,12 +65,37 @@ async function perform(job:()=>Promise<void>){
   reset();busy.value=true;
   try{await job()}catch(e){error.value=message(e)}finally{busy.value=false}
 }
+function switchArea(value:keyof typeof areas){
+  if(busy.value||area.value===value)return;
+  reset();area.value=value;top();
+}
+function applyUpdate(next:Game){
+  const current=props.current;
+  if(!current||current.id!==next.id)throw Error("目标作品已变化，请重新打开。");
+  emit("checkpoint");
+  for(const k of Object.keys(current))if(!Object.hasOwn(next,k))Reflect.deleteProperty(current,k);
+  Object.assign(current,next);
+  emit("checkpoint");
+  emit("applied");
+  reset();chosen.value.choices={};recipe.value="";
+  status.value="已更新「"+current.title+"」。关闭后可在工作台撤销。";
+  top();
+}
+function saveEdition(create:()=>Promise<Game[]>){
+  perform(async()=>{
+    const results=await create();
+    await add(results);
+    selectFamily(results[0]);
+    status.value="已另存 "+results[0].family.edition+" · "+results.length+" 份稿件。旧版和组合稿保留在「全部家族」。";
+  });
+}
 function selectFamily(g:Game){
+  area.value="desk";
   group.value=g.family.group;
   chosen.value=emptySelection();recipe.value="";page("desk");
 }
 function start(){
-  pending.value=[];page("start");
+  area.value="desk";pending.value=[];page("start");
   familyName.value=source.value?.title.slice(0,96)??"";
 }
 function loadSample(){
@@ -108,6 +138,7 @@ function createBase(){
 }
 function editMember(edit=false){
   editing.value=edit;
+  const current=props.current;
   const t=edit?current?.family:undefined;
   title.value=edit?current!.title:"";
   kind.value=t?t.kind as MemberKind:"expansion";
@@ -124,7 +155,8 @@ function saveMember(){
   perform(async()=>{
     if(!base.value)return;
     if(editing.value){
-      if(!current?.family||current!==props.current||!member(current)||!layer(current))throw Error("当前成员已变化，请重新打开。");
+      const current=props.current;
+      if(!current?.family||!member(current)||!layer(current))throw Error("当前成员已变化，请重新打开。");
       const tag={...current.family,kind:kind.value,requires:[...requires.value],excludes:[...excludes.value]};
       if(tag.requires.length>64||tag.excludes.length>64)throw Error("每类关系最多 64 项。");
       emit("checkpoint");current.family=tag;emit("checkpoint");page("desk");clearChoices();
@@ -193,6 +225,7 @@ onMounted(()=>{
   if(props.file){start();load(props.file);return}
   if(!base.value){start();return}
   page("desk");
+  const current=props.current;
   if(current&&member(current)){
     if(layer(current))chosen.value.selected=[current.family.key];
     else if(current.family.kind==="mix")restore(current);
@@ -203,10 +236,22 @@ onMounted(()=>{
 <dialog class="familyDesk" :class="{fdCompact:mode!=='desk'}" ref="dialog" aria-label="游戏家族" @cancel.prevent="close">
  <header class="fdHead">
   <button class="fdBack" v-if="mode==='desk'" :disabled="busy" @click="start">‹ 全部家族</button>
-  <h2>{{mode==='desk'?base?.family.name:mode==='save'?'另存组合稿':mode==='member'?(editing?'调整成员关系':'新建成员'):mode==='package'?'导入家族包':'游戏家族'}}</h2>
+  <h2>{{mode==='desk'?base?.family.name:mode==='save'?'另存组合稿':mode==='member'?(editing?'调整成员关系':'新建成员'):mode==='package'?'导入家族包':'游戏家族'}}<span v-if="mode==='desk'" class="fdVersion">{{base?.family.edition}}</span></h2>
+  <div v-if="mode==='desk'" class="fdNav" role="group" aria-label="家族工作区">
+    <button v-for="(name,id) in areas" :key="id" :aria-pressed="area===id" :disabled="busy" @click="switchArea(id)">{{name}}</button>
+  </div>
   <button :disabled="busy" aria-label="关闭游戏家族" @click="close">×</button>
  </header>
  <div v-if="error || status" class="fdAlert" :class="{fdBad:error}" :role="error?'alert':'status'">{{error||status}}</div>
+ <KeepAlive v-if="base" :key="group">
+ <FamilyUpdate v-if="mode==='desk'&&base&&area==='updates'" :base="base" :games="games" :current="current" :busy="busy"
+   @apply="applyUpdate" @focus="d=>emit('focus',d)" @back="switchArea('desk')" @clear="reset" />
+ <FamilyEvolve v-else-if="mode==='desk'&&base&&area==='edit'" :base="base" :games="games" :roots="roots" :busy="busy"
+   @save="saveEdition" @open="d=>emit('open',d)" @select="selectFamily" @clear="reset"/>
+ </KeepAlive>
+ <FamilyDispatch v-if="mode==='desk'&&base&&area==='send'" :base="base" :games="games" :all="all" :selection="chosen" :preview="report" :recipe="recipe"
+   :busy="busy" :preview-title="autoTitle" @back="switchArea('desk')" @export="perform" @done="s=>status=s" @clear="reset"/>
+ <template v-else-if="mode!=='desk'||area==='desk'">
  <div class="fdBody" :class="{fdPreview:mode==='desk'}" ref="body" :inert="busy">
   <div class="fdForm" v-if="mode==='start'">
    <p v-if="orphan" class="fdAlert fdBad">本机缺少这份作品对应的基础版。{{current?.family?.kind==='standalone'||current?.family?.kind==='series'?'仍可独立使用。':'此稿保留了设计内容。'}}要继续组合，请导入完整家族包。</p>
@@ -345,6 +390,7 @@ onMounted(()=>{
    <button class="primary" :disabled="busy" v-else @click="beginSave">另存组合稿</button>
   </template>
  </footer>
+ </template>
 </dialog>
 </template>
 <style scoped>
@@ -358,8 +404,8 @@ onMounted(()=>{
 .fdHead,.fdFoot,.fdRow,.fdOps,.fdBanner {display:flex;flex-wrap:wrap;align-items:center;gap:8px}
 #app .fdHead,.fdFoot{background:white;padding:10px 20px;flex:none;position:static;border:0}
 #app .fdHead{border-bottom:1px solid var(--line);flex-wrap:nowrap;height:auto}
-.fdHead h2{flex:1;max-height:3em;overflow:auto}
-#app .fdHead button:last-child{display:grid;place-items:center;font-size:21px;min-width:44px;padding:0}
+.fdHead h2{flex:1;min-width:0;max-height:3em;overflow:auto}
+#app .fdHead>button:last-child{display:grid;place-items:center;font-size:21px;min-width:44px;padding:0}
 #app .familyDesk.fdCompact{width:min(660px,96vw);height:fit-content;max-height:92dvh}
 #app .fdCompact .fdBody{flex:0 1 auto}
 .fdList small{font-weight:400}
@@ -386,6 +432,7 @@ onMounted(()=>{
 .fdPreview{display:grid;grid-template-columns:286px minmax(0,1fr);overflow:hidden}
 .fdSide,.fdDetail{min-height:0;overflow:auto;padding:16px 20px;overscroll-behavior:contain}
 .fdSide{background:#f4f8f6;border-right:1px solid var(--line);padding:12px}
+.fdVersion{font-size:13px;margin-left:8px;color:#46685e;font-weight:500}
 .fdSide .fdRow{padding:0 3px 8px}
 .fdRow strong{font-size:16px}
 .fdRoot,.fdMember{display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:center;background:white;border:1px solid var(--line);border-radius:10px;margin-bottom:7px}
@@ -403,6 +450,15 @@ onMounted(()=>{
 #app .fdLive[aria-pressed=true]{background:#d6f2e4;color:#124b41}
 .fdOps button{flex:auto}
 .fdOps{margin-top:10px}
+#app .fdNav{display:flex;background:#eff4f2;border-radius:10px;padding:3px;gap:2px}
+#app .fdNav button{justify-content:center;text-align:center;display:flex;align-items:center;background:transparent;color:#35554d;border:0;box-shadow:none;padding:6px 13px;line-height:1.25;font-weight:500}
+#app .fdNav button[aria-pressed=true]{background:#125849;color:white;font-weight:650}
+#app .fdNav button:hover:not([aria-pressed=true]){background:#deece5}
+@media(max-width:890px){
+ #app .fdHead:has(.fdNav){flex-wrap:wrap;padding:6px 10px;gap:4px}
+ #app .fdNav{width:100%;order:2;display:grid;grid-template-columns:repeat(4,minmax(0,1fr))}
+ #app .fdNav button{font-size:13px;padding:4px 1px}
+}
 @media(max-width:790px){
  .fdPreview{display:block;overflow:auto}
  .fdSide,.fdDetail{overflow:visible;padding:12px;border:none}

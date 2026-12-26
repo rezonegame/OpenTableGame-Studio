@@ -153,7 +153,10 @@ export function restorePlan(
   }
   function remap(d: Draft) {
     d.id = id(docs, d.id);
-    if(d.family)d.family.group=id(families,d.family.group);
+    if(d.family){
+      if(d.family.kind==="base")d.family.lineage??=d.family.group;
+      d.family.group=id(families,d.family.group);
+    }
     if (d.project) {
       if(d.project.familySource)d.project.familySource=id(families,d.project.familySource);
       d.project.id = id(projects, d.project.id);

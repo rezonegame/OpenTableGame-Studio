@@ -1,0 +1,71 @@
+/* All three family workflows share the same reading order and action bar. */
+#app .seriesPane{display:grid;grid-template-columns:286px minmax(0,1fr);min-height:0;flex:1;overflow:hidden}
+#app .seriesPane :is(h3,h4,p,small){margin:0}
+#app .seriesPane h4{font-size:15px;line-height:1.55}
+#app .seriesPane small{display:block;font-size:13px}
+#app .seriesPane b+small{margin-top:3px}
+#app .seriesPane .seriesTools+small{margin-top:8px!important}
+#app .seriesPane .seriesList button>span:first-child{min-width:0}
+#app .seriesPane :is(input,select,textarea){font-size:14px;min-width:0;width:100%;max-width:100%}
+#app .seriesPane label{display:grid;gap:5px;color:#284842;font-size:14px;margin:0}
+#app .familyDesk .seriesPane select{padding:8px 22px 8px 9px;white-space:nowrap;text-overflow:ellipsis}
+@media(max-width:490px){
+ #app .seriesPane .seriesTools:has(input) select{flex-basis:100%}
+}
+#app .seriesPane textarea{min-height:76px;resize:vertical}
+.seriesPanel,.seriesPage{min-height:0;min-width:0;overflow:auto;overscroll-behavior:contain}
+.seriesPanel{background:#f3f7f5;border-right:1px solid var(--line);padding:18px 16px}
+.seriesPage{padding:18px 22px;scroll-padding-top:16px}
+.seriesPanel>*+*,.seriesPage>*+*{margin-top:16px!important}
+.seriesSection{padding-top:12px;border-top:1px solid var(--line)}
+.seriesSection>*+*{margin-top:8px!important}
+.seriesHead,.seriesActions,.seriesTools,.seriesResult,.seriesNumbers,.seriesControl{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.seriesHead{justify-content:space-between}
+.seriesActions{gap:6px}
+.seriesActions button{flex:1 0 auto}
+.seriesTools>*{flex:1 1 116px}
+.seriesTools input{flex:2 1 168px}
+.seriesTools button{flex:0 1 auto}
+#app .seriesActions button[aria-pressed=true],#app .seriesTools button[aria-pressed=true]{color:#104b3e;background:#def0e7;border-color:#34816b}
+.seriesResult{align-items:flex-start;background:#103f3b;color:white;border-radius:12px;justify-content:space-between;padding:15px 18px}
+.seriesResult>div:first-child{flex:1 1 180px}
+#app .seriesResult :is(h3,p,small){color:#fff}
+#app .seriesResult small{color:#daede7;margin-top:4px}
+.seriesResult strong{color:#ffedc1;font-size:16px}
+.seriesNumbers{gap:12px;width:100%;padding-top:10px;margin-top:3px;border-top:1px solid #ffffff35}
+.seriesNumbers>div{flex:1 0 auto;display:flex;align-items:baseline;gap:9px;font-size:13px;color:#daede7}
+.seriesNumbers b{font-size:21px;line-height:1.2;font-variant-numeric:tabular-nums;color:white}
+#app .seriesNumbers>div:first-child b{color:#ffedc1}
+.seriesNote,.seriesWarn{padding:10px 13px;border-radius:8px;background:#eaf4ef;color:#174f40;line-height:1.65}
+#app .seriesWarn{background:#fff3df;color:#813c0c}
+#app .seriesList>button{display:flex;width:100%;justify-content:space-between;gap:8px;padding:9px 11px;align-items:center;text-align:left;margin:6px 0}
+#app .seriesList>button[aria-pressed=true]{background:#e1f2e9;border-color:#347e66;color:#104635}
+#app .seriesList .seriesCount{flex:none;color:#8a410f}
+.seriesLine{padding:12px 0;border-bottom:1px solid var(--line)}
+.seriesLine:last-child{border-bottom:0}
+#app .seriesPane summary{display:list-item;padding-block:10px;font-size:14px;color:#115747;font-weight:600;cursor:pointer}
+#app .seriesPane summary:hover{color:#073b32}
+.seriesEmpty{margin:auto;text-align:center;padding:50px 24px}
+.seriesEmpty p{padding:10px 0}
+.seriesControl{padding:10px 20px;justify-content:flex-end;flex:none;border-top:1px solid var(--line);background:white}
+.seriesControl>span{flex:1 1 140px;color:#48625c;font-size:13px;min-width:0;max-height:3.3em;overflow:auto}
+.seriesControl :is(button,select){min-width:0;overflow-wrap:anywhere}
+.seriesPager{display:flex;align-items:center;justify-content:center;gap:12px;margin-top:10px}
+#app .seriesPane .seriesMuted{font-weight:normal;color:#4b645f}
+@media(max-width:790px){
+ #app .seriesPane{display:block;overflow:auto;overscroll-behavior:contain}
+ .seriesPanel,.seriesPage{overflow:visible;padding:12px;border:none}
+ .seriesPanel{border-bottom:1px solid var(--line)}
+ .seriesPanel>*+*,.seriesPage>*+*{margin-top:12px!important}
+ .seriesResult{padding:12px 14px}
+ .seriesControl{padding:7px 9px;gap:5px}
+ .seriesControl button{flex:auto;font-size:13px;padding:6px 7px}
+ .seriesNumbers{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+}
+@media(max-width:530px),(max-height:540px){
+ .seriesControl>span{display:none}
+}
+@media(max-height:480px){
+ #app .familyDesk .fdHead{padding-block:2px}
+ .seriesControl{padding-block:3px}
+}

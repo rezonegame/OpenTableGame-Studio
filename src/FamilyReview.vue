@@ -5,6 +5,7 @@ import type { FamilyCheck } from "./familyCheck";
 
 const props=defineProps<{
   title:string;
+  edition?:boolean;
   changes:FamilyChange[];
   conflicts:FamilyChange[];
   check:FamilyCheck;
@@ -42,7 +43,7 @@ watch(singlePages,n=>{if(singlePage.value>n)singlePage.value=Math.max(1,n)});
 watch(profilePages,n=>{if(profilePage.value>n)profilePage.value=Math.max(1,n)});
 
 function choices(c:FamilyChange){
-  return [{id:"base",name:"基础版",value:c.before},...c.options];
+  return [{id:"base",name:props.edition?"原锁定版":"基础版",value:c.before},...c.options];
 }
 const metrics=[
   ["price","共享价格"],["types","卡牌款数"],["cards","计划印牌"],["piles","牌堆"],
@@ -86,7 +87,7 @@ function expandProfile(i:number){
           {{pending.length?'待选择 '+pending.length+' 项':'已选定全部来源'}} · 共 {{conflicts.length}} 项
         </strong>
       </div>
-      <p class="frNote">每项选一个来源。选择仅对当前组合生效。</p>
+      <p class="frNote">每项选一个来源。{{edition?'选择只影响迁移到新版的这份成员稿。':'选择仅对当前组合生效。'}}</p>
       <div v-if="conflictPages>1" class="frPaging">
         <button type="button" :disabled="conflictPage<=1" @click="conflictPage--">上一页</button>
         <span>冲突 {{conflictPage}} / {{conflictPages}}</span>
@@ -130,7 +131,7 @@ function expandProfile(i:number){
 
     <div v-if="check.profiles.length" class="frHeading">
       <h3>制作与规则</h3>
-      <span>基础版 → {{pending.length||blockers.length?'暂定组合':'当前组合'}}</span>
+      <span>{{edition?'旧稿':'基础版'}} → {{edition?(pending.length||blockers.length?'暂定新稿':'新稿'):pending.length||blockers.length?'暂定组合':'当前组合'}}</span>
     </div>
     <div v-if="check.profiles.length" class="frMetrics">
       <div v-for="[key,label] in visibleMetrics" :key="key">
@@ -140,8 +141,8 @@ function expandProfile(i:number){
     </div>
 
     <details v-if="single.length" class="frSingles">
-      <summary>独立变更 · {{single.length}} 项{{omitted?' · '+omitted+' 项保留基础版':''}}</summary>
-      <p class="frNote">这些改动没有冲突，默认采用。可逐项保留基础版。</p>
+      <summary>独立变更 · {{single.length}} 项{{omitted?' · '+omitted+' 项保留原值':''}}</summary>
+      <p class="frNote">这些改动没有冲突，默认采用。可逐项保留{{edition?'原锁定版':'基础版'}}。</p>
       <input v-if="single.length>singleSize" type="search" aria-label="筛选独立变更"
         placeholder="按名称、类型或来源筛选" v-model="search" />
       <div v-if="singlePages>1" class="frPaging">
@@ -156,15 +157,15 @@ function expandProfile(i:number){
           <small>{{c.group}} · {{c.options.map(o=>o.name).join('、')}}</small>
           <b>{{c.label}}</b>
           <div class="frValues">{{c.before||'空白'}} → {{c.options[0]?.value||'空白'}}</div>
-          <strong v-if="c.chosen==='base'" class="kept">已保留基础版</strong>
+          <strong v-if="c.chosen==='base'" class="kept">已保留{{edition?'原锁定版':'基础版'}}</strong>
         </div>
-        <button type="button" @click="emit('choose',c.key,c.chosen==='base'?'':'base')">{{c.chosen==='base'?'恢复采用':'保留基础版'}}</button>
+        <button type="button" @click="emit('choose',c.key,c.chosen==='base'?'':'base')">{{c.chosen==='base'?'恢复采用':edition?'保留原锁定版':'保留基础版'}}</button>
       </article>
     </details>
     <div v-if="check.profiles.length" class="frProfiles">
       <div class="frHeading">
         <h3>核对开局方案</h3>
-        <span>卡牌张数 · 基础版 → 组合</span>
+        <span>卡牌张数 · {{edition?'旧稿 → 新稿':'基础版 → 组合'}}</span>
       </div>
       <div v-if="profilePages>1" class="frPaging">
         <button type="button" :disabled="profilePage<=1" @click="profilePage--">上一页</button>

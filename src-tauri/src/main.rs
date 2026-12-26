@@ -161,6 +161,7 @@ async fn export_file(
     let ext = match extension.as_str() {
         "json" => "json",
         "pdf" => "pdf",
+        "zip" => "zip",
         "md" => "md",
         "csv" => "csv",
         "png" => "png",

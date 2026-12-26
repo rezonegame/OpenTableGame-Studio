@@ -101,7 +101,7 @@ export function familyBundle(base:Game,rows:Game[]){
     throw Error("家族包最多 128 份作品，成员标识不可重复。");
   const payload=ordered.map(d=>{
     const f=copy(d.family);
-    if(f.kind==="base")f.lock=JSON.stringify(locked(d));
+    if(f.kind==="base"){f.lineage??=f.group;f.lock=JSON.stringify(locked(d))}
     return {...design(d),family:f};
   });
   const data=JSON.stringify({format:"otgs.family/1",games:payload});
@@ -121,7 +121,7 @@ export function readBundle(raw:string):Game[]{
       throw Error("家族成员重复或不属于同一基础版。");
     ids.add(f.key);
     const tag:FamilyTag={...f,group};
-    if(tag.kind==="base")tag.lock=JSON.stringify(locked(d));
+    if(tag.kind==="base"){tag.lineage??=f.group;tag.lock=JSON.stringify(locked(d))}
     return restoreGame(d,tag,d.title);
   });
 }

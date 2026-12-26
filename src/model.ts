@@ -393,7 +393,10 @@ export function validateDraft(d: any, local = false): Draft {
   refreshCounts(d);
   if (local) return d;
   delete d.project;
-  if(d.family)d.family.group=crypto.randomUUID();
+  if(d.family){
+    if(d.family.kind==="base")d.family.lineage??=d.family.group;
+    d.family.group=crypto.randomUUID();
+  }
   if (d.runs) for (const r of d.runs) r.archive = true;
   if (d.setup) for (const s of d.setup.supplies) delete s.stockId;
   return {

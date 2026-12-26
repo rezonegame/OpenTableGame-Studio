@@ -68,11 +68,29 @@ const raw = backup(archive, [source, target], [entry]);
 const clone = (obj) => JSON.parse(JSON.stringify(obj));
 const equivalent = (model, d, baseline) => {
   const row = model.manifest(d)[0];
-  // Include the actual front and back print keys and remaining quantities, not only titles.
-  assert.deepEqual(clone(row), clone(current.manifest(baseline)[0]));
+  const upgraded = current.manifest(baseline)[0];
   assert.equal(d.rules, baseline.rules);
   assert.deepEqual(d.media, baseline.media);
-  assert.equal(row.n, 2);
+  assert.deepEqual(clone(row.p), clone(upgraded.p));
+  assert.equal(row.total,4);
+  assert.equal(upgraded.total,4);
+  if (model === current) {
+    assert.deepEqual(clone(row), clone(upgraded));
+    assert.equal(row.n,2);
+    return;
+  }
+  // Readers before 1.9.1 know the layout, not the image content. Both
+  // directions preserve the two recorded copies. Only matching keys may
+  // subtract them from the print queue without the designer checking first.
+  const [layout, images] = JSON.parse(upgraded.key);
+  assert.deepEqual(layout, JSON.parse(row.key));
+  assert.equal(images.length,1);
+  assert.deepEqual(d.made[row.p.id],baseline.made[upgraded.p.id]);
+  const stock=d.made[row.p.id];
+  assert.equal(stock.n,2);
+  assert.ok(stock.key===row.key || stock.key===upgraded.key);
+  assert.equal(row.n,stock.key===row.key ? 2 : 4);
+  assert.equal(upgraded.n,stock.key===upgraded.key ? 2 : 4);
 };
 
 for (const [label, sha] of Object.entries(commits)) {

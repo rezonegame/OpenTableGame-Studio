@@ -23,6 +23,7 @@ export function readRelease(
   const urls = endpoints(channel);
   const release = data as {
     draft: boolean;
+    prerelease?: boolean;
     tag_name: string;
     name: string;
     body: string;
@@ -32,6 +33,7 @@ export function readRelease(
   if (
     !release ||
     release.draft !== false ||
+    (channel === "stable" && release.prerelease === true) ||
     release.tag_name !== urls.tag ||
     typeof release.name !== "string" ||
     !Array.isArray(release.assets)
@@ -55,7 +57,7 @@ export function readRelease(
       : "";
   const next = notes.split(/\s+/,1)[0];
   const order = releaseOrder(next,version);
-  if(order===undefined)throw invalid;
+  if(order===undefined || (channel==="stable" && next.includes("-")))throw invalid;
   if(order<0 || (order===0 && (!build || latest<=build)))return null;
   return {
     build: latest,

@@ -93,7 +93,10 @@ fn verify(header: &[u8], key: &str) -> Result<Meta> {
     {
         return Err("平台、格式或版本不兼容".into());
     }
-    semver::Version::parse(&m.version).map_err(err)?;
+    let version = semver::Version::parse(&m.version).map_err(err)?;
+    if m.channel == "stable" && !version.pre.is_empty() {
+        return Err("正式通道不接受预发布版本".into());
+    }
     Ok(m)
 }
 fn newer(m: &Meta) -> bool {
@@ -309,7 +312,7 @@ pub fn update_info() -> serde_json::Value {
         return serde_json::json!({"version":VERSION, "build":0, "rollback":false, "channel":"preview"});
     }
     let s = state();
-    serde_json::json!({"version":VERSION,"build":build(),"rollback":s.current==running()&&s.previous.is_some(),"channel":option_env!("STUDIO_CHANNEL").unwrap_or("nightly")})
+    serde_json::json!({"version":VERSION,"build":build(),"rollback":s.current==running()&&s.previous.is_some(),"channel":option_env!("STUDIO_CHANNEL").unwrap_or("stable")})
 }
 enum Source {
     File(PathBuf),
@@ -553,6 +556,11 @@ mod tests {
         assert!(verify(h.as_bytes(), PUBLIC).is_err());
         assert!(check_bytes(&m, b"test").is_ok());
         assert!(check_bytes(&m, b"edit").is_err());
+        m.channel = "stable".into();
+        assert_eq!(verify(sign(&m).as_bytes(), &key).unwrap(), m);
+        m.version = "999.0.0-rc.1".into();
+        assert!(verify(sign(&m).as_bytes(), &key).is_err());
+        m.version = "999.0.0".into();
         m.target = "wrong".into();
         assert!(verify(sign(&m).as_bytes(), &key).is_err());
     }

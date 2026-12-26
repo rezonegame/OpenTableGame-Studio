@@ -11,7 +11,7 @@ export default ({ mode }) => ({
       process.env.STUDIO_BUILD || "0",
     ),
     "import.meta.env.VITE_PORTABLE_CHANNEL": JSON.stringify(
-      process.env.STUDIO_CHANNEL || "nightly",
+      process.env.STUDIO_CHANNEL || "stable",
     ),
   },
   build: {

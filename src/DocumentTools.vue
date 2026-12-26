@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { documentLabel } from "./documentIdentity";
+import { documentLabel, familyCaption } from "./documentIdentity";
 import {ref} from "vue";
 import type {Draft} from "./model";
 import {tools} from "./catalog";
@@ -26,7 +26,7 @@ defineExpose({close,showModal});
 <template>
  <dialog class="toolMenu" ref="dialog" aria-label="文档工具">
   <div class="mobileTop">
-   <div><b>{{documentLabel(doc)}}</b><small>{{tools[doc.tool]}} · {{status}}</small></div>
+   <div><b>{{doc.title||'未命名'}}</b><small v-if="doc.family" class="mobileEdition">{{ familyCaption(doc) }}</small><small>{{tools[doc.tool]}} · {{status}}</small></div>
    <button @click="close">关闭</button>
   </div>
   <label v-if="tabs.length>1" class="tabChoice">切换文档
@@ -76,4 +76,5 @@ defineExpose({close,showModal});
 .mobileTop small,.mobileTop b{display:block;color:#20453d;white-space:normal}
 .mobileTop b{font-size:16px;overflow:hidden;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical}
 .mobileTop small{font-size:13px;margin-top:3px}
+.mobileTop .mobileEdition{font-weight:500;color:#20624f;overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
 </style>

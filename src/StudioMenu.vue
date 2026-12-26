@@ -301,8 +301,9 @@ const actions = computed(() => {
     if(query.value.trim())out.push(...pageActions.value);
   }
   const terms = query.value.trim().toLowerCase().split(/\s+/);
+  const draftTerms=terms.filter(t=>t!=="打开草稿");
   return out.filter(v => {
-    if (v.draft) return matchesDocument(v.draft,terms.filter(t=>t!=="打开草稿"));
+    if (v.draft) return matchesDocument(v.draft,draftTerms);
     const aliases = Object.hasOwn(keywords,v.title) ? keywords[v.title] : "";
     const text = (v.title + v.tag + " " + aliases).toLowerCase();
     return terms.every(term => text.includes(term));

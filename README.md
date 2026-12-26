@@ -1,8 +1,16 @@
 # OpenTableGame Studio
 
-本地优先的桌游设计工作台。当前是 **1.9.2**，提供从一张便签、一次数值调整到第一份纸样的最小可用流程。无需账号、在线服务或 AI。
+面向桌游设计师的本地工作台。**2.0.0 正式版**把构思、规则、配件、机制验证、纸样和试玩放在同一份作品里。可以只用一个组件，也可以维护基础游戏、扩展和系列作品。无需账号、联网或 AI。
+
+[下载 Windows x64](https://github.com/rezonegame/OpenTableGame-Studio/releases/download/studio-stable/Studio-Windows-x64.exe) · [下载单 HTML 便携版](https://github.com/rezonegame/OpenTableGame-Studio/releases/download/studio-stable/Studio-Portable.html) · [升级与验收说明](docs/2.0.0.md)
 
 [统一产品蓝图](docs/BLUEPRINT.md) · [1.x 至 2.0 路线与验收](docs/ROADMAP.md) · [技术实施与数据迁移](docs/ARCHITECTURE.md)
+
+## 2.0.0 · 开始使用
+
+- 第一次用可在启动台选择「灵感画板」，从一张便签开始。已有设计可直接「打开文件」。用 Ctrl / ⌘ K 找组件或稿件。触屏使用「更多」切换文档。
+- 试做系列时，可按[两代《雾港集市》](docs/1.9.0.md)练习更新、版本演进和独立制作交付。印制 ZIP 供装配和打印，继续创作请保留可编辑家族包。
+- 升级前导出整库。Windows 需要 WebView2。旧通道保留 1.9.2 作为升级入口，当前更新使用 Stable。旧版含图卡没有图片摘要，制作清单会提示逐款核对实物。
 
 ## 1.9.2 · 第二轮自检与升级衔接
 
@@ -272,21 +280,21 @@
 
 ## 两种发行方式
 
-[Windows x64 桌面版](https://github.com/rezonegame/OpenTableGame-Studio/releases/download/studio-nightly/Studio-Windows-x64.exe) · [单 HTML 便携版](https://github.com/rezonegame/OpenTableGame-Studio/releases/download/studio-nightly/Studio-Portable.html) · [macOS 与 Linux 原生版 0.6.2 归档](https://github.com/rezonegame/OpenTableGame-Studio/releases/tag/studio-native-v0.6.2)
+[Windows x64 桌面版](https://github.com/rezonegame/OpenTableGame-Studio/releases/download/studio-stable/Studio-Windows-x64.exe) · [单 HTML 便携版](https://github.com/rezonegame/OpenTableGame-Studio/releases/download/studio-stable/Studio-Portable.html) · [macOS 与 Linux 原生版 0.6.2 归档](https://github.com/rezonegame/OpenTableGame-Studio/releases/tag/studio-native-v0.6.2)
 
 窄屏下用左上角 ☰ 切换组件，点「属性」编辑选中对象，点「更多」打开历史、检查、设置等工具。横竖屏切换沿用当前文档。手机和平板需要能执行本地 HTML 脚本的浏览器，系统文件预览可能无法运行。草稿不自动同步。单篇设计可导出 JSON，关联多篇设计请用「项目与素材」导出项目包。
 
 两版面向同样的桌游设计任务，0.7.0 开始按[两版功能对齐清单](PARITY.md)逐项验证。
 
-## 0.6.2 · 单文件便携版与更新
+## 单文件便携版与更新
 
-[下载便携版](https://github.com/rezonegame/OpenTableGame-Studio/releases/download/studio-nightly/Studio-Portable.html)。保存 Studio-Portable.html 后直接用浏览器打开。0.6.1 及更早的 HTML 需要先手动下载新版。
+[下载便携版](https://github.com/rezonegame/OpenTableGame-Studio/releases/download/studio-stable/Studio-Portable.html)。保存 Studio-Portable.html 后直接用浏览器打开。0.6.1 及更早的 HTML 需要先手动下载新版。
 
 1. 在启动台点「版本与更新 → 检查更新」。默认不联网，可勾选「启动时自动检查更新」。检查只向 GitHub 请求当前通道的公开发布信息，无需账号。
-2. 换文件前点「导出全部草稿」，确认项目包下载成功。它会把当前浏览器中可读取的设计文档和内嵌素材合为一个项目，不保留原项目分组、编辑历史或偏好。需要保留分组时请从「项目与素材」分别导出。
-3. 发现新版后点「下载新版 HTML」。保留旧文件，打开新文件。浏览器可能按路径隔离数据，如看不到原草稿，从「项目与素材 → 导入项目包」恢复。请勿在确认恢复前清除浏览器数据。
+2. 换文件前优先点「导出整库备份」，确认下载成功。只需设计稿时也可「导出全部草稿」，该简易项目包不保留原项目分组和编辑历史。
+3. 发现新版后点「下载新版 HTML」。保留旧文件，打开新文件。浏览器可能按路径隔离数据，如看不到原草稿，使用「备份与恢复」导入整库。简易项目包通过「项目与素材 → 导入项目包」恢复。请勿在确认恢复前清除浏览器数据。
 
-发布工作流构建并上传 Studio-Portable.html，与桌面升级包独立。官方便携版按构建编号检查更新，本地构建按版本号比较。运行 `python tests/portable_update.py` 可在本地便携版上验证断网、更新提示和项目包恢复。
+发布工作流构建并上传 Studio-Portable.html，与桌面升级包独立。便携版优先比较版本号，官方同版本再比较构建号。运行 `python tests/portable_update.py` 可在本地便携版上验证断网、更新提示和项目包恢复。
 
 ## 0.6.1 · 画板原位编辑
 
@@ -505,10 +513,9 @@
 
 ## 使用与数据
 
-- 桌面构建见 [Desktop 工作流](https://github.com/rezonegame/OpenTableGame-Studio/actions/workflows/desktop.yml)。选择对应提交的成功任务，下载 Windows 构建或单文件 HTML。当前未签名，工作流成功只代表打包通过。
-- 桌面草稿位于系统应用数据目录下 com.rezonegame.opentablegame/drafts。可导出 JSON 备份，重新导入会创建独立副本并重置制作基准。Markdown 导出会展开价格。
-- 单文件预览可在浏览器离线打开，存储依赖浏览器、文件位置和站点数据。切换浏览器、移动文件或清除缓存前请导出 JSON。
-- 当前每份草稿包含十个视图，共享一个示例价格变量。支持基础文本卡牌、单面拼版和 18 毫米纸质标记。完整多文档引用、旧版高级卡牌设计能力、自定义版图尺寸、完整纸质配件、历史版本、知识包及 AI 接入仍待开发。旧版文件请继续使用归档程序。
+- 在[正式发布页](https://github.com/rezonegame/OpenTableGame-Studio/releases/tag/studio-stable)下载 Windows 或单 HTML。更新器会验证发布签名。这与 Windows 系统对可执行文件的代码签名是两回事。
+- 桌面草稿位于系统应用数据目录下 `com.rezonegame.opentablegame/drafts`。单 HTML 使用浏览器本地存储。迁移设备、替换文件、移动目录或清理浏览器数据前，请先导出整库。
+- 两端共用 12 个组件和文档格式。单稿、可编辑家族包、整库与打印交付包的区别详见[文件选择与验收说明](docs/2.0.0.md)。OpenCard 的历史文件请继续用归档程序打开。
 
 ## 升级桌面程序
 
@@ -516,7 +523,7 @@
 
 1. 关闭编辑文档回到启动台，打开「版本与更新」。初始状态不检查网络。勾选启动检查后只查询所选通道，安装仍需确认。
 2. 旧更新通道保留 1.9.2。从此版起默认查找 Stable 正式版，手选 Beta 的用户可以自行切换。比较顺序为应用版本、构建号。
-3. 离线环境可从 [当前发布页](https://github.com/rezonegame/OpenTableGame-Studio/releases/tag/studio-nightly) 获取对应系统和架构的 `.otgs` 文件，复制到目标设备后点「导入离线包」。无需复制 `.signed`。离线包只接受兼容且更新的已签名版本。
+3. 离线环境可从 [当前发布页](https://github.com/rezonegame/OpenTableGame-Studio/releases/tag/studio-stable) 获取对应系统和架构的 `.otgs` 文件，复制到目标设备后点「导入离线包」。无需复制 `.signed`。离线包只接受兼容且更新的已签名版本。
 4. 核对说明和通道，关闭其他 Studio 窗口，确认后等待程序重启。请始终使用原始入口启动，保留它和应用数据。新版本未能在 30 秒内读入草稿并响应时，原程序保留。若新版可用但体验有问题，在同一面板点击「回到上一版本」。
 5. 自 0.3.1 起，更新器在启动成功并确认版本后，后台清理早于保留版本的旧程序。只保留当前版和上一次使用的版本，手动回退时两者互换。原始启动入口、草稿、库存与升级备份单独保留。正在下载的新版、校验异常、包含其他文件或被占用的目录可能暂留。
 6. 回退只切换程序，保留当前草稿。更新和回退前复制并校验本地草稿，备份在系统本地数据目录的 `com.rezonegame.opentablegame/versions/backups`。Windows 可从 `%LOCALAPPDATA%` 查找，日常桌面草稿位于 `%APPDATA%/com.rezonegame.opentablegame/drafts`。需要恢复时，先备份当前成果再从备份 JSON 导入副本。外部文件请另行备份。

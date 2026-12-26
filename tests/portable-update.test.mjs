@@ -12,6 +12,17 @@ const release = {
     { name: assetName, size: 1000, browser_download_url: urls.download },
   ],
 };
+test("1.9.2 discovers the stable release, ignores rollbacks and rejects prereleases",()=>{
+  const stable=endpoints("stable");
+  const data={...release, tag_name:stable.tag, prerelease:false,
+    body:"## 更新说明\n\n2.0.0 · 正式版",
+    assets:[{...release.assets[0],browser_download_url:stable.download}]};
+  assert.equal(readRelease(data,"stable",41,"1.9.2").version,"2.0.0");
+  assert.equal(readRelease(data,"stable",42,"2.0.0"),null);
+  assert.throws(()=>readRelease({...data,prerelease:true},"stable",41,"1.9.2"));
+  assert.throws(()=>readRelease({...data,body:"2.0.0-rc.1 · 候选"},"stable",41,"1.9.2"));
+});
+
 test("Portable builds follow their own channel and compare build numbers", () => {
   assert.equal(readRelease(release, channel, 41, "0.6.10").build, 42);
   assert.equal(readRelease(release, channel, 42, "0.6.10"), null);

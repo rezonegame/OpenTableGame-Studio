@@ -8,9 +8,9 @@ on:
   workflow_dispatch:
 env:
   STUDIO_BUILD: ${{ github.run_number }}
-  STUDIO_CHANNEL: nightly
+  STUDIO_CHANNEL: stable
 concurrency:
-  group: studio-nightly
+  group: studio-release
   cancel-in-progress: false
 permissions:
   contents: read

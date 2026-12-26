@@ -1,4 +1,4 @@
-import { manifest, type Draft } from "./model.ts";
+import { manifest, manifestRow, type Draft } from "./model.ts";
 import { plan } from "./atlas.ts";
 import { tokenPlan, describe } from "./setup.ts";
 import {confirmedFaceCounts} from "./printVariants.ts";
@@ -108,6 +108,26 @@ export function snapshot(d: Draft, kind: Category, only: boolean): Run {
       .filter((r) => r.printed),
   };
 }
+// Older cards stored the expanded layouts but no fingerprint for embedded
+// art. Offer a physical comparison only when the entire old layout matches
+// the single current face. No automatic conversion or rewriting of print runs.
+type CardRow = ReturnType<typeof manifest>[number];
+export function legacyCardStock(d:Draft,row:CardRow){
+  const old=d.made[row.p.id];
+  if(!old?.n || !row.total || !row.n || !row.key.startsWith("["+old.key+",["))return;
+  const waiting=!!d.runs?.some(r=>r.kind==="made"&&!r.archive&&!r.done&&r.rows.some(v=>v.id===row.p.id));
+  return {count:old.n,waiting};
+}
+export function confirmLegacyCard(d:Draft,row:CardRow){
+  const p=d.items.find(v=>v.id===row.p.id&&v.kind==="card");
+  if(!p)return false;
+  const fresh=manifestRow(d,p);
+  const match=legacyCardStock(d,fresh);
+  if(!match||match.waiting||row.key!==fresh.key)return false;
+  d.made[p.id]={key:fresh.key,n:match.count};
+  return true;
+}
+
 export function pendingRun(d: Draft, k: Category) {
   return d.runs?.find((r) => r.kind === k && !r.archive && !r.done);
 }

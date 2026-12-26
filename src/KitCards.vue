@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import {legacyCardStock,confirmLegacyCard} from "./production";
 import {editorContext} from "./editorContext";
 import { computed, ref, watch, onBeforeUnmount } from "vue";
 import type { manifest, Piece, Draft } from "./model";
@@ -15,6 +16,20 @@ const filtered = computed(() => {
 });
 const pages = computed(() => Math.max(1,Math.ceil(filtered.value.length/size)));
 const visible = computed(() => filtered.value.slice((page.value-1)*size,page.value*size));
+const reviews=computed(()=>{
+  const list=new Map<string,{count:number;waiting:boolean}>();
+  for(const row of visible.value){
+    const stock=legacyCardStock(props.d,row);
+    if(stock)list.set(row.p.id,stock);
+  }
+  return list;
+});
+function accept(row:ReturnType<typeof manifest>[number]){
+  const stock=reviews.value.get(row.p.id);
+  if(!stock||stock.waiting)return;
+  if(confirm("已核对「"+row.p.title+"」的正反面图片、尺寸与文字，且仍有 "+stock.count+" 张可用？确认后只补差额，原始批次保持不变。"))
+    confirmLegacyCard(props.d,row);
+}
 page.value=Math.min(page.value,pages.value);
 watch([query,missing],()=>page.value=1);
 watch(pages,n=>page.value=Math.min(n,page.value));
@@ -33,9 +48,24 @@ watch(pages,n=>page.value=Math.min(n,page.value));
     </div>
     <button v-if="!filtered.length" @click="missing=false;query=''">没有匹配卡牌 · 清除筛选</button>
   </div>
-  <button class="row" v-for="{p,n,total} in visible" :key="p.id" @click="$emit('edit',p)">
-    <b>{{p.title}}<small v-if="p.layout"> · {{p.layout.width}} × {{p.layout.height}} mm</small></b>
-    <span>共 {{total}} 张</span>
-    <small>{{!total ? "本次不用" : n ? "待制作 "+n+" 张" : "已备齐"}}</small>
-  </button>
+  <template v-for="row in visible" :key="row.p.id">
+    <button class="row" @click="$emit('edit',row.p)">
+      <b>{{row.p.title}}<small v-if="row.p.layout"> · {{row.p.layout.width}} × {{row.p.layout.height}} mm</small></b>
+      <span>共 {{row.total}} 张</span>
+      <small>{{!row.total ? "本次不用" : row.n ? "待制作 "+row.n+" 张" : "已备齐"}}</small>
+    </button>
+    <div v-if="reviews.has(row.p.id)" class="legacyStock">
+      <div><b>请核对旧牌 · {{row.p.title}}</b>
+        <p>旧版记录了 {{reviews.get(row.p.id)?.count}} 张，无法确认图片是否变过。核对前先按全数计算。</p>
+        <p v-if="reviews.get(row.p.id)?.waiting">请先在「打样批次」处理这款牌的待确认批次，再核对实物。</p>
+      </div>
+      <button v-if="!reviews.get(row.p.id)?.waiting" @click="accept(row)">实物一致，沿用 {{reviews.get(row.p.id)?.count}} 张</button>
+    </div>
+  </template>
 </template>
+<style scoped>
+.legacyStock{display:flex;align-items:center;flex-wrap:wrap;gap:8px;background:#fff6e5;border-left:3px solid #b67817;padding:10px 14px;color:#67400e}
+.legacyStock div{flex:1 1 230px;min-width:0;overflow-wrap:anywhere}
+.legacyStock p{margin:3px 0;font-size:13px;line-height:1.5;color:#67400e}
+.legacyStock button{min-height:44px;color:#195240}
+</style>

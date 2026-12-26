@@ -5,7 +5,7 @@ export const roles180={
   promo:"特典", series:"系列作品", mix:"组合稿",
 };
 export type MemberKind=Exclude<keyof typeof roles180,"base"|"mix">;
-export type Recipe={selected:string[];current:boolean;stamp:string;choices:[string,string][]};
+export type Recipe={selected:string[];current:boolean;stamp:string;basis?:string;choices:[string,string][]};
 export type EditionEntry={
   from:string; to:string; date:number; note:string; changes:number;
   members:{key:string;title:string;conflicts:number;overrides:number}[];
@@ -68,7 +68,8 @@ export function validTag(t:FamilyTag|undefined,check:(d:unknown)=>unknown):boole
   }else if(t.lock!==undefined||t.lineage!==undefined||t.history!==undefined||t.key==="base"||t.key==="current")return false;
   const r=t.recipe;
   if(t.kind!=="mix")return r===undefined;
-  return !!r && ids(r.selected) && typeof r.current==="boolean" && typeof r.stamp==="string" &&
+  return !!r && (r.basis===undefined||typeof r.basis==="string"&&/^[0-9a-f]{64}$/.test(r.basis)) &&
+    ids(r.selected) && typeof r.current==="boolean" && typeof r.stamp==="string" &&
     /^[0-9a-f]{64}$/.test(r.stamp) && Array.isArray(r.choices) && r.choices.length<=10000 &&
     r.choices.every(pair=>Array.isArray(pair)&&pair.length===2&&label(pair[0],16384)&&token(pair[1])) &&
     new Set(r.choices.map(row=>row[0])).size===r.choices.length;

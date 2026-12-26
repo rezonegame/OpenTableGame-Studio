@@ -11,8 +11,8 @@ export function useCardRows(doc: Ref<Draft | undefined>) {
     const d = doc.value;
     if (!d) return [];
     return d.items.filter((p) => p.kind === "card").map((p) => {
-      const total = runCount(d, p);
-      const row = computed(() => manifestRow(d, p, total));
+      const row = computed(() => manifestRow(d,p));
+      const total = d.setup?.mode==="box"?row.value.total:runCount(d,p);
       return {
         p,
         total,

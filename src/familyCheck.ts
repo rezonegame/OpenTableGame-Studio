@@ -1,6 +1,6 @@
 import { validateDraft, type Draft } from "./model.ts";
-import { bankLeft, cardCount, openingHand, quantity, requirement, runCount, supplies } from "./setup.ts";
-import { looseCount } from "./atlas.ts";
+import { bankLeft, cardCount, openingHand, requirement, runCount, supplies } from "./setup.ts";
+import { plan } from "./atlas.ts";
 import { countResult, evaluate, amountOf, validFlow, validCount } from "./variables.ts";
 import { concerns, pileName, scenario } from "./engine.ts";
 import { strategyIssues } from "./strategy.ts";
@@ -222,11 +222,12 @@ function inspect(raw:Draft):Inspection {
   }
   const profiles=Array.from({length:d.setup?.profiles.length??1},(_,i)=>checkOpening(d,i,objects,boards,cards));
   const phases=d.sequence?.phases??[];
+  const atlas=plan(d);
   const totals:FamilyTotals={
     price:d.price,types:cardList.length,piles:decks.size,
     cards:cardList.reduce((n,p)=>n+runCount(d,p),0),
-    boards:boards.length*(d.setup?quantity(d.setup,()=>1):1),
-    parts:tiles.reduce((n,t)=>n+looseCount(d,t),0),
+    boards:atlas.boards.reduce((n,b)=>n+b.total,0),
+    parts:atlas.loose.reduce((n,t)=>n+t.total,0),
     supplies:d.setup?supplies(d.setup).reduce((n,v)=>n+v.need,0):0,
     phases:phases.length, actions:phases.reduce((n,p)=>n+p.moves.length+Number(!!p.bid),0),
   };
@@ -241,7 +242,15 @@ function changes(old:Findings|undefined, now:Findings):Findings {
   ]};
 }
 
+// A standalone production handoff has no prior game that can excuse a
+// pre-existing deficit. Keep the comparative report for design previews.
+export function inspectFamily(d:Draft):FamilyCheck {
+  return assess(d,d,false);
+}
 export function checkFamily(base:Draft,combined:Draft):FamilyCheck {
+  return assess(base,combined,true);
+}
+function assess(base:Draft,combined:Draft,compare:boolean):FamilyCheck {
   const report:FamilyCheck={before:empty(),after:empty(),errors:[],warnings:[],profiles:[]};
   let before:Inspection,after:Inspection;
   try{
@@ -258,7 +267,7 @@ export function checkFamily(base:Draft,combined:Draft):FamilyCheck {
     report.errors=explainInvalid(combined,e instanceof Error && !(e instanceof TypeError)?e.message:"文档结构无效").map(s=>"组合稿不可用 · "+s);
     return report;
   }
-  Object.assign(report,changes(before,after));
+  Object.assign(report,changes(compare?before:undefined,after));
   // Profiles have no durable ID. Match names first, then unique seat counts.
   // An inserted profile must never consume the baseline of a later exact match.
   const remaining=new Set(before.profiles);
@@ -283,7 +292,15 @@ export function checkFamily(base:Draft,combined:Draft):FamilyCheck {
       prior=unmatched.get(row.players);
       if(prior)remaining.delete(prior);
     }
-    const status=changes(prior,row);
+    const status=changes(compare?prior:undefined,row);
+    const setup=combined.setup;
+    // Unused seats remain visible to the designer, but must not prevent
+    // printing an unrelated single session or a zero-table multi setup.
+    if(!compare&&setup&&(setup.mode==="single"?i!==setup.selected:
+      setup.mode==="multi"&&!setup.profiles[i].tables)){
+      status.warnings=[...status.errors,...status.warnings].map(s=>"未参与本次制作 · "+s);
+      status.errors=[];
+    }
     report.profiles.push({...status,name:row.name,players:row.players,cards:row.cards,before:prior?.cards??0,
       piles:differences(prior?.piles,row.piles),supplies:differences(prior?.supplies,row.supplies)});
     const label=row.name+" · ";

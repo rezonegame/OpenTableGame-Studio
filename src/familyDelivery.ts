@@ -1,10 +1,9 @@
 import { design } from "./family.ts";
-import { manifest, type Draft } from "./model.ts";
+import type { Draft } from "./model.ts";
 import { plan, sizeOf } from "./atlas.ts";
 import { describe, problem, tokenPlan } from "./setup.ts";
-import { countResult } from "./variables.ts";
+import { cardFaces,profileView } from "./printVariants.ts";
 import { defaults, dimensions, flips } from "./press.ts";
-import type { Layout } from "./layout.ts";
 import { literal } from "./studyReport.ts";
 
 export const kindLabels = {
@@ -36,89 +35,51 @@ type Variant = {
 const size=(w:number,h:number)=>Number(w.toFixed(2))+" × "+Number(h.toFixed(2))+" mm";
 const config=(d:Draft)=>d.setup?describe(d.setup):"默认开局 · 1 套";
 
-// One print face may serve several player counts. Only merge faces *after*
-// resolving variables, profile-specific quantities and per-player pieces.
-function view(d:Draft,selected:number):Draft{
-  const v={...d,setup:d.setup && {...d.setup,selected}};
-  v.items=d.items.map(p=>{
-    if(!p.countLink || p.countLink.override)return p;
-    const n=countResult(v,p.countLink.formula);
-    if(n===undefined)throw Error(p.title+" · 张数公式在此开局下无效，请先检查开局配置。");
-    return {...p,n};
-  });
-  return v;
-}
-
-function collect(d:Draft,prior?:Draft) {
+// The regular production list and independent deliveries share their face
+// signatures, opening formulas, board sizes and selected table counts.
+function collect(d:Draft) {
   const groups=new Map<string,Map<string,Variant>>();
   const s=d.setup;
   if(s && problem(s))throw Error(problem(s));
-  const indices=s ? s.profiles.map((_,i)=>i).filter(i=>
-    s.mode==="single"?i===s.selected:s.mode==="multi"?s.profiles[i].tables:true) : [0];
-  // Production signatures contain local image IDs. Replacing bytes behind an
-  // existing ID changes the printed asset without changing the layout JSON.
-  const modified=new Set(prior?Object.keys(d.media??{}).filter(id=>prior.media?.[id]!==d.media![id]):[]);
-  const changed=(l?:Layout)=>!!modified.size && !!l?.layers.some(x=>
-    !x.hidden && x.kind==="image" && modified.has(x.text));
-  const duplex=!!d.press && d.press.flip!=="single";
-  for(const i of indices){
-    const v=view(d,i);
-    if(v.setup)v.setup.mode="single";
-    const profile=s?.profiles[i];
-    function add(kind:Kind,id:string,title:string,spec:string,key:string,n:number,updated=false,pages=1){
-      if(!n)return;
-      const k=kind+"/"+id;
-      let group=groups.get(k);
-      if(!group)groups.set(k,group=new Map());
-      const signature=updated?"new:"+key:key;
-      let line=group.get(signature);
-      if(!line){
-        line={kind,id,title,spec,signature,profile:i,qty:0,uses:[],pages};
-        group.set(signature,line);
-      }
-      const count=n*(s?.mode==="multi"?profile!.tables:1);
-      line.qty=s?.mode==="box"?Math.max(line.qty,count):line.qty+count;
-      if(profile)line.uses.push(profile.name||"方案 "+(i+1));
+  function add(kind:Kind,id:string,title:string,spec:string,
+    faces:readonly {key:string;profile:number;profiles:number[];total:number}[],pages=1){
+    if(!faces.length)return;
+    const entries=new Map<string,Variant>();
+    for(const f of faces){
+      const uses=s?f.profiles.map(i=>s.profiles[i].name||"方案 "+(i+1)):[];
+      entries.set(f.key,{kind,id,title,spec,signature:f.key,qty:f.total,profile:f.profile,uses,pages});
     }
-    for(const {p,key,total} of manifest(v)){
-      const {width,height}=dimensions(p);
-      add("card",p.id,p.title,(p.pile||"主牌堆")+" · "+size(width,height),key,total,
-        changed(p.layout)||(duplex && changed(p.back??v.back)));
+    groups.set(kind+"/"+id,entries);
+  }
+  for(const p of d.items){
+    if(p.kind!=="card")continue;
+    const {width,height}=dimensions(p);
+    add("card",p.id,p.title,(p.pile||"主牌堆")+" · "+size(width,height),cardFaces(d,p,true).variants);
+  }
+  for(const r of plan(d).rows){
+    if("t" in r){
+      const {w,h}=sizeOf(d.atlas,r.t);
+      add("part",r.id,r.t.title,size(w,h),r.variants);
+    }else{
+      const name={hex:"六角版图",square:"方形版图",free:"自由版图"}[r.shape];
+      add("part",r.id,name,size(r.width,r.height)+" · "+r.pages.length+" 页拼接",r.variants,r.pages.length);
     }
-    for(const r of plan(v).rows){
-      if("t" in r){
-        const {w,h}=sizeOf(v.atlas,r.t);
-        add("part",r.id,r.t.title,size(w,h),r.key,r.total,changed(r.t.layout));
-      }else{
-        const name={hex:"六角版图",square:"方形版图",free:"自由版图"}[r.shape];
-        add("part",r.id,name,size(r.width,r.height)+" · "+r.pages.length+" 页拼接",
-          r.key,r.total,r.cells.some(t=>changed(t.layout)),r.pages.length);
-      }
-    }
-    for(const {s,key,need} of tokenPlan(v)){
-      add(s.print?"token":"supply",s.id,s.name,s.print?"直径 18 mm":"实物",key,need);
-    }
+  }
+  for(const {s,key,need} of tokenPlan(d)){
+    if(need)add(s.print?"token":"supply",s.id,s.name,s.print?"直径 18 mm":"实物",
+      [{key,total:need,profile:d.setup?.selected??0,profiles:[]}]);
   }
   return groups;
 }
 
-// The print module reads pending quantities for tokens and boards. Prepare
-// those masks only on this disposable view. Never confirm a production run.
 async function pdf(target:Draft,kind:Printable,profile:number,counts:Map<string,number>){
-  const v=view(target,profile);
   const engine=await import("./print");
+  // Tokens have the same face at every table. Keep their whole setup so a
+  // currently selected zero-table profile cannot block an unrelated export.
+  if(kind==="token")return engine.tokens(target,false,counts);
+  const v=profileView(target,profile);
   if(kind==="card")return engine.sheet(v,false,false,counts);
-  function mask(id:string,key:string,total:number){
-    const n=total-(counts.get(id)??0);
-    if(n<0)throw Error("配件数量超出开局需求，请重新生成清单。");
-    return [id,{key,n}] as const;
-  }
-  if(kind==="token"){
-    v.tokenMade=Object.fromEntries(tokenPlan(v).map(r=>mask(r.s.id,r.key,r.print)));
-    return engine.tokens(v,true);
-  }
-  v.tileMade=Object.fromEntries(plan(v).rows.map(r=>mask(r.id,r.key,r.total)));
-  return engine.atlasPdf(v,true);
+  return engine.atlasPdf(v,false,counts);
 }
 
 function batches(target:Draft,jobs:{row:DeliveryRow;item:Variant}[]) {
@@ -174,7 +135,7 @@ export function delivery(target:Draft,prior?:Draft):Delivery{
   // trial notes and previous print confirmations never become deliverables.
   const d=design(target), old=prior&&design(prior);
   const before=old?collect(old):new Map<string,Map<string,Variant>>();
-  const after=collect(d,old), rows:DeliveryRow[]=[];
+  const after=collect(d), rows:DeliveryRow[]=[];
   const jobs:{row:DeliveryRow;item:Variant}[]=[];
   const totals={print:0,buy:0,reuse:0,remove:0};
   for(const id of new Set([...after.keys(),...before.keys()])){

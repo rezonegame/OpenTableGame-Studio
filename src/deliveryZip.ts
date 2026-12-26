@@ -4,11 +4,29 @@ import { deliveryJSON,deliveryMarkdown,deliveryPdf,type Delivery } from "./famil
 // Print shops receive final sheets and quantities. Do not include a game JSON,
 // the editable family, history, asset library or local stock in this archive.
 export async function deliveryZip(plan:Delivery,progress:(index:number)=>void=()=>{}){
+  const order=deliveryJSON(plan);
+  const pending=new Map(plan.rows.filter(row=>row.make&&row.kind!=="supply")
+    .map(row=>[row.key,{kind:row.kind,count:row.make}]));
+  const stale="打印批次与交付清单不一致，请重新预演。";
+  for(const lot of plan.lots){
+    let left=lot.count;
+    if(!["card","part","token"].includes(lot.kind)||!lot.entries.length)throw Error(stale);
+    for(const item of lot.entries){
+      const line=pending.get(item.key);
+      if(!line||line.kind!==lot.kind||!Number.isSafeInteger(item.count)||
+          item.count<=0||item.count>line.count)throw Error(stale);
+      line.count-=item.count;
+      left-=item.count;
+      if(!line.count)pending.delete(item.key);
+    }
+    if(left!==0)throw Error(stale);
+  }
+  if(pending.size||plan.lots.reduce((n,l)=>n+l.count,0)!==plan.totals.print)throw Error(stale);
   const sheets=plan.lots.map((lot,i)=>({
     file:"print/"+String(i+1).padStart(3,"0")+"-"+lot.kind+".pdf",
     label:lot.label,
   }));
-  const manifest=JSON.parse(deliveryJSON(plan));
+  const manifest=JSON.parse(order);
   manifest.lots.forEach((lot:{file:string},i:number)=>{lot.file=sheets[i].file});
   const table=deliveryMarkdown(plan)+"\n## 文件索引\n\n"+(sheets.length?
     sheets.map(s=>"- "+s.label+" · "+s.file).join("\n"):"本批次无需打印。")+"\n";
@@ -23,11 +41,15 @@ export async function deliveryZip(plan:Delivery,progress:(index:number)=>void=()
     progress(i);
     await new Promise<void>(resolve=>setTimeout(resolve,0));
     const data=await deliveryPdf(plan,i);
-    if(!data.length)throw Error("无法生成 "+s.label+"，请检查配件。");
+    if(new TextDecoder().decode(data.subarray(0,5))!=="%PDF-")
+      throw Error("无法生成 "+s.label+"，请检查配件。");
     bytes+=data.length;
     if(bytes>48*1024*1024)throw Error(tooLarge);
     files[s.file]=[data,{level:0}];
   }
   progress(sheets.length);
-  return zipSync(files,{level:1});
+  if(deliveryJSON(plan)!==order)throw Error(stale);
+  const zipped=zipSync(files,{level:1});
+  if(zipped.length>48*1024*1024)throw Error(tooLarge);
+  return zipped;
 }

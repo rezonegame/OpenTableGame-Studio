@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { reconcile } from "./reconcile";
+import { conflictCopy, reconcile } from "./reconcile";
 import { localStorage, previewVersion } from "./storage";
 import { useWorkspace } from "./useWorkspace";
 import { isTool, toolTone, toolGlyph, toolById } from "./catalog";
@@ -379,7 +379,8 @@ function configureProfile(index:number){
 const screenQuery = window.matchMedia("(max-width: 900px)");
 const compactUI = ref(screenQuery.matches);
 const drawer = ref<"" | "nav" | "props">("");
-const more = ref<HTMLDialogElement>();
+import DocumentTools from "./DocumentTools.vue";
+const more=ref<InstanceType<typeof DocumentTools>>();
 screenQuery.addEventListener("change", e => {
   drawer.value = "";
   more.value?.close();
@@ -893,9 +894,7 @@ async function keepConflict(f:Failure,merge:boolean){
       return;
     }
     const data=merge ? JSON.stringify(view.plan!.draft) : f.data;
-    const copy=validateDraft(JSON.parse(data),true);
-    copy.id=crypto.randomUUID();
-    copy.date=Date.now();
+    const copy=conflictCopy(JSON.parse(data));
     copy.title+=(merge?" · 合并副本":" · 本地副本");
     await saveGroup([copy]);
     docs.value.unshift(copy);
@@ -1792,7 +1791,7 @@ const dockStyle = computed(() => professional.value ?
         </button>
       </div>
     </template>
-    <span class="status" :data-state="status" :title="status">{{ desktop ? "本机" : "浏览器" }} · {{ status }}</span>
+    <span class="status" role="status" :data-state="status" :title="status">{{ desktop ? "本机" : "浏览器" }} · {{ status }}</span>
     <button
       class="quick"
       @click="menu?.show()"
@@ -2028,31 +2027,13 @@ const dockStyle = computed(() => professional.value ?
       {{ compactUI ? "属性" : professional ? (proInspector ? "返回分屏" : "属性") : hideProps || focus ? "展开属性" : "收起属性" }}
     </button>
     <button v-if="compactUI" aria-haspopup="dialog" @click="drawer = ''; more?.showModal()">更多</button>
-    <dialog v-if="compactUI" class="toolMenu" aria-label="文档工具" ref="more">
-      <div class="line"><strong>文档工具</strong><small>{{status}}</small><button @click="more?.close()">关闭</button></div>
-      <label v-if="tabs.length > 1" class="tabChoice">切换文档
-        <select :value="doc.id" @change="more?.close();open(tabs.find(t=>t.id===($event.target as HTMLSelectElement).value)!)">
-          <option v-for="t in tabs" :key="t.id" :value="t.id">{{ t.id === doc.id ? doc.title : t.title || '未命名' }} · {{ tools[t.tool] }}</option>
-        </select>
-      </label>
-      <div class="toolGrid" @click.capture="($event.target as Element).closest('button') && more?.close()">
-        <button v-if="professional" @click="split">关闭分屏</button>
-        <button v-if="tabs.length>1" @click="closeTab(doc!.id)">关闭当前标签</button>
-        <button @click="showFamily()">游戏家族</button>
-        <button @click="showResources(true)">相关知识</button>
-        <button @click="ideaFromSelection()">创意原型</button>
-        <button @click="review = true">设计检查</button>
-        <button @click="shelf = true">设计对象</button>
-        <button v-if="enabled" @click="showAssistant()">设计助手</button>
-        <button @click="showAssistant(true)">设置</button><button @click="menu?.show()">命令面板</button>
-        <button @click="help">操作指南</button><button @click="localCommands">本页操作</button>
-        <button @click="home">启动台</button>
-        <button v-for="name in ['版本历史','跨文档引用','工作空间']" :key="name" @click="menu?.show(name)">{{ name }}</button>
-        <button @click="toggle">{{focus?"切换标准模式":"切换极简模式"}}</button>
-        <button :disabled="!journey?.past.length" @click="travel(-1)">← 上一组件</button>
-        <button :disabled="!journey?.future.length" @click="travel(1)">下一组件 →</button>
-      </div>
-    </dialog>
+    <DocumentTools v-if="compactUI" ref="more" :doc="doc" :tabs="tabs" :status="status" :focus="focus"
+      :professional="professional" :enabled="enabled" :past="!!journey?.past.length" :future="!!journey?.future.length"
+      :can-undo="!!undo.length||status==='待保存'" :can-redo="!!redo.length&&status!=='待保存'"
+      @open="open" @close-tab="closeTab(doc!.id)" @split="split" @family="showFamily()" @resources="showResources(true)"
+      @idea="ideaFromSelection()" @review="review=true" @shelf="shelf=true" @assistant="showAssistant()"
+      @settings="showAssistant(true)" @menu="name=>menu?.show(name)" @help="help" @commands="localCommands"
+      @home="home" @toggle="toggle" @travel="travel" @history="history" @save="immediate" @export="exportDoc('json')" />
   </div>
   <Coach :suggestion="suggestion" @knowledge="showResources(true)" :section="sequenceTab" v-if="doc && (!muted || lesson>=0) && !focus" :d="doc" :current="current" :lesson="lesson" :compact="compactUI"
     @help="help" @go="go" @focus="pointTo" @compare="compareOpen=true" @convert="convertFirst"
@@ -2384,8 +2365,8 @@ const dockStyle = computed(() => professional.value ?
           </button>
         </div>
         <section class="workStrip ruleTools" v-if="ruleMode!==2" aria-label="规则插入">
-          <div class="actions">
-            <label>插入位置
+          <div class="actions" v-if="cards.length||doc.chapters?.length">
+            <label v-if="doc.chapters?.length">插入位置
               <select aria-label="插入位置" :value="chapterIndex" @change="jumpRule(Number(($event.target as HTMLSelectElement).value))">
                 <option :value="-1">规则正文</option>
                 <option v-for="(ch,i) in doc.chapters" :key="i" :value="i">{{i+1}} · {{ch.name || '未命名章节'}}</option>
@@ -2401,6 +2382,8 @@ const dockStyle = computed(() => professional.value ?
               <option v-for="{p} in cards" :key="p.id" :value="p.id">{{p.title || '未命名'}} · {{pileName(p)}}</option>
             </select>
           </div>
+          <details class="ruleShortcuts" :open="!compactUI">
+          <summary>插入变量、流程或转化选段</summary>
           <small>点正文或章节放置光标。卡牌副本可自由改写，人数、金币和牌库随方案变化。</small>
           <div class="ruleInsert">
           <button @click="insertRule('## ')">小节</button
@@ -2412,6 +2395,7 @@ const dockStyle = computed(() => professional.value ?
           ><button @click="insertRule('{{桌面}}')">开局图</button>
         </div>
           <button data-studio="转化选段或全文" v-if="ruleBody.trim()" @click="convertRule">转化选段或全文</button>
+          </details>
         </section>
         <div :class="{ compareRules: ruleMode === 1 }">
           <div v-show="ruleMode !== 2">

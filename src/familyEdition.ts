@@ -1,5 +1,5 @@
 import {
-  dependencyIssues, design, layer, locked, restoreGame, withDependencies, type Game,
+  attachProject, dependencyIssues, design, layer, locked, restoreGame, withDependencies, type Game,
 } from "./family.ts";
 import { checkFamily, type FamilyCheck } from "./familyCheck.ts";
 import { mergeDesign, type FamilyChange } from "./familyMerge.ts";
@@ -107,9 +107,12 @@ export async function evolve(
     throw Error("这个版本名称已经用过，请填写新的版本名称。");
   if(plan.count)throw Error("请先核对成员依赖、冲突和兼容性问题。");
 
+  const identity=()=>JSON.stringify([base.id,base.project?.id,base.family.group,
+    all.filter(g=>selected.includes(g.family.key)).map(g=>[g.id,g.family.group])]);
+  const scope=identity();
   const before=snapshot(base,all,selected,choices,to);
   const bytes=await crypto.subtle.digest("SHA-256",new TextEncoder().encode(before));
-  if(before!==snapshot(base,all,selected,choices,to))
+  if(scope!==identity()||before!==snapshot(base,all,selected,choices,to))
     throw Error("来源或选择已变化，请重新预演。");
   const stamp=Array.from(new Uint8Array(bytes),v=>v.toString(16).padStart(2,"0")).join("");
   const entry:EditionEntry={
@@ -134,5 +137,5 @@ export async function evolve(
       group,key:f.key,name:parent.name,edition:to,kind:f.kind,requires:f.requires,excludes:f.excludes,
       origin:f.origin,updates:f.updates,
     },game.title);
-  })];
+  })].map(g=>attachProject(base,g));
 }

@@ -11,7 +11,8 @@ import { validRuns, type Run } from "./production.ts";
 import { validExperiment, type Experiment } from "./compare.ts";
 import { validExercises, type Exercise } from "./practice.ts";
 import { validNetwork, type Stroke, type Route } from "./network.ts";
-import { validPress, backFace, type Press } from "./press.ts";
+import { validPress, type Press } from "./press.ts";
+import {cardFaces} from "./printVariants.ts";
 import {
   render,
   validVariables,
@@ -24,14 +25,13 @@ import { validRef, type Reference } from "./workspace.ts";
 import {
   libraryValid,
   layoutValid,
-  expand,
   type Layout,
   type Template,
 } from "./layout.ts";
 
 import { validAtlas, type Atlas } from "./atlas.ts";
 import { validStage, type Stage } from "./stage.ts";
-import { initial, type Setup, validateSetup, runCount } from "./setup.ts";
+import { initial, type Setup, validateSetup } from "./setup.ts";
 import { tools, isTool } from "./catalog.ts";
 export { tools };
 export const roles = {
@@ -206,23 +206,21 @@ export function create(tool = 0, demo = false): Draft {
 }
 export const resolved = (d: Draft, p?: Piece) =>
   render(d, p?.text ?? rules(d), p?.price);
-export function manifestRow(d: Draft, p: Piece, total = runCount(d, p)) {
-  const front = expand(d, p) ?? [p.title, resolved(d, p)],
-    key = JSON.stringify(
-      d.press && d.press.flip !== "single" ? [front, backFace(d, p)] : front,
-    ),
-    old = d.made[p.id];
-  return {
-    p,
-    key,
-    total,
-    n: old?.key === key ? Math.max(0, total - old.n) : total,
-  };
+export function manifestRow(d: Draft, p: Piece) {
+  const {key,total,pending}=cardFaces(d,p);
+  return {p,key,total,n:pending};
 }
 export function manifest(d: Draft) {
   return d.items
     .filter((p) => p.kind === "card")
     .map((p) => manifestRow(d, p));
+}
+// A single-document fork keeps its edition lineage but cannot join the live
+// group with a duplicate member key. Multi-document restores remap as a unit.
+export function isolateFamily(d: Draft) {
+  if (!d.family) return;
+  if (d.family.kind === "base") d.family.lineage ??= d.family.group;
+  d.family.group = crypto.randomUUID();
 }
 export function imported(data: string): Draft {
   return validateDraft(JSON.parse(data));
@@ -393,10 +391,7 @@ export function validateDraft(d: any, local = false): Draft {
   refreshCounts(d);
   if (local) return d;
   delete d.project;
-  if(d.family){
-    if(d.family.kind==="base")d.family.lineage??=d.family.group;
-    d.family.group=crypto.randomUUID();
-  }
+  isolateFamily(d);
   if (d.runs) for (const r of d.runs) r.archive = true;
   if (d.setup) for (const s of d.setup.supplies) delete s.stockId;
   return {

@@ -1,6 +1,7 @@
 import { manifest, type Draft } from "./model.ts";
 import { plan } from "./atlas.ts";
 import { tokenPlan, describe } from "./setup.ts";
+import {confirmedFaceCounts} from "./printVariants.ts";
 export const categories = {
   made: "卡牌",
   tileMade: "板块与版图",
@@ -136,12 +137,7 @@ export function complete(d: Draft, r: Run) {
   const state = (d[r.kind] ??= {});
   for (const row of r.rows) {
     if (newer.has(row.id)) continue;
-    const prior = state[row.id];
-    const n = prior?.key === row.key ? prior.n : 0;
-    state[row.id] = {
-      key: row.key,
-      n: Math.min(Math.max(n, row.n), n + row.printed),
-    };
+    state[row.id]=confirmedFaceCounts(state[row.id],row);
   }
   r.done = Date.now();
 }

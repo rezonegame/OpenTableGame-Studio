@@ -10,6 +10,10 @@ export function collect(
 ) {
   const available = new Map(all.map((d) => [d.id, d]));
   const known = new Set(members.flatMap((d) => [d.id, d.project?.source]));
+  // The original may have been moved off this machine after its project
+  // copy was made. Existing prerequisites still satisfy later additions.
+  const included = new Set(members.flatMap(d => d.family && d.project?.familySource ?
+    [d.project.familySource + "." + d.family.key] : []));
   const docs = new Map<string, Draft>();
   const missing = new Set<string>();
   for (const d of roots) if (!known.has(d.id)) docs.set(d.id, d);
@@ -24,9 +28,10 @@ export function collect(
     const f=d.family;
     if(f&&f.kind!=="base"){
       for(const key of ["base",...f.requires,...(f.recipe?.selected??[])]){
+        if(included.has(f.group+"."+key))continue;
         const dep=index.get(f.group)?.get(key);
         if(dep)refs.push(dep.id);
-        else if(key!=="base"||f.kind==="expansion"||f.kind==="promo")missing.add(f.group+"."+key);
+        else if(key!=="base"||f.kind==="expansion"||f.kind==="promo"||f.kind==="mix")missing.add(f.group+"."+key);
       }
     }
     for (const key of refs) {
@@ -48,6 +53,7 @@ export function copyGroup(
   const ids = new Map<string, string>();
   const families=new Map<string,string>();
   for (const d of existing) {
+    if (d.project && d.project.id !== project.id) continue;
     if(d.family && d.project?.familySource)families.set(d.project.familySource,d.family.group);
     ids.set(d.id, d.id);
     if (d.project?.source) ids.set(d.project.source, d.id);
@@ -79,7 +85,8 @@ export function copyGroup(
       }
       next.runs?.forEach((r, i) => (r.archive = d.runs![i].archive));
     }
-    next.project = migration ? { ...project } : { ...project, source: d.id };
+    next.project = { id: project.id, name: project.name };
+    if (!migration) next.project.source = d.id;
     if(!migration&&d.family)next.project.familySource=d.family.group;
     ids.set(d.id, next.id);
     return next;
@@ -143,6 +150,9 @@ export function prepare(source: Draft[]) {
 export function bundle(name: string, source: Draft[]) {
   const images = new Map<string, number>();
   const docs = prepare(source).docs.map(({ media, project, ...doc }) => {
+    // Only supplies own a private inventory link. A user-defined ID such as
+    // "stockId" in profile quantities or media is ordinary design content.
+    for (const s of doc.setup?.supplies ?? []) delete s.stockId;
     const mediaRefs = Object.entries(media ?? {}).map(([id, url]) => {
       if (!images.has(url)) images.set(url, images.size);
       return [id, images.get(url)];
@@ -151,7 +161,7 @@ export function bundle(name: string, source: Draft[]) {
   });
   return JSON.stringify(
     { format: "otgs.project/1", name, docs, images: [...images.keys()] },
-    (key, value) => (key === "stockId" ? undefined : value),
+    null,
     2,
   );
 }

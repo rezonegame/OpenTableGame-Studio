@@ -51,11 +51,17 @@ export function locked(base:Game){
   if(!d||d.family!==undefined)throw Error("基础版快照异常。");
   return design(d);
 }
+// Membership belongs to the project. Copy provenance belongs to exactly one
+// imported document, so an original child must never claim its parent's source.
+export function attachProject(base:Game, child:Game):Game{
+  if(base.project)child.project={id:base.project.id,name:base.project.name};
+  return child;
+}
 export function branch(base:Game,title:string,kind:MemberKind,requires:string[]=[],excludes:string[]=[],source?:Game):Game{
   if(source && source.family.group!==base.family.group)throw Error("请使用同一家族的作品。");
-  return restoreGame(source??locked(base),{group:base.family.group,name:base.family.name,
+  return attachProject(base,restoreGame(source??locked(base),{group:base.family.group,name:base.family.name,
     edition:base.family.edition,key:uid(),kind,requires,excludes,
-    origin:text(source?.title??base.title,180)||undefined},title);
+    origin:text(source?.title??base.title,180)||undefined},title));
 }
 export function members(all:Draft[],group:string){
   return all.filter(member).filter(d=>d.family.group===group);

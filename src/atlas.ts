@@ -2,6 +2,7 @@ import { render, validBase, type Baseline } from "./variables.ts";
 import { layer, expand, type Layout } from "./layout.ts";
 import type { Draft, Piece } from "./model.ts";
 import { quantity } from "./setup.ts";
+import {combineFaces,faceKey,included,profileView} from "./printVariants.ts";
 export const shapes = { square: "方形", hex: "六角" };
 export type Shape = keyof typeof shapes;
 export const colors = ["#ffffff", "#d9ead7", "#d1e6f4", "#ffe5b6", "#e6ddf7"];
@@ -437,7 +438,19 @@ export function geometry(
   };
 }
 export function looseCount(d:Draft,t:Tile) {
+  if(d.setup?.mode==="box")return looseRow(d,t).total;
   return d.setup ? quantity(d.setup,p=>t.n*(t.perPlayer?p.players:1)) : t.n;
+}
+
+function looseRow(d:Draft,t:Tile){
+  const id="tile/"+t.id;
+  const size=gridFor(d.atlas,t.shape).size;
+  const data=combineFaces(d,d.tileMade?.[id],included(d).map(profile=>{
+    const v=profileView(d,profile);
+    const content=t.part||size===40?face(v,t):[size,face(v,t)];
+    return {profile,key:faceKey(v,content,[t.layout]),total:looseCount(v,t)};
+  }));
+  return {t,id,...data};
 }
 
 export function placedCounts(ids:readonly string[]) {
@@ -449,48 +462,35 @@ export function placedCounts(ids:readonly string[]) {
 export function plan(d: Draft) {
   const a = d.atlas ?? blank();
   const byId = new Map(a.tiles.map((t) => [t.id, t]));
-  function row(id: string, total: number, content: unknown) {
-    const key = JSON.stringify(content),
-      old = d.tileMade?.[id];
-    return {
-      id,
-      key,
-      total,
-      pending: old?.key === key ? Math.max(0, total - old.n) : total,
-    };
-  }
-  const loose = a.tiles.map((t) => ({
-    t,
-    ...row(
-      "tile/" + t.id,
-      looseCount(d,t),
-      t.part || gridFor(a, t.shape).size === 40
-        ? face(d, t)
-        : [gridFor(a, t.shape).size, face(d, t)],
-    ),
-  }));
+  const loose=a.tiles.map(t=>looseRow(d,t));
   function board(
     shape: Shape | "free",
     width: number,
     height: number,
     objects: Placement[],
-    key: unknown,
+    content: (view:Draft)=>unknown,
   ) {
+    const id="map/"+shape;
+    const cells=objects.map(o=>byId.get(o.id)!);
+    const layouts=cells.map(t=>t.layout);
     return {
       shape,
       width,
       height,
       objects,
       pages: pages(width, height),
-      cells: objects.map((o) => byId.get(o.id)!),
-      ...row("map/" + shape, d.setup ? quantity(d.setup,()=>1) : 1, key),
+      cells,id,
+      ...combineFaces(d,d.tileMade?.[id],included(d).map(profile=>{
+        const view=profileView(d,profile);
+        return {profile,key:faceKey(view,content(view),layouts),total:1};
+      })),
     };
   }
-  function content(objects: Placement[]) {
+  function content(view:Draft,objects: Placement[]) {
     return [
       objects,
       [...new Set(objects.map((o) => o.id))].map((id) =>
-        face(d, byId.get(id)!),
+        face(view, byId.get(id)!),
       ),
     ];
   }
@@ -509,18 +509,18 @@ export function plan(d: Draft) {
         width,
         height,
         objects,
-        g.cols === 4 && g.rows === 6 && g.size === 40
-          ? a[k].map((id) => (id ? face(d, byId.get(id)!) : undefined))
-          : [g, content(objects)],
+        v=>g.cols === 4 && g.rows === 6 && g.size === 40
+          ? a[k].map((id) => (id ? face(v, byId.get(id)!) : undefined))
+          : [g, content(v,objects)],
       );
     });
   const f = a.free;
   if (f?.objects.length)
     boards.push(
-      board("free", f.width, f.height, f.objects, [
+      board("free", f.width, f.height, f.objects, v=>[
         f.width,
         f.height,
-        content(f.objects),
+        content(v,f.objects),
       ]),
     );
   return { loose, boards, rows: [...loose, ...boards] };

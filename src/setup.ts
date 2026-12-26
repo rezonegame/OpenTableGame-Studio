@@ -1,4 +1,5 @@
 import type { Draft, Piece } from "./model.ts";
+import {cardTotal} from "./printVariants.ts";
 export const modes = { single: "单次试玩", box: "完整盒装", multi: "多桌测试" };
 export type OpeningHand = { pile:string; start:number; limit:number };
 export type Profile = {
@@ -107,7 +108,7 @@ export function cardCount(p: Piece, c: Profile) {
   return c.cards[p.id] ?? p.n;
 }
 export function runCount(d: Draft, p: Piece) {
-  return d.setup ? quantity(d.setup, (c) => cardCount(p, c)) : p.n;
+  return cardTotal(d,p);
 }
 export function describe(set: Setup) {
   const included =

@@ -5,7 +5,7 @@ import { parseCalculator } from "./extensions.ts";
 import { readShelf } from "./resources.ts";
 import type { StockItem } from "./stock";
 import type { Entry } from "./asset.ts";
-import { dependencies } from "./design.ts";
+import { collect } from "./project.ts";
 
 export type Archive = {
   format: "otgs.archive/1";
@@ -122,13 +122,11 @@ export function parseArchive(raw: string): Archive {
   return a;
 }
 export function summary(a: Archive) {
-  const ids = new Set(a.rows.map((r) => r.doc.id));
+  const docs = a.rows.map((r) => r.doc);
   return {
     groups: new Set(a.rows.map((r) => r.doc.project?.id).filter(Boolean)).size,
     history: a.rows.reduce((n, r) => n + r.history.length, 0),
-    missing: new Set(
-      a.rows.flatMap((r) => dependencies(r.doc)).filter((id) => !ids.has(id)),
-    ).size,
+    missing: collect(docs, docs, false).missing,
   };
 }
 // Re-key all versions together, including missing sources, to isolate the copy.
@@ -151,6 +149,13 @@ export function restorePlan(
     if (!map.has(key)) map.set(key, makeId());
     return map.get(key)!;
   }
+  // A snapshot can retain a link after the corresponding library asset was
+  // removed. Do not silently bind that link to an unrelated local occupant.
+  function linked(map: Map<string,string>, occupied: Set<string>, key: string, title: string) {
+    if (!occupied.has(key)) return key;
+    if (!map.has(key)) conflicts.push("来源缺失，已隔离同标识资产 · " + title);
+    return id(map, key);
+  }
   function remap(d: Draft) {
     d.id = id(docs, d.id);
     if(d.family){
@@ -165,18 +170,18 @@ export function restorePlan(
     for (const b of d.bindings ?? []) b.source = id(docs, b.source);
     for (const p of d.items) {
       if (p.reference) p.reference.doc = id(docs, p.reference.doc);
-      if (p.setLink) p.setLink.id = sets.get(p.setLink.id) ?? p.setLink.id;
-      if (p.assetLink) p.assetLink.id = assets.get(p.assetLink.id) ?? p.assetLink.id;
+      if (p.setLink) p.setLink.id = linked(sets,occupiedSets,p.setLink.id,p.title);
+      if (p.assetLink) p.assetLink.id = linked(assets,occupied,p.assetLink.id,p.title);
     }
     for (const tile of d.atlas?.tiles ?? []) {
-      if(tile.partLink)tile.partLink.id=parts.get(tile.partLink.id)??tile.partLink.id;
+      if(tile.partLink)tile.partLink.id=linked(parts,occupiedParts,tile.partLink.id,tile.title);
     }
     for (const s of d.setup?.supplies ?? [])
       if (s.stockId) s.stockId = id(stock, s.stockId);
     return d;
   }
   const next = structuredClone(local);
-  const incoming = a.personal;
+  const incoming = structuredClone(a.personal);
   for (const r of incoming.stock) {
     const same = next.stock.find((v) => v.id === r.id);
     if (!same) next.stock.push(r);
@@ -193,7 +198,16 @@ export function restorePlan(
   const occupiedBehaviors = new Set(next.library.flatMap(r=>r.behavior?[r.behavior.id]:[]));
   const restored = new Set(a.rows.map(r=>r.doc.id));
   for (const entry of incoming.library) {
-    const r = structuredClone(entry);
+    const r = entry;
+    const asset = r.card ?? r.set ?? r.part;
+    const ids = r.card ? assets : r.set ? sets : parts;
+    const original = asset?.id;
+    // Mark a known, identical asset as present, including the deduplicated
+    // case where there is no restored source document.
+    if (asset && original && !restored.has(asset.source.doc) && known.has(JSON.stringify(r))) {
+      ids.set(original, original);
+      continue;
+    }
     if (r.card) {
       // A restored source is a new document. Never let it publish to an
       // existing collection, even when the two snapshots look identical.
@@ -246,6 +260,7 @@ export function restorePlan(
       }
       occupiedBehaviors.add(r.behavior.id);
     } else if (known.has(JSON.stringify(r))) continue;
+    if (asset && original) ids.set(original, asset.id);
     next.library.push(r);
   }
   function merge<T extends { id: string; title: string }>(

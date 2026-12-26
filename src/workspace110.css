@@ -62,8 +62,16 @@
 .workspace .ruleTools .actions label{display:flex;align-items:center;flex-wrap:wrap;gap:8px;margin:0;font-size:13px}
 .workspace .ruleTools select{min-width:0;max-width:100%;padding:8px;border:1px solid #bbd4cc;background:white;border-radius:8px;color:inherit}
 .workspace .ruleTools>.actions>*{min-width:0;max-width:100%}
-.workspace .ruleTools>.ruleInsert{margin:0;flex-wrap:wrap}
-.workspace .ruleTools>button{justify-self:start}
+.workspace .ruleShortcuts{min-width:0}
+.workspace .ruleShortcuts .ruleInsert{margin:8px 0;flex-wrap:wrap}
+.workspace .ruleShortcuts summary{font-size:14px;color:var(--green);font-weight:600;padding:12px 0;min-height:44px;cursor:pointer}
+@media(min-width:901px){.workspace .ruleShortcuts summary{display:none}}
+@media(max-width:900px){
+ #app .workspace .ruleTools{gap:5px;padding:8px 12px}
+ #app .workspace .ruleTools label{width:100%;justify-content:space-between}
+ #app .workspace .ruleTools label select{flex:1}
+ #app .workspace .ruleTools .ruleShortcuts summary{border-top:1px solid #dcebe4}
+}
 .workspace .activeChapter{box-shadow:inset 3px 0 #14775e;background:#f5faf7}
 .workspace .seq .ruleHint{display:block;line-height:1.6;margin:8px 0 12px;color:#47645d}
 .workspace .seq .context{flex-wrap:wrap;overflow-wrap:anywhere}

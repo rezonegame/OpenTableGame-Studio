@@ -5,7 +5,7 @@ import { lineage } from "./familyEdition";
 import type { preview,Selection } from "./familyPreview";
 import type { Draft } from "./model";
 import { modes,selectProfile } from "./setup";
-import { checkFamily } from "./familyCheck";
+import { inspectFamily } from "./familyCheck";
 import { delivery,deliveryMarkdown,deliveryPdf,kindLabels } from "./familyDelivery";
 import { output } from "./io";
 
@@ -56,7 +56,7 @@ const data=computed(()=>{
    if(compare.value!=="full"&&!old.value)throw Error("请选择已有的纸样。");
    const next=configured(target.value,maker.value,target.value.title+" · "+props.base.family.edition);
    const prev=old.value?configured(old.value,originalMode.value,compare.value==="base"?"锁定基础版 "+props.base.family.edition:basis.value!.name):undefined;
-   const check=checkFamily(next,next);
+   const check=inspectFamily(next);
    if(check.errors.length)throw Error(check.errors[0]);
    return {plan:delivery(next,prev),warnings:check.warnings};
  }catch(e){return {error:e instanceof Error?e.message:String(e)}}

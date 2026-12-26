@@ -3,7 +3,8 @@ import { expand } from "./layout";
 import { draw, ready } from "./draw";
 import { tokenPlan, problem } from "./setup";
 import { rgb, PDFDocument, type PDFImage, type PDFPage } from "pdf-lib";
-import { manifest, resolved, type Draft } from "./model";
+import { resolved, type Draft } from "./model";
+import {cardJobs,profileView} from "./printVariants";
 const mm = 72 / 25.4;
 // Reflect the outer artwork into the bleed without scaling the trimmed face.
 function withBleed(c: HTMLCanvasElement, b: number) {
@@ -64,8 +65,8 @@ function place(
 export async function sheet(d: Draft, only: boolean, proof=false, counts?:ReadonlyMap<string,number>) {
   if (d.setup && problem(d.setup)) throw Error(problem(d.setup));
   const pdf = await PDFDocument.create();
-  const rows = manifest(d);
-  const total = rows.reduce((s, r) => s + (counts ? counts.get(r.p.id)??0 : only ? r.n : r.total), 0);
+  const rows=cardJobs(d,only,proof,counts);
+  const total=rows.reduce((s,r)=>s+r.copies,0);
   if (!total) throw Error("没有要打印的卡牌");
   if (!proof && total > 1200) throw Error("单次最多输出 1200 张，请在制作清单展开「分批导出卡牌」");
   const settings = d.press ?? defaults(),
@@ -78,12 +79,11 @@ export async function sheet(d: Draft, only: boolean, proof=false, counts?:Readon
     last = "";
   const c = document.createElement("canvas");
   let rendered = 0;
-  cards: for (const { p, n, total: count } of rows) {
-    const copies = counts ? counts.get(p.id)??0 : only ? n : count;
-    if (!copies) continue;
+  cards: for (const {p,copies,profile} of rows) {
+    const view=profileView(d,profile);
     if(proof && last && last !== (p.layout?.width??63)+"x"+(p.layout?.height??88))break;
     if (rendered++ % 4 === 0) await new Promise((r) => setTimeout(r, 0));
-    const layout = expand(d, p);
+    const layout = expand(view, p);
     const { width: w, height: h } = layout ?? { width: 63, height: 88 };
     if (layout) {
       await ready(layout, d.media);
@@ -120,7 +120,7 @@ export async function sheet(d: Draft, only: boolean, proof=false, counts?:Readon
         flush();
       }
       wrap(p.title, 172, 52, 260);
-      wrap(resolved(d, p), 355, 36, 985);
+      wrap(resolved(view, p), 355, 36, 985);
     }
     const spec = w + "x" + h;
     if (last !== spec) {
@@ -131,7 +131,7 @@ export async function sheet(d: Draft, only: boolean, proof=false, counts?:Readon
     const image = await pdf.embedPng(withBleed(c, settings.bleed).toDataURL());
     let back: PDFImage | undefined;
     if (duplex) {
-      const l = backFace(d, p),
+      const l = backFace(view, p),
         key = JSON.stringify(l);
       back = backs.get(key);
       if (!back) {
@@ -172,17 +172,16 @@ export async function sheet(d: Draft, only: boolean, proof=false, counts?:Readon
   return pdf.save({ objectsPerTick: 30 });
 }
 
-export async function tokens(d: Draft, only: boolean) {
+export async function tokens(d: Draft, only: boolean, counts?:ReadonlyMap<string,number>) {
   if (!d.setup || problem(d.setup))
     throw Error(d.setup ? problem(d.setup) : "请先设置开局方案");
-  const rows = tokenPlan(d);
-  const count = rows.reduce((s, r) => s + (only ? r.pending : r.print), 0);
+  const rows = tokenPlan(d).map(r=>({...r,n:counts?counts.get(r.s.id)??0:only?r.pending:r.print}));
+  const count = rows.reduce((s, r) => s + r.n, 0);
   if (!count || count > 10800) throw Error("单次可输出 1 至 10800 枚标记");
   const pdf = await PDFDocument.create();
   let page: ReturnType<typeof pdf.addPage>,
     index = 0;
-  for (const { s, pending, print } of rows) {
-    const n = only ? pending : print;
+  for (const { s,n } of rows) {
     if (!n) continue;
     const c = document.createElement("canvas");
     c.width = c.height = 216;
@@ -232,20 +231,20 @@ export async function tiles(d: Draft, shape: string) {
   const list = d.items.map((p) => tile(shape === "hex" ? "hex" : "square", p));
   return compose(d, list, []);
 }
-export async function atlasPdf(d: Draft, only: boolean) {
+export async function atlasPdf(d: Draft, only: boolean, counts?:ReadonlyMap<string,number>) {
   if (d.setup && problem(d.setup)) throw Error(problem(d.setup));
   const { loose, boards, rows } = plan(d);
-  const count = (r: { pending: number; total: number }) =>
-    only ? r.pending : r.total;
+  const count = (r: { id:string; pending: number; total: number }) =>
+    counts?counts.get(r.id)??0:only ? r.pending : r.total;
   if (boards.reduce((n, b) => n + b.pages.length * count(b), 0) > 900)
     throw Error("请分批输出，版图每批最多 900 页");
   if (rows.reduce((s, r) => s + count(r), 0) > 900)
     throw Error("每批最多输出 900 件");
-  return compose(
-    d,
-    loose.flatMap((r) => Array<Tile>(count(r)).fill(r.t)),
-    boards.flatMap((r) => Array<typeof r>(count(r)).fill(r)),
-  );
+  function copies<T extends object>(r:typeof rows[number],item:T){
+    if(counts)return Array<T>(count(r)).fill(item);
+    return r.variants.flatMap(v=>Array(only?v.pending:v.total).fill({...item,printProfile:v.profile}));
+  }
+  return compose(d,loose.flatMap(r=>copies(r,r.t)),boards.flatMap(r=>copies(r,r)));
 }
 export async function boardProof(d:Draft,id:string,range:string){
   const board=plan(d).boards.find(b=>b.id===id);
@@ -260,21 +259,22 @@ export async function partProof(d:Draft,id:string){
 }
 async function compose(
   d: Draft,
-  list: Tile[],
-  boards: ReturnType<typeof plan>["boards"],
+  list: (Tile & {printProfile?:number})[],
+  boards: (ReturnType<typeof plan>["boards"][number] & {printProfile?:number})[],
 ) {
   if ((!list.length && !boards.length) || list.length > 900)
     throw Error("每批可输出 1 至 900 件");
   const pdf = await PDFDocument.create();
   const cache = new Map<string, Awaited<ReturnType<typeof pdf.embedPng>>>();
-  async function image(t: Tile) {
-    let img = cache.get(t.id);
+  async function image(t: Tile,profile=d.setup?.selected??0) {
+    const key=profile+"/"+t.id;
+    let img = cache.get(key);
     if (!img) {
       const canvas = document.createElement("canvas");
       await ready(t.layout, d.media);
-      paint(canvas, face(d, t), d.media);
+      paint(canvas, face(profileView(d,profile), t), d.media);
       img = await pdf.embedPng(canvas.toDataURL());
-      cache.set(t.id, img);
+      cache.set(key, img);
     }
     return img;
   }
@@ -293,7 +293,7 @@ async function compose(
       i = 0;
     }
     if (i % per === 0) sheet = page();
-    sheet!.drawImage(await image(t), {
+    sheet!.drawImage(await image(t,t.printProfile), {
       x: ((210 - cols * (w + 2) + 2) / 2 + (i % cols) * (w + 2)) * mm,
       y: (287 - h - Math.floor((i % per) / cols) * (h + 2)) * mm,
       width: w * mm,
@@ -362,7 +362,7 @@ async function compose(
           o.y >= s.y + s.h
         )
           continue;
-        p.drawImage(await image(b.cells[i]), {
+        p.drawImage(await image(b.cells[i],b.printProfile), {
           x: (left + o.x - s.x) * mm,
           y: (bottom + s.h - o.y + s.y - o.h) * mm,
           width: o.w * mm,

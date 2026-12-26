@@ -117,18 +117,25 @@ export async function restoreSession(
     const undo: (() => Promise<unknown>)[] = [];
     const expected = { ...raw };
     let publishing = false;
+    // A rejected IPC call may already have persisted its write. On an
+    // ambiguous reply retain the receipt so retries reuse the allocated IDs.
+    let uncertain: (() => Promise<boolean>) | undefined;
     try {
       for (const row of rows) {
         if (!row.history.length) continue;
         const id = row.doc.id;
         if (saved && JSON.stringify(await io.history(id)) === JSON.stringify(row.history)) continue;
+        uncertain = async () => (await io.history(id)).length > 0;
         await io.putHistory(id, row.history, []);
+        uncertain = undefined;
         undo.push(() => io.putHistory(id, [], row.history));
       }
       for (const [i, k] of keys.entries()) {
         if (before[i] === after[i]) continue;
         const value = JSON.stringify(next[k]);
+        uncertain = async () => (await io.read(k)) !== raw[k];
         await io.replace(k, value, raw[k]);
+        uncertain = undefined;
         expected[k] = value;
         undo.push(() => io.replace(k, raw[k], value));
       }
@@ -136,6 +143,7 @@ export async function restoreSession(
       for (const row of rows)
         if (row.history.length && JSON.stringify(await io.history(row.doc.id)) !== JSON.stringify(row.history))
           throw Error("写入的历史版本未通过复核，已停止恢复。");
+      await checkDrafts();
       verify(serialized);
       if (group.length) {
         publishing = true;
@@ -151,6 +159,9 @@ export async function restoreSession(
         }
       }
       let partial = false;
+      if (uncertain) {
+        try { partial = await uncertain() } catch { partial = true }
+      }
       for (const revert of undo.reverse()) {
         try { await revert() } catch { partial = true }
       }

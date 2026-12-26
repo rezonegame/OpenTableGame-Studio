@@ -59,6 +59,7 @@ function check(d: Draft) {
         typeof d.project.id !== "string" ||
         !d.project.id ||
         typeof d.project.name !== "string" ||
+        (d.project.familySource!==undefined && typeof d.project.familySource!=="string") ||
         (d.project.source !== undefined &&
           typeof d.project.source !== "string")))
   )
@@ -139,6 +140,7 @@ export function restorePlan(
 ) {
   const docs = new Map<string, string>(),
     projects = new Map<string, string>(),
+    families = new Map<string,string>(),
     stock = new Map<string, string>(),
     assets = new Map<string, string>(),
     sets = new Map<string, string>(),
@@ -151,7 +153,9 @@ export function restorePlan(
   }
   function remap(d: Draft) {
     d.id = id(docs, d.id);
+    if(d.family)d.family.group=id(families,d.family.group);
     if (d.project) {
+      if(d.project.familySource)d.project.familySource=id(families,d.project.familySource);
       d.project.id = id(projects, d.project.id);
       if (d.project.source) d.project.source = id(docs, d.project.source);
     }

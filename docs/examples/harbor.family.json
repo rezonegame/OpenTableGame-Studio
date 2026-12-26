@@ -1,0 +1,2111 @@
+{
+  "format": "otgs.family/1",
+  "games": [
+    {
+      "version": 1,
+      "id": "frozen",
+      "title": "雾港集市 · 基础版",
+      "tool": 1,
+      "date": 0,
+      "price": 2,
+      "coins": 6,
+      "items": [
+        {
+          "id": "f308e0a5-dfbc-46eb-8ee6-502685fa6692",
+          "title": "林场",
+          "text": "每回合获得 2 份木材",
+          "n": 1,
+          "x": 80,
+          "y": 70,
+          "kind": "note",
+          "price": null
+        },
+        {
+          "id": "dc105e19-3101-447d-bc07-afa57e681479",
+          "title": "木材商人",
+          "text": "支付 {价格} 枚金币，获得 1 份木材。",
+          "n": 1,
+          "x": 390,
+          "y": 140,
+          "kind": "card",
+          "price": null
+        },
+        {
+          "id": "551017c4-0ce9-49d2-ad3c-753153e42520",
+          "title": "港口",
+          "text": "交付 4 份木材，获得 1 张订单。",
+          "n": 1,
+          "x": 100,
+          "y": 360,
+          "kind": "card",
+          "price": null
+        }
+      ],
+      "links": [
+        [
+          "f308e0a5-dfbc-46eb-8ee6-502685fa6692",
+          "dc105e19-3101-447d-bc07-afa57e681479"
+        ],
+        [
+          "dc105e19-3101-447d-bc07-afa57e681479",
+          "551017c4-0ce9-49d2-ad3c-753153e42520"
+        ]
+      ],
+      "rules": "# 雾港集市\n\n进货时支付 {价格} 枚金币。交货后获得声望。",
+      "made": {},
+      "plays": [],
+      "setup": {
+        "profiles": [
+          {
+            "name": "2 人标准局",
+            "players": 2,
+            "tables": 2,
+            "coins": 6,
+            "bank": 20,
+            "fixed": false,
+            "cards": {}
+          },
+          {
+            "name": "4 人标准局",
+            "players": 4,
+            "tables": 1,
+            "coins": 6,
+            "bank": 20,
+            "fixed": false,
+            "cards": {}
+          }
+        ],
+        "selected": 0,
+        "mode": "single",
+        "supplies": [
+          {
+            "id": "gold",
+            "name": "金币",
+            "per": 0,
+            "extra": 0,
+            "own": 0,
+            "borrow": 0,
+            "other": 0,
+            "print": false
+          }
+        ]
+      },
+      "sequence": {
+        "rounds": 4,
+        "goal": 0,
+        "rotate": true,
+        "resources": [
+          {
+            "id": "8e8eab35-b03b-4ea0-950a-aabd72b9c0e7",
+            "name": "金币",
+            "start": 0,
+            "coins": true,
+            "shared": false,
+            "weight": 0,
+            "limit": 0
+          },
+          {
+            "id": "e84db4bb-298e-4ac4-a6fe-166ad6c136fc",
+            "name": "货物",
+            "start": 0,
+            "coins": false,
+            "shared": false,
+            "weight": 0,
+            "limit": 0
+          },
+          {
+            "id": "54f1c3a7-8f83-480f-bf8e-a36c86bb5424",
+            "name": "声望",
+            "start": 0,
+            "coins": false,
+            "shared": false,
+            "weight": 1,
+            "limit": 0
+          }
+        ],
+        "phases": [
+          {
+            "name": "行动",
+            "once": false,
+            "moves": [
+              {
+                "name": "进货",
+                "effects": [
+                  {
+                    "id": "8e8eab35-b03b-4ea0-950a-aabd72b9c0e7",
+                    "min": 0,
+                    "delta": -1,
+                    "price": true
+                  },
+                  {
+                    "id": "e84db4bb-298e-4ac4-a6fe-166ad6c136fc",
+                    "min": 0,
+                    "delta": 1
+                  }
+                ],
+                "draw": "",
+                "amount": 1
+              },
+              {
+                "name": "筹资",
+                "effects": [
+                  {
+                    "id": "8e8eab35-b03b-4ea0-950a-aabd72b9c0e7",
+                    "min": 0,
+                    "delta": 2
+                  }
+                ],
+                "draw": "",
+                "amount": 1
+              }
+            ]
+          },
+          {
+            "name": "交付",
+            "once": false,
+            "moves": [
+              {
+                "name": "交货",
+                "effects": [
+                  {
+                    "id": "e84db4bb-298e-4ac4-a6fe-166ad6c136fc",
+                    "min": 0,
+                    "delta": -1
+                  },
+                  {
+                    "id": "54f1c3a7-8f83-480f-bf8e-a36c86bb5424",
+                    "min": 0,
+                    "delta": 2
+                  }
+                ],
+                "draw": "",
+                "amount": 1
+              }
+            ]
+          }
+        ]
+      },
+      "family": {
+        "group": "cd940add-203e-4f6c-a3ee-0b66fefdca1b",
+        "key": "base",
+        "kind": "base",
+        "name": "雾港集市",
+        "edition": "1.0",
+        "origin": "雾港集市",
+        "lock": "{\"version\":1,\"id\":\"frozen\",\"title\":\"雾港集市 · 基础版\",\"tool\":1,\"date\":0,\"price\":2,\"coins\":6,\"items\":[{\"id\":\"f308e0a5-dfbc-46eb-8ee6-502685fa6692\",\"title\":\"林场\",\"text\":\"每回合获得 2 份木材\",\"n\":1,\"x\":80,\"y\":70,\"kind\":\"note\",\"price\":null},{\"id\":\"dc105e19-3101-447d-bc07-afa57e681479\",\"title\":\"木材商人\",\"text\":\"支付 {价格} 枚金币，获得 1 份木材。\",\"n\":1,\"x\":390,\"y\":140,\"kind\":\"card\",\"price\":null},{\"id\":\"551017c4-0ce9-49d2-ad3c-753153e42520\",\"title\":\"港口\",\"text\":\"交付 4 份木材，获得 1 张订单。\",\"n\":1,\"x\":100,\"y\":360,\"kind\":\"card\",\"price\":null}],\"links\":[[\"f308e0a5-dfbc-46eb-8ee6-502685fa6692\",\"dc105e19-3101-447d-bc07-afa57e681479\"],[\"dc105e19-3101-447d-bc07-afa57e681479\",\"551017c4-0ce9-49d2-ad3c-753153e42520\"]],\"rules\":\"# 雾港集市\\n\\n进货时支付 {价格} 枚金币。交货后获得声望。\",\"made\":{},\"plays\":[],\"setup\":{\"profiles\":[{\"name\":\"2 人标准局\",\"players\":2,\"tables\":2,\"coins\":6,\"bank\":20,\"fixed\":false,\"cards\":{}},{\"name\":\"4 人标准局\",\"players\":4,\"tables\":1,\"coins\":6,\"bank\":20,\"fixed\":false,\"cards\":{}}],\"selected\":0,\"mode\":\"single\",\"supplies\":[{\"id\":\"gold\",\"name\":\"金币\",\"per\":0,\"extra\":0,\"own\":0,\"borrow\":0,\"other\":0,\"print\":false}]},\"sequence\":{\"rounds\":4,\"goal\":0,\"rotate\":true,\"resources\":[{\"id\":\"8e8eab35-b03b-4ea0-950a-aabd72b9c0e7\",\"name\":\"金币\",\"start\":0,\"coins\":true,\"shared\":false,\"weight\":0,\"limit\":0},{\"id\":\"e84db4bb-298e-4ac4-a6fe-166ad6c136fc\",\"name\":\"货物\",\"start\":0,\"coins\":false,\"shared\":false,\"weight\":0,\"limit\":0},{\"id\":\"54f1c3a7-8f83-480f-bf8e-a36c86bb5424\",\"name\":\"声望\",\"start\":0,\"coins\":false,\"shared\":false,\"weight\":1,\"limit\":0}],\"phases\":[{\"name\":\"行动\",\"once\":false,\"moves\":[{\"name\":\"进货\",\"effects\":[{\"id\":\"8e8eab35-b03b-4ea0-950a-aabd72b9c0e7\",\"min\":0,\"delta\":-1,\"price\":true},{\"id\":\"e84db4bb-298e-4ac4-a6fe-166ad6c136fc\",\"min\":0,\"delta\":1}],\"draw\":\"\",\"amount\":1},{\"name\":\"筹资\",\"effects\":[{\"id\":\"8e8eab35-b03b-4ea0-950a-aabd72b9c0e7\",\"min\":0,\"delta\":2}],\"draw\":\"\",\"amount\":1}]},{\"name\":\"交付\",\"once\":false,\"moves\":[{\"name\":\"交货\",\"effects\":[{\"id\":\"e84db4bb-298e-4ac4-a6fe-166ad6c136fc\",\"min\":0,\"delta\":-1},{\"id\":\"54f1c3a7-8f83-480f-bf8e-a36c86bb5424\",\"min\":0,\"delta\":2}],\"draw\":\"\",\"amount\":1}]}]}}",
+        "requires": [],
+        "excludes": []
+      }
+    },
+    {
+      "version": 1,
+      "id": "frozen",
+      "title": "风暴季",
+      "tool": 1,
+      "date": 0,
+      "price": 3,
+      "coins": 6,
+      "items": [
+        {
+          "id": "f308e0a5-dfbc-46eb-8ee6-502685fa6692",
+          "title": "林场",
+          "text": "每回合获得 2 份木材",
+          "n": 1,
+          "x": 80,
+          "y": 70,
+          "kind": "note",
+          "price": null
+        },
+        {
+          "id": "dc105e19-3101-447d-bc07-afa57e681479",
+          "title": "木材商人",
+          "text": "支付 {价格} 枚金币，获得 1 份木材。",
+          "n": 1,
+          "x": 390,
+          "y": 140,
+          "kind": "card",
+          "price": null
+        },
+        {
+          "id": "551017c4-0ce9-49d2-ad3c-753153e42520",
+          "title": "港口",
+          "text": "交付 4 份木材，获得 1 张订单。",
+          "n": 1,
+          "x": 100,
+          "y": 360,
+          "kind": "card",
+          "price": null
+        },
+        {
+          "id": "f57829cd-7061-4c75-8e87-d8dd526a970a",
+          "title": "防波堤",
+          "text": "风暴时保护一份货物。",
+          "n": 4,
+          "x": 0,
+          "y": 0,
+          "kind": "card",
+          "price": null
+        }
+      ],
+      "links": [
+        [
+          "f308e0a5-dfbc-46eb-8ee6-502685fa6692",
+          "dc105e19-3101-447d-bc07-afa57e681479"
+        ],
+        [
+          "dc105e19-3101-447d-bc07-afa57e681479",
+          "551017c4-0ce9-49d2-ad3c-753153e42520"
+        ]
+      ],
+      "rules": "# 雾港集市\n\n进货时支付 {价格} 枚金币。交货后获得声望。",
+      "made": {},
+      "plays": [],
+      "setup": {
+        "profiles": [
+          {
+            "name": "2 人标准局",
+            "players": 2,
+            "tables": 2,
+            "coins": 6,
+            "bank": 20,
+            "fixed": false,
+            "cards": {}
+          },
+          {
+            "name": "4 人标准局",
+            "players": 4,
+            "tables": 1,
+            "coins": 6,
+            "bank": 20,
+            "fixed": false,
+            "cards": {}
+          }
+        ],
+        "selected": 0,
+        "mode": "single",
+        "supplies": [
+          {
+            "id": "gold",
+            "name": "金币",
+            "per": 0,
+            "extra": 0,
+            "own": 0,
+            "borrow": 0,
+            "other": 0,
+            "print": false
+          }
+        ]
+      },
+      "sequence": {
+        "rounds": 4,
+        "goal": 0,
+        "rotate": true,
+        "resources": [
+          {
+            "id": "8e8eab35-b03b-4ea0-950a-aabd72b9c0e7",
+            "name": "金币",
+            "start": 0,
+            "coins": true,
+            "shared": false,
+            "weight": 0,
+            "limit": 0
+          },
+          {
+            "id": "e84db4bb-298e-4ac4-a6fe-166ad6c136fc",
+            "name": "货物",
+            "start": 0,
+            "coins": false,
+            "shared": false,
+            "weight": 0,
+            "limit": 0
+          },
+          {
+            "id": "54f1c3a7-8f83-480f-bf8e-a36c86bb5424",
+            "name": "声望",
+            "start": 0,
+            "coins": false,
+            "shared": false,
+            "weight": 1,
+            "limit": 0
+          }
+        ],
+        "phases": [
+          {
+            "name": "行动",
+            "once": false,
+            "moves": [
+              {
+                "name": "进货",
+                "effects": [
+                  {
+                    "id": "8e8eab35-b03b-4ea0-950a-aabd72b9c0e7",
+                    "min": 0,
+                    "delta": -1,
+                    "price": true
+                  },
+                  {
+                    "id": "e84db4bb-298e-4ac4-a6fe-166ad6c136fc",
+                    "min": 0,
+                    "delta": 1
+                  }
+                ],
+                "draw": "",
+                "amount": 1
+              },
+              {
+                "name": "筹资",
+                "effects": [
+                  {
+                    "id": "8e8eab35-b03b-4ea0-950a-aabd72b9c0e7",
+                    "min": 0,
+                    "delta": 2
+                  }
+                ],
+                "draw": "",
+                "amount": 1
+              }
+            ]
+          },
+          {
+            "name": "交付",
+            "once": false,
+            "moves": [
+              {
+                "name": "交货",
+                "effects": [
+                  {
+                    "id": "e84db4bb-298e-4ac4-a6fe-166ad6c136fc",
+                    "min": 0,
+                    "delta": -1
+                  },
+                  {
+                    "id": "54f1c3a7-8f83-480f-bf8e-a36c86bb5424",
+                    "min": 0,
+                    "delta": 2
+                  }
+                ],
+                "draw": "",
+                "amount": 1
+              }
+            ]
+          }
+        ]
+      },
+      "family": {
+        "group": "cd940add-203e-4f6c-a3ee-0b66fefdca1b",
+        "name": "雾港集市",
+        "edition": "1.0",
+        "key": "86764233-1c2e-42d8-b07c-0fe71cab5be1",
+        "kind": "expansion",
+        "requires": [],
+        "excludes": [],
+        "origin": "雾港集市 · 基础版"
+      }
+    },
+    {
+      "version": 1,
+      "id": "frozen",
+      "title": "自由港",
+      "tool": 1,
+      "date": 0,
+      "price": 1,
+      "coins": 6,
+      "items": [
+        {
+          "id": "f308e0a5-dfbc-46eb-8ee6-502685fa6692",
+          "title": "林场",
+          "text": "每回合获得 2 份木材",
+          "n": 1,
+          "x": 80,
+          "y": 70,
+          "kind": "note",
+          "price": null
+        },
+        {
+          "id": "dc105e19-3101-447d-bc07-afa57e681479",
+          "title": "木材商人",
+          "text": "支付 {价格} 枚金币，获得 1 份木材。",
+          "n": 1,
+          "x": 390,
+          "y": 140,
+          "kind": "card",
+          "price": null
+        },
+        {
+          "id": "551017c4-0ce9-49d2-ad3c-753153e42520",
+          "title": "港口",
+          "text": "交付 4 份木材，获得 1 张订单。",
+          "n": 1,
+          "x": 100,
+          "y": 360,
+          "kind": "card",
+          "price": null
+        },
+        {
+          "id": "ee10f641-e6ca-4c9d-b07b-2485a1d24ba4",
+          "title": "摆渡人",
+          "text": "运送一份货物到对岸。",
+          "n": 2,
+          "x": 0,
+          "y": 0,
+          "kind": "card",
+          "price": null
+        }
+      ],
+      "links": [
+        [
+          "f308e0a5-dfbc-46eb-8ee6-502685fa6692",
+          "dc105e19-3101-447d-bc07-afa57e681479"
+        ],
+        [
+          "dc105e19-3101-447d-bc07-afa57e681479",
+          "551017c4-0ce9-49d2-ad3c-753153e42520"
+        ]
+      ],
+      "rules": "# 雾港集市\n\n进货时支付 {价格} 枚金币。交货后获得声望。",
+      "made": {},
+      "plays": [],
+      "setup": {
+        "profiles": [
+          {
+            "name": "2 人标准局",
+            "players": 2,
+            "tables": 2,
+            "coins": 6,
+            "bank": 20,
+            "fixed": false,
+            "cards": {}
+          },
+          {
+            "name": "4 人标准局",
+            "players": 4,
+            "tables": 1,
+            "coins": 6,
+            "bank": 20,
+            "fixed": false,
+            "cards": {}
+          }
+        ],
+        "selected": 0,
+        "mode": "single",
+        "supplies": [
+          {
+            "id": "gold",
+            "name": "金币",
+            "per": 0,
+            "extra": 0,
+            "own": 0,
+            "borrow": 0,
+            "other": 0,
+            "print": false
+          }
+        ]
+      },
+      "sequence": {
+        "rounds": 4,
+        "goal": 0,
+        "rotate": true,
+        "resources": [
+          {
+            "id": "8e8eab35-b03b-4ea0-950a-aabd72b9c0e7",
+            "name": "金币",
+            "start": 0,
+            "coins": true,
+            "shared": false,
+            "weight": 0,
+            "limit": 0
+          },
+          {
+            "id": "e84db4bb-298e-4ac4-a6fe-166ad6c136fc",
+            "name": "货物",
+            "start": 0,
+            "coins": false,
+            "shared": false,
+            "weight": 0,
+            "limit": 0
+          },
+          {
+            "id": "54f1c3a7-8f83-480f-bf8e-a36c86bb5424",
+            "name": "声望",
+            "start": 0,
+            "coins": false,
+            "shared": false,
+            "weight": 1,
+            "limit": 0
+          }
+        ],
+        "phases": [
+          {
+            "name": "行动",
+            "once": false,
+            "moves": [
+              {
+                "name": "进货",
+                "effects": [
+                  {
+                    "id": "8e8eab35-b03b-4ea0-950a-aabd72b9c0e7",
+                    "min": 0,
+                    "delta": -1,
+                    "price": true
+                  },
+                  {
+                    "id": "e84db4bb-298e-4ac4-a6fe-166ad6c136fc",
+                    "min": 0,
+                    "delta": 1
+                  }
+                ],
+                "draw": "",
+                "amount": 1
+              },
+              {
+                "name": "筹资",
+                "effects": [
+                  {
+                    "id": "8e8eab35-b03b-4ea0-950a-aabd72b9c0e7",
+                    "min": 0,
+                    "delta": 2
+                  }
+                ],
+                "draw": "",
+                "amount": 1
+              }
+            ]
+          },
+          {
+            "name": "交付",
+            "once": false,
+            "moves": [
+              {
+                "name": "交货",
+                "effects": [
+                  {
+                    "id": "e84db4bb-298e-4ac4-a6fe-166ad6c136fc",
+                    "min": 0,
+                    "delta": -1
+                  },
+                  {
+                    "id": "54f1c3a7-8f83-480f-bf8e-a36c86bb5424",
+                    "min": 0,
+                    "delta": 2
+                  }
+                ],
+                "draw": "",
+                "amount": 1
+              }
+            ]
+          }
+        ]
+      },
+      "family": {
+        "group": "cd940add-203e-4f6c-a3ee-0b66fefdca1b",
+        "name": "雾港集市",
+        "edition": "1.0",
+        "key": "f340cf04-77d9-4d7f-ada0-23310643c030",
+        "kind": "standalone",
+        "requires": [],
+        "excludes": [],
+        "origin": "雾港集市 · 基础版"
+      }
+    },
+    {
+      "version": 1,
+      "id": "frozen",
+      "title": "灯塔特典",
+      "tool": 1,
+      "date": 0,
+      "price": 2,
+      "coins": 6,
+      "items": [
+        {
+          "id": "f308e0a5-dfbc-46eb-8ee6-502685fa6692",
+          "title": "林场",
+          "text": "每回合获得 2 份木材",
+          "n": 1,
+          "x": 80,
+          "y": 70,
+          "kind": "note",
+          "price": null
+        },
+        {
+          "id": "dc105e19-3101-447d-bc07-afa57e681479",
+          "title": "木材商人",
+          "text": "支付 {价格} 枚金币，获得 1 份木材。",
+          "n": 1,
+          "x": 390,
+          "y": 140,
+          "kind": "card",
+          "price": null
+        },
+        {
+          "id": "551017c4-0ce9-49d2-ad3c-753153e42520",
+          "title": "港口",
+          "text": "交付 4 份木材，获得 1 张订单。",
+          "n": 1,
+          "x": 100,
+          "y": 360,
+          "kind": "card",
+          "price": null
+        },
+        {
+          "id": "9b99e9da-cff4-4f71-aedd-b6217616b00c",
+          "title": "守灯人",
+          "text": "风暴时可以多运一份货物。",
+          "n": 1,
+          "x": 0,
+          "y": 0,
+          "kind": "card",
+          "price": null
+        }
+      ],
+      "links": [
+        [
+          "f308e0a5-dfbc-46eb-8ee6-502685fa6692",
+          "dc105e19-3101-447d-bc07-afa57e681479"
+        ],
+        [
+          "dc105e19-3101-447d-bc07-afa57e681479",
+          "551017c4-0ce9-49d2-ad3c-753153e42520"
+        ]
+      ],
+      "rules": "# 雾港集市\n\n进货时支付 {价格} 枚金币。交货后获得声望。",
+      "made": {},
+      "plays": [],
+      "setup": {
+        "profiles": [
+          {
+            "name": "2 人标准局",
+            "players": 2,
+            "tables": 2,
+            "coins": 6,
+            "bank": 20,
+            "fixed": false,
+            "cards": {}
+          },
+          {
+            "name": "4 人标准局",
+            "players": 4,
+            "tables": 1,
+            "coins": 6,
+            "bank": 20,
+            "fixed": false,
+            "cards": {}
+          }
+        ],
+        "selected": 0,
+        "mode": "single",
+        "supplies": [
+          {
+            "id": "gold",
+            "name": "金币",
+            "per": 0,
+            "extra": 0,
+            "own": 0,
+            "borrow": 0,
+            "other": 0,
+            "print": false
+          }
+        ]
+      },
+      "sequence": {
+        "rounds": 4,
+        "goal": 0,
+        "rotate": true,
+        "resources": [
+          {
+            "id": "8e8eab35-b03b-4ea0-950a-aabd72b9c0e7",
+            "name": "金币",
+            "start": 0,
+            "coins": true,
+            "shared": false,
+            "weight": 0,
+            "limit": 0
+          },
+          {
+            "id": "e84db4bb-298e-4ac4-a6fe-166ad6c136fc",
+            "name": "货物",
+            "start": 0,
+            "coins": false,
+            "shared": false,
+            "weight": 0,
+            "limit": 0
+          },
+          {
+            "id": "54f1c3a7-8f83-480f-bf8e-a36c86bb5424",
+            "name": "声望",
+            "start": 0,
+            "coins": false,
+            "shared": false,
+            "weight": 1,
+            "limit": 0
+          }
+        ],
+        "phases": [
+          {
+            "name": "行动",
+            "once": false,
+            "moves": [
+              {
+                "name": "进货",
+                "effects": [
+                  {
+                    "id": "8e8eab35-b03b-4ea0-950a-aabd72b9c0e7",
+                    "min": 0,
+                    "delta": -1,
+                    "price": true
+                  },
+                  {
+                    "id": "e84db4bb-298e-4ac4-a6fe-166ad6c136fc",
+                    "min": 0,
+                    "delta": 1
+                  }
+                ],
+                "draw": "",
+                "amount": 1
+              },
+              {
+                "name": "筹资",
+                "effects": [
+                  {
+                    "id": "8e8eab35-b03b-4ea0-950a-aabd72b9c0e7",
+                    "min": 0,
+                    "delta": 2
+                  }
+                ],
+                "draw": "",
+                "amount": 1
+              }
+            ]
+          },
+          {
+            "name": "交付",
+            "once": false,
+            "moves": [
+              {
+                "name": "交货",
+                "effects": [
+                  {
+                    "id": "e84db4bb-298e-4ac4-a6fe-166ad6c136fc",
+                    "min": 0,
+                    "delta": -1
+                  },
+                  {
+                    "id": "54f1c3a7-8f83-480f-bf8e-a36c86bb5424",
+                    "min": 0,
+                    "delta": 2
+                  }
+                ],
+                "draw": "",
+                "amount": 1
+              }
+            ]
+          }
+        ]
+      },
+      "family": {
+        "group": "cd940add-203e-4f6c-a3ee-0b66fefdca1b",
+        "name": "雾港集市",
+        "edition": "1.0",
+        "key": "80f73dc3-d853-49f4-8bf7-6195242df6a1",
+        "kind": "promo",
+        "requires": [
+          "86764233-1c2e-42d8-b07c-0fe71cab5be1"
+        ],
+        "excludes": [],
+        "origin": "雾港集市 · 基础版"
+      }
+    },
+    {
+      "version": 1,
+      "id": "frozen",
+      "title": "远洋商会",
+      "tool": 1,
+      "date": 0,
+      "price": 2,
+      "coins": 6,
+      "items": [
+        {
+          "id": "f308e0a5-dfbc-46eb-8ee6-502685fa6692",
+          "title": "林场",
+          "text": "每回合获得 2 份木材",
+          "n": 1,
+          "x": 80,
+          "y": 70,
+          "kind": "note",
+          "price": null
+        },
+        {
+          "id": "dc105e19-3101-447d-bc07-afa57e681479",
+          "title": "木材商人",
+          "text": "支付 {价格} 枚金币，获得一份远洋货物。",
+          "n": 1,
+          "x": 390,
+          "y": 140,
+          "kind": "card",
+          "price": null
+        },
+        {
+          "id": "551017c4-0ce9-49d2-ad3c-753153e42520",
+          "title": "港口",
+          "text": "交付 4 份木材，获得 1 张订单。",
+          "n": 1,
+          "x": 100,
+          "y": 360,
+          "kind": "card",
+          "price": null
+        }
+      ],
+      "links": [
+        [
+          "f308e0a5-dfbc-46eb-8ee6-502685fa6692",
+          "dc105e19-3101-447d-bc07-afa57e681479"
+        ],
+        [
+          "dc105e19-3101-447d-bc07-afa57e681479",
+          "551017c4-0ce9-49d2-ad3c-753153e42520"
+        ]
+      ],
+      "rules": "# 远洋商会\n\n每人从另一座港口出发，按货物类别结算声望。",
+      "made": {},
+      "plays": [],
+      "setup": {
+        "profiles": [
+          {
+            "name": "2 人标准局",
+            "players": 2,
+            "tables": 2,
+            "coins": 6,
+            "bank": 20,
+            "fixed": false,
+            "cards": {}
+          },
+          {
+            "name": "4 人标准局",
+            "players": 4,
+            "tables": 1,
+            "coins": 6,
+            "bank": 20,
+            "fixed": false,
+            "cards": {}
+          }
+        ],
+        "selected": 0,
+        "mode": "single",
+        "supplies": [
+          {
+            "id": "gold",
+            "name": "金币",
+            "per": 0,
+            "extra": 0,
+            "own": 0,
+            "borrow": 0,
+            "other": 0,
+            "print": false
+          }
+        ]
+      },
+      "sequence": {
+        "rounds": 4,
+        "goal": 0,
+        "rotate": true,
+        "resources": [
+          {
+            "id": "8e8eab35-b03b-4ea0-950a-aabd72b9c0e7",
+            "name": "金币",
+            "start": 0,
+            "coins": true,
+            "shared": false,
+            "weight": 0,
+            "limit": 0
+          },
+          {
+            "id": "e84db4bb-298e-4ac4-a6fe-166ad6c136fc",
+            "name": "货物",
+            "start": 0,
+            "coins": false,
+            "shared": false,
+            "weight": 0,
+            "limit": 0
+          },
+          {
+            "id": "54f1c3a7-8f83-480f-bf8e-a36c86bb5424",
+            "name": "声望",
+            "start": 0,
+            "coins": false,
+            "shared": false,
+            "weight": 1,
+            "limit": 0
+          }
+        ],
+        "phases": [
+          {
+            "name": "行动",
+            "once": false,
+            "moves": [
+              {
+                "name": "进货",
+                "effects": [
+                  {
+                    "id": "8e8eab35-b03b-4ea0-950a-aabd72b9c0e7",
+                    "min": 0,
+                    "delta": -1,
+                    "price": true
+                  },
+                  {
+                    "id": "e84db4bb-298e-4ac4-a6fe-166ad6c136fc",
+                    "min": 0,
+                    "delta": 1
+                  }
+                ],
+                "draw": "",
+                "amount": 1
+              },
+              {
+                "name": "筹资",
+                "effects": [
+                  {
+                    "id": "8e8eab35-b03b-4ea0-950a-aabd72b9c0e7",
+                    "min": 0,
+                    "delta": 2
+                  }
+                ],
+                "draw": "",
+                "amount": 1
+              }
+            ]
+          },
+          {
+            "name": "交付",
+            "once": false,
+            "moves": [
+              {
+                "name": "交货",
+                "effects": [
+                  {
+                    "id": "e84db4bb-298e-4ac4-a6fe-166ad6c136fc",
+                    "min": 0,
+                    "delta": -1
+                  },
+                  {
+                    "id": "54f1c3a7-8f83-480f-bf8e-a36c86bb5424",
+                    "min": 0,
+                    "delta": 2
+                  }
+                ],
+                "draw": "",
+                "amount": 1
+              }
+            ]
+          }
+        ]
+      },
+      "family": {
+        "group": "cd940add-203e-4f6c-a3ee-0b66fefdca1b",
+        "name": "雾港集市",
+        "edition": "1.0",
+        "key": "da39c85e-fe18-4e39-9af7-1a26cf1190dc",
+        "kind": "series",
+        "requires": [],
+        "excludes": [
+          "86764233-1c2e-42d8-b07c-0fe71cab5be1"
+        ],
+        "origin": "雾港集市 · 基础版"
+      }
+    },
+    {
+      "version": 1,
+      "id": "frozen",
+      "title": "雾港集市 · 基础纸样",
+      "tool": 1,
+      "date": 0,
+      "price": 2,
+      "coins": 6,
+      "items": [
+        {
+          "id": "f308e0a5-dfbc-46eb-8ee6-502685fa6692",
+          "title": "林场",
+          "text": "每回合获得 2 份木材",
+          "n": 1,
+          "x": 80,
+          "y": 70,
+          "kind": "note",
+          "price": null
+        },
+        {
+          "id": "dc105e19-3101-447d-bc07-afa57e681479",
+          "title": "木材商人",
+          "text": "支付 {价格} 枚金币，获得 1 份木材。",
+          "n": 1,
+          "x": 390,
+          "y": 140,
+          "kind": "card",
+          "price": null
+        },
+        {
+          "id": "551017c4-0ce9-49d2-ad3c-753153e42520",
+          "title": "港口",
+          "text": "交付 4 份木材，获得 1 张订单。",
+          "n": 1,
+          "x": 100,
+          "y": 360,
+          "kind": "card",
+          "price": null
+        }
+      ],
+      "links": [
+        [
+          "f308e0a5-dfbc-46eb-8ee6-502685fa6692",
+          "dc105e19-3101-447d-bc07-afa57e681479"
+        ],
+        [
+          "dc105e19-3101-447d-bc07-afa57e681479",
+          "551017c4-0ce9-49d2-ad3c-753153e42520"
+        ]
+      ],
+      "rules": "# 雾港集市\n\n进货时支付 {价格} 枚金币。交货后获得声望。",
+      "made": {},
+      "plays": [],
+      "setup": {
+        "profiles": [
+          {
+            "name": "2 人标准局",
+            "players": 2,
+            "tables": 2,
+            "coins": 6,
+            "bank": 20,
+            "fixed": false,
+            "cards": {}
+          },
+          {
+            "name": "4 人标准局",
+            "players": 4,
+            "tables": 1,
+            "coins": 6,
+            "bank": 20,
+            "fixed": false,
+            "cards": {}
+          }
+        ],
+        "selected": 0,
+        "mode": "single",
+        "supplies": [
+          {
+            "id": "gold",
+            "name": "金币",
+            "per": 0,
+            "extra": 0,
+            "own": 0,
+            "borrow": 0,
+            "other": 0,
+            "print": false
+          }
+        ]
+      },
+      "sequence": {
+        "rounds": 4,
+        "goal": 0,
+        "rotate": true,
+        "resources": [
+          {
+            "id": "8e8eab35-b03b-4ea0-950a-aabd72b9c0e7",
+            "name": "金币",
+            "start": 0,
+            "coins": true,
+            "shared": false,
+            "weight": 0,
+            "limit": 0
+          },
+          {
+            "id": "e84db4bb-298e-4ac4-a6fe-166ad6c136fc",
+            "name": "货物",
+            "start": 0,
+            "coins": false,
+            "shared": false,
+            "weight": 0,
+            "limit": 0
+          },
+          {
+            "id": "54f1c3a7-8f83-480f-bf8e-a36c86bb5424",
+            "name": "声望",
+            "start": 0,
+            "coins": false,
+            "shared": false,
+            "weight": 1,
+            "limit": 0
+          }
+        ],
+        "phases": [
+          {
+            "name": "行动",
+            "once": false,
+            "moves": [
+              {
+                "name": "进货",
+                "effects": [
+                  {
+                    "id": "8e8eab35-b03b-4ea0-950a-aabd72b9c0e7",
+                    "min": 0,
+                    "delta": -1,
+                    "price": true
+                  },
+                  {
+                    "id": "e84db4bb-298e-4ac4-a6fe-166ad6c136fc",
+                    "min": 0,
+                    "delta": 1
+                  }
+                ],
+                "draw": "",
+                "amount": 1
+              },
+              {
+                "name": "筹资",
+                "effects": [
+                  {
+                    "id": "8e8eab35-b03b-4ea0-950a-aabd72b9c0e7",
+                    "min": 0,
+                    "delta": 2
+                  }
+                ],
+                "draw": "",
+                "amount": 1
+              }
+            ]
+          },
+          {
+            "name": "交付",
+            "once": false,
+            "moves": [
+              {
+                "name": "交货",
+                "effects": [
+                  {
+                    "id": "e84db4bb-298e-4ac4-a6fe-166ad6c136fc",
+                    "min": 0,
+                    "delta": -1
+                  },
+                  {
+                    "id": "54f1c3a7-8f83-480f-bf8e-a36c86bb5424",
+                    "min": 0,
+                    "delta": 2
+                  }
+                ],
+                "draw": "",
+                "amount": 1
+              }
+            ]
+          }
+        ]
+      },
+      "family": {
+        "kind": "mix",
+        "name": "雾港集市",
+        "key": "fbe26adb-0db3-4b9e-b7f9-7a30343f88bc",
+        "edition": "1.0",
+        "group": "cd940add-203e-4f6c-a3ee-0b66fefdca1b",
+        "origin": "雾港集市 · 基础版",
+        "requires": [],
+        "excludes": [],
+        "recipe": {
+          "selected": [],
+          "current": false,
+          "stamp": "fc6a7726cc92c359bcb37e4a368467a58d1e311ac7d5aaf7856302391988c3e6",
+          "choices": []
+        }
+      }
+    },
+    {
+      "version": 1,
+      "id": "frozen",
+      "title": "雾港集市 · 风暴季",
+      "tool": 1,
+      "date": 0,
+      "price": 3,
+      "coins": 6,
+      "items": [
+        {
+          "id": "f308e0a5-dfbc-46eb-8ee6-502685fa6692",
+          "title": "林场",
+          "text": "每回合获得 2 份木材",
+          "n": 1,
+          "x": 80,
+          "y": 70,
+          "kind": "note",
+          "price": null
+        },
+        {
+          "id": "dc105e19-3101-447d-bc07-afa57e681479",
+          "title": "木材商人",
+          "text": "支付 {价格} 枚金币，获得 1 份木材。",
+          "n": 1,
+          "x": 390,
+          "y": 140,
+          "kind": "card",
+          "price": null
+        },
+        {
+          "id": "551017c4-0ce9-49d2-ad3c-753153e42520",
+          "title": "港口",
+          "text": "交付 4 份木材，获得 1 张订单。",
+          "n": 1,
+          "x": 100,
+          "y": 360,
+          "kind": "card",
+          "price": null
+        },
+        {
+          "id": "f57829cd-7061-4c75-8e87-d8dd526a970a",
+          "title": "防波堤",
+          "text": "风暴时保护一份货物。",
+          "n": 4,
+          "x": 0,
+          "y": 0,
+          "kind": "card",
+          "price": null
+        }
+      ],
+      "links": [
+        [
+          "f308e0a5-dfbc-46eb-8ee6-502685fa6692",
+          "dc105e19-3101-447d-bc07-afa57e681479"
+        ],
+        [
+          "dc105e19-3101-447d-bc07-afa57e681479",
+          "551017c4-0ce9-49d2-ad3c-753153e42520"
+        ]
+      ],
+      "rules": "# 雾港集市\n\n进货时支付 {价格} 枚金币。交货后获得声望。",
+      "made": {},
+      "plays": [],
+      "setup": {
+        "profiles": [
+          {
+            "name": "2 人标准局",
+            "players": 2,
+            "tables": 2,
+            "coins": 6,
+            "bank": 20,
+            "fixed": false,
+            "cards": {}
+          },
+          {
+            "name": "4 人标准局",
+            "players": 4,
+            "tables": 1,
+            "coins": 6,
+            "bank": 20,
+            "fixed": false,
+            "cards": {}
+          }
+        ],
+        "selected": 0,
+        "mode": "single",
+        "supplies": [
+          {
+            "id": "gold",
+            "name": "金币",
+            "per": 0,
+            "extra": 0,
+            "own": 0,
+            "borrow": 0,
+            "other": 0,
+            "print": false
+          }
+        ]
+      },
+      "sequence": {
+        "rounds": 4,
+        "goal": 0,
+        "rotate": true,
+        "resources": [
+          {
+            "id": "8e8eab35-b03b-4ea0-950a-aabd72b9c0e7",
+            "name": "金币",
+            "start": 0,
+            "coins": true,
+            "shared": false,
+            "weight": 0,
+            "limit": 0
+          },
+          {
+            "id": "e84db4bb-298e-4ac4-a6fe-166ad6c136fc",
+            "name": "货物",
+            "start": 0,
+            "coins": false,
+            "shared": false,
+            "weight": 0,
+            "limit": 0
+          },
+          {
+            "id": "54f1c3a7-8f83-480f-bf8e-a36c86bb5424",
+            "name": "声望",
+            "start": 0,
+            "coins": false,
+            "shared": false,
+            "weight": 1,
+            "limit": 0
+          }
+        ],
+        "phases": [
+          {
+            "name": "行动",
+            "once": false,
+            "moves": [
+              {
+                "name": "进货",
+                "effects": [
+                  {
+                    "id": "8e8eab35-b03b-4ea0-950a-aabd72b9c0e7",
+                    "min": 0,
+                    "delta": -1,
+                    "price": true
+                  },
+                  {
+                    "id": "e84db4bb-298e-4ac4-a6fe-166ad6c136fc",
+                    "min": 0,
+                    "delta": 1
+                  }
+                ],
+                "draw": "",
+                "amount": 1
+              },
+              {
+                "name": "筹资",
+                "effects": [
+                  {
+                    "id": "8e8eab35-b03b-4ea0-950a-aabd72b9c0e7",
+                    "min": 0,
+                    "delta": 2
+                  }
+                ],
+                "draw": "",
+                "amount": 1
+              }
+            ]
+          },
+          {
+            "name": "交付",
+            "once": false,
+            "moves": [
+              {
+                "name": "交货",
+                "effects": [
+                  {
+                    "id": "e84db4bb-298e-4ac4-a6fe-166ad6c136fc",
+                    "min": 0,
+                    "delta": -1
+                  },
+                  {
+                    "id": "54f1c3a7-8f83-480f-bf8e-a36c86bb5424",
+                    "min": 0,
+                    "delta": 2
+                  }
+                ],
+                "draw": "",
+                "amount": 1
+              }
+            ]
+          }
+        ]
+      },
+      "family": {
+        "kind": "mix",
+        "name": "雾港集市",
+        "key": "c2fb8915-bf92-4866-bb5e-1fe2afec5e7a",
+        "edition": "1.0",
+        "group": "cd940add-203e-4f6c-a3ee-0b66fefdca1b",
+        "origin": "雾港集市 · 基础版",
+        "requires": [],
+        "excludes": [],
+        "recipe": {
+          "selected": [
+            "86764233-1c2e-42d8-b07c-0fe71cab5be1"
+          ],
+          "current": false,
+          "stamp": "a586137c3b941256cfddf2c0a4a77762943a4b94440b72ec3e88bdc9dee12a38",
+          "choices": []
+        }
+      }
+    },
+    {
+      "version": 1,
+      "id": "frozen",
+      "title": "雾港集市 · 自由港",
+      "tool": 1,
+      "date": 0,
+      "price": 1,
+      "coins": 6,
+      "items": [
+        {
+          "id": "f308e0a5-dfbc-46eb-8ee6-502685fa6692",
+          "title": "林场",
+          "text": "每回合获得 2 份木材",
+          "n": 1,
+          "x": 80,
+          "y": 70,
+          "kind": "note",
+          "price": null
+        },
+        {
+          "id": "dc105e19-3101-447d-bc07-afa57e681479",
+          "title": "木材商人",
+          "text": "支付 {价格} 枚金币，获得 1 份木材。",
+          "n": 1,
+          "x": 390,
+          "y": 140,
+          "kind": "card",
+          "price": null
+        },
+        {
+          "id": "551017c4-0ce9-49d2-ad3c-753153e42520",
+          "title": "港口",
+          "text": "交付 4 份木材，获得 1 张订单。",
+          "n": 1,
+          "x": 100,
+          "y": 360,
+          "kind": "card",
+          "price": null
+        },
+        {
+          "id": "ee10f641-e6ca-4c9d-b07b-2485a1d24ba4",
+          "title": "摆渡人",
+          "text": "运送一份货物到对岸。",
+          "n": 2,
+          "x": 0,
+          "y": 0,
+          "kind": "card",
+          "price": null
+        }
+      ],
+      "links": [
+        [
+          "f308e0a5-dfbc-46eb-8ee6-502685fa6692",
+          "dc105e19-3101-447d-bc07-afa57e681479"
+        ],
+        [
+          "dc105e19-3101-447d-bc07-afa57e681479",
+          "551017c4-0ce9-49d2-ad3c-753153e42520"
+        ]
+      ],
+      "rules": "# 雾港集市\n\n进货时支付 {价格} 枚金币。交货后获得声望。",
+      "made": {},
+      "plays": [],
+      "setup": {
+        "profiles": [
+          {
+            "name": "2 人标准局",
+            "players": 2,
+            "tables": 2,
+            "coins": 6,
+            "bank": 20,
+            "fixed": false,
+            "cards": {}
+          },
+          {
+            "name": "4 人标准局",
+            "players": 4,
+            "tables": 1,
+            "coins": 6,
+            "bank": 20,
+            "fixed": false,
+            "cards": {}
+          }
+        ],
+        "selected": 0,
+        "mode": "single",
+        "supplies": [
+          {
+            "id": "gold",
+            "name": "金币",
+            "per": 0,
+            "extra": 0,
+            "own": 0,
+            "borrow": 0,
+            "other": 0,
+            "print": false
+          }
+        ]
+      },
+      "sequence": {
+        "rounds": 4,
+        "goal": 0,
+        "rotate": true,
+        "resources": [
+          {
+            "id": "8e8eab35-b03b-4ea0-950a-aabd72b9c0e7",
+            "name": "金币",
+            "start": 0,
+            "coins": true,
+            "shared": false,
+            "weight": 0,
+            "limit": 0
+          },
+          {
+            "id": "e84db4bb-298e-4ac4-a6fe-166ad6c136fc",
+            "name": "货物",
+            "start": 0,
+            "coins": false,
+            "shared": false,
+            "weight": 0,
+            "limit": 0
+          },
+          {
+            "id": "54f1c3a7-8f83-480f-bf8e-a36c86bb5424",
+            "name": "声望",
+            "start": 0,
+            "coins": false,
+            "shared": false,
+            "weight": 1,
+            "limit": 0
+          }
+        ],
+        "phases": [
+          {
+            "name": "行动",
+            "once": false,
+            "moves": [
+              {
+                "name": "进货",
+                "effects": [
+                  {
+                    "id": "8e8eab35-b03b-4ea0-950a-aabd72b9c0e7",
+                    "min": 0,
+                    "delta": -1,
+                    "price": true
+                  },
+                  {
+                    "id": "e84db4bb-298e-4ac4-a6fe-166ad6c136fc",
+                    "min": 0,
+                    "delta": 1
+                  }
+                ],
+                "draw": "",
+                "amount": 1
+              },
+              {
+                "name": "筹资",
+                "effects": [
+                  {
+                    "id": "8e8eab35-b03b-4ea0-950a-aabd72b9c0e7",
+                    "min": 0,
+                    "delta": 2
+                  }
+                ],
+                "draw": "",
+                "amount": 1
+              }
+            ]
+          },
+          {
+            "name": "交付",
+            "once": false,
+            "moves": [
+              {
+                "name": "交货",
+                "effects": [
+                  {
+                    "id": "e84db4bb-298e-4ac4-a6fe-166ad6c136fc",
+                    "min": 0,
+                    "delta": -1
+                  },
+                  {
+                    "id": "54f1c3a7-8f83-480f-bf8e-a36c86bb5424",
+                    "min": 0,
+                    "delta": 2
+                  }
+                ],
+                "draw": "",
+                "amount": 1
+              }
+            ]
+          }
+        ]
+      },
+      "family": {
+        "kind": "mix",
+        "name": "雾港集市",
+        "key": "161947e7-bc82-4f92-bb90-6743c9c66459",
+        "edition": "1.0",
+        "group": "cd940add-203e-4f6c-a3ee-0b66fefdca1b",
+        "origin": "雾港集市 · 基础版",
+        "requires": [],
+        "excludes": [],
+        "recipe": {
+          "selected": [
+            "f340cf04-77d9-4d7f-ada0-23310643c030"
+          ],
+          "current": false,
+          "stamp": "be08b948dc27561d3c9333917b0a3f8f67ac60e40739bb81c6bee4d7e6601bd6",
+          "choices": []
+        }
+      }
+    },
+    {
+      "version": 1,
+      "id": "frozen",
+      "title": "雾港集市 · 联合航线",
+      "tool": 1,
+      "date": 0,
+      "price": 3,
+      "coins": 6,
+      "items": [
+        {
+          "id": "f308e0a5-dfbc-46eb-8ee6-502685fa6692",
+          "title": "林场",
+          "text": "每回合获得 2 份木材",
+          "n": 1,
+          "x": 80,
+          "y": 70,
+          "kind": "note",
+          "price": null
+        },
+        {
+          "id": "dc105e19-3101-447d-bc07-afa57e681479",
+          "title": "木材商人",
+          "text": "支付 {价格} 枚金币，获得 1 份木材。",
+          "n": 1,
+          "x": 390,
+          "y": 140,
+          "kind": "card",
+          "price": null
+        },
+        {
+          "id": "551017c4-0ce9-49d2-ad3c-753153e42520",
+          "title": "港口",
+          "text": "交付 4 份木材，获得 1 张订单。",
+          "n": 1,
+          "x": 100,
+          "y": 360,
+          "kind": "card",
+          "price": null
+        },
+        {
+          "id": "f57829cd-7061-4c75-8e87-d8dd526a970a",
+          "title": "防波堤",
+          "text": "风暴时保护一份货物。",
+          "n": 4,
+          "x": 0,
+          "y": 0,
+          "kind": "card",
+          "price": null
+        },
+        {
+          "id": "ee10f641-e6ca-4c9d-b07b-2485a1d24ba4",
+          "title": "摆渡人",
+          "text": "运送一份货物到对岸。",
+          "n": 2,
+          "x": 0,
+          "y": 0,
+          "kind": "card",
+          "price": null
+        }
+      ],
+      "links": [
+        [
+          "f308e0a5-dfbc-46eb-8ee6-502685fa6692",
+          "dc105e19-3101-447d-bc07-afa57e681479"
+        ],
+        [
+          "dc105e19-3101-447d-bc07-afa57e681479",
+          "551017c4-0ce9-49d2-ad3c-753153e42520"
+        ]
+      ],
+      "rules": "# 雾港集市\n\n进货时支付 {价格} 枚金币。交货后获得声望。",
+      "made": {},
+      "plays": [],
+      "setup": {
+        "profiles": [
+          {
+            "name": "2 人标准局",
+            "players": 2,
+            "tables": 2,
+            "coins": 6,
+            "bank": 20,
+            "fixed": false,
+            "cards": {}
+          },
+          {
+            "name": "4 人标准局",
+            "players": 4,
+            "tables": 1,
+            "coins": 6,
+            "bank": 20,
+            "fixed": false,
+            "cards": {}
+          }
+        ],
+        "selected": 0,
+        "mode": "single",
+        "supplies": [
+          {
+            "id": "gold",
+            "name": "金币",
+            "per": 0,
+            "extra": 0,
+            "own": 0,
+            "borrow": 0,
+            "other": 0,
+            "print": false
+          }
+        ]
+      },
+      "sequence": {
+        "rounds": 4,
+        "goal": 0,
+        "rotate": true,
+        "resources": [
+          {
+            "id": "8e8eab35-b03b-4ea0-950a-aabd72b9c0e7",
+            "name": "金币",
+            "start": 0,
+            "coins": true,
+            "shared": false,
+            "weight": 0,
+            "limit": 0
+          },
+          {
+            "id": "e84db4bb-298e-4ac4-a6fe-166ad6c136fc",
+            "name": "货物",
+            "start": 0,
+            "coins": false,
+            "shared": false,
+            "weight": 0,
+            "limit": 0
+          },
+          {
+            "id": "54f1c3a7-8f83-480f-bf8e-a36c86bb5424",
+            "name": "声望",
+            "start": 0,
+            "coins": false,
+            "shared": false,
+            "weight": 1,
+            "limit": 0
+          }
+        ],
+        "phases": [
+          {
+            "name": "行动",
+            "once": false,
+            "moves": [
+              {
+                "name": "进货",
+                "effects": [
+                  {
+                    "id": "8e8eab35-b03b-4ea0-950a-aabd72b9c0e7",
+                    "min": 0,
+                    "delta": -1,
+                    "price": true
+                  },
+                  {
+                    "id": "e84db4bb-298e-4ac4-a6fe-166ad6c136fc",
+                    "min": 0,
+                    "delta": 1
+                  }
+                ],
+                "draw": "",
+                "amount": 1
+              },
+              {
+                "name": "筹资",
+                "effects": [
+                  {
+                    "id": "8e8eab35-b03b-4ea0-950a-aabd72b9c0e7",
+                    "min": 0,
+                    "delta": 2
+                  }
+                ],
+                "draw": "",
+                "amount": 1
+              }
+            ]
+          },
+          {
+            "name": "交付",
+            "once": false,
+            "moves": [
+              {
+                "name": "交货",
+                "effects": [
+                  {
+                    "id": "e84db4bb-298e-4ac4-a6fe-166ad6c136fc",
+                    "min": 0,
+                    "delta": -1
+                  },
+                  {
+                    "id": "54f1c3a7-8f83-480f-bf8e-a36c86bb5424",
+                    "min": 0,
+                    "delta": 2
+                  }
+                ],
+                "draw": "",
+                "amount": 1
+              }
+            ]
+          }
+        ]
+      },
+      "family": {
+        "kind": "mix",
+        "name": "雾港集市",
+        "key": "9531fa51-f1cc-43bd-8d8d-61d94fb766cd",
+        "edition": "1.0",
+        "group": "cd940add-203e-4f6c-a3ee-0b66fefdca1b",
+        "origin": "雾港集市 · 基础版",
+        "requires": [],
+        "excludes": [],
+        "recipe": {
+          "selected": [
+            "86764233-1c2e-42d8-b07c-0fe71cab5be1",
+            "f340cf04-77d9-4d7f-ada0-23310643c030"
+          ],
+          "current": false,
+          "stamp": "648a4f24302e17115044afc3794c89db3efea18010de608c3529ee8040e62ce5",
+          "choices": [
+            [
+              "[\"price\"]",
+              "86764233-1c2e-42d8-b07c-0fe71cab5be1"
+            ]
+          ]
+        }
+      }
+    },
+    {
+      "version": 1,
+      "id": "frozen",
+      "title": "雾港集市 · 联合航线与灯塔",
+      "tool": 1,
+      "date": 0,
+      "price": 3,
+      "coins": 6,
+      "items": [
+        {
+          "id": "f308e0a5-dfbc-46eb-8ee6-502685fa6692",
+          "title": "林场",
+          "text": "每回合获得 2 份木材",
+          "n": 1,
+          "x": 80,
+          "y": 70,
+          "kind": "note",
+          "price": null
+        },
+        {
+          "id": "dc105e19-3101-447d-bc07-afa57e681479",
+          "title": "木材商人",
+          "text": "支付 {价格} 枚金币，获得 1 份木材。",
+          "n": 1,
+          "x": 390,
+          "y": 140,
+          "kind": "card",
+          "price": null
+        },
+        {
+          "id": "551017c4-0ce9-49d2-ad3c-753153e42520",
+          "title": "港口",
+          "text": "交付 4 份木材，获得 1 张订单。",
+          "n": 1,
+          "x": 100,
+          "y": 360,
+          "kind": "card",
+          "price": null
+        },
+        {
+          "id": "9b99e9da-cff4-4f71-aedd-b6217616b00c",
+          "title": "守灯人",
+          "text": "风暴时可以多运一份货物。",
+          "n": 1,
+          "x": 0,
+          "y": 0,
+          "kind": "card",
+          "price": null
+        },
+        {
+          "id": "f57829cd-7061-4c75-8e87-d8dd526a970a",
+          "title": "防波堤",
+          "text": "风暴时保护一份货物。",
+          "n": 4,
+          "x": 0,
+          "y": 0,
+          "kind": "card",
+          "price": null
+        },
+        {
+          "id": "ee10f641-e6ca-4c9d-b07b-2485a1d24ba4",
+          "title": "摆渡人",
+          "text": "运送一份货物到对岸。",
+          "n": 2,
+          "x": 0,
+          "y": 0,
+          "kind": "card",
+          "price": null
+        }
+      ],
+      "links": [
+        [
+          "f308e0a5-dfbc-46eb-8ee6-502685fa6692",
+          "dc105e19-3101-447d-bc07-afa57e681479"
+        ],
+        [
+          "dc105e19-3101-447d-bc07-afa57e681479",
+          "551017c4-0ce9-49d2-ad3c-753153e42520"
+        ]
+      ],
+      "rules": "# 雾港集市\n\n进货时支付 {价格} 枚金币。交货后获得声望。",
+      "made": {},
+      "plays": [],
+      "setup": {
+        "profiles": [
+          {
+            "name": "2 人标准局",
+            "players": 2,
+            "tables": 2,
+            "coins": 6,
+            "bank": 20,
+            "fixed": false,
+            "cards": {}
+          },
+          {
+            "name": "4 人标准局",
+            "players": 4,
+            "tables": 1,
+            "coins": 6,
+            "bank": 20,
+            "fixed": false,
+            "cards": {}
+          }
+        ],
+        "selected": 0,
+        "mode": "single",
+        "supplies": [
+          {
+            "id": "gold",
+            "name": "金币",
+            "per": 0,
+            "extra": 0,
+            "own": 0,
+            "borrow": 0,
+            "other": 0,
+            "print": false
+          }
+        ]
+      },
+      "sequence": {
+        "rounds": 4,
+        "goal": 0,
+        "rotate": true,
+        "resources": [
+          {
+            "id": "8e8eab35-b03b-4ea0-950a-aabd72b9c0e7",
+            "name": "金币",
+            "start": 0,
+            "coins": true,
+            "shared": false,
+            "weight": 0,
+            "limit": 0
+          },
+          {
+            "id": "e84db4bb-298e-4ac4-a6fe-166ad6c136fc",
+            "name": "货物",
+            "start": 0,
+            "coins": false,
+            "shared": false,
+            "weight": 0,
+            "limit": 0
+          },
+          {
+            "id": "54f1c3a7-8f83-480f-bf8e-a36c86bb5424",
+            "name": "声望",
+            "start": 0,
+            "coins": false,
+            "shared": false,
+            "weight": 1,
+            "limit": 0
+          }
+        ],
+        "phases": [
+          {
+            "name": "行动",
+            "once": false,
+            "moves": [
+              {
+                "name": "进货",
+                "effects": [
+                  {
+                    "id": "8e8eab35-b03b-4ea0-950a-aabd72b9c0e7",
+                    "min": 0,
+                    "delta": -1,
+                    "price": true
+                  },
+                  {
+                    "id": "e84db4bb-298e-4ac4-a6fe-166ad6c136fc",
+                    "min": 0,
+                    "delta": 1
+                  }
+                ],
+                "draw": "",
+                "amount": 1
+              },
+              {
+                "name": "筹资",
+                "effects": [
+                  {
+                    "id": "8e8eab35-b03b-4ea0-950a-aabd72b9c0e7",
+                    "min": 0,
+                    "delta": 2
+                  }
+                ],
+                "draw": "",
+                "amount": 1
+              }
+            ]
+          },
+          {
+            "name": "交付",
+            "once": false,
+            "moves": [
+              {
+                "name": "交货",
+                "effects": [
+                  {
+                    "id": "e84db4bb-298e-4ac4-a6fe-166ad6c136fc",
+                    "min": 0,
+                    "delta": -1
+                  },
+                  {
+                    "id": "54f1c3a7-8f83-480f-bf8e-a36c86bb5424",
+                    "min": 0,
+                    "delta": 2
+                  }
+                ],
+                "draw": "",
+                "amount": 1
+              }
+            ]
+          }
+        ]
+      },
+      "family": {
+        "kind": "mix",
+        "name": "雾港集市",
+        "key": "0695aa60-f70e-443f-8392-31511d79672c",
+        "edition": "1.0",
+        "group": "cd940add-203e-4f6c-a3ee-0b66fefdca1b",
+        "origin": "雾港集市 · 基础版",
+        "requires": [],
+        "excludes": [],
+        "recipe": {
+          "selected": [
+            "80f73dc3-d853-49f4-8bf7-6195242df6a1",
+            "86764233-1c2e-42d8-b07c-0fe71cab5be1",
+            "f340cf04-77d9-4d7f-ada0-23310643c030"
+          ],
+          "current": false,
+          "stamp": "ef4645baf0cb220cde75abb9261b2a5be1cf45192fa570c620a070d4100b62c0",
+          "choices": [
+            [
+              "[\"price\"]",
+              "86764233-1c2e-42d8-b07c-0fe71cab5be1"
+            ]
+          ]
+        }
+      }
+    }
+  ]
+}

@@ -19,6 +19,7 @@ const shortcuts: [string,number,string,string,RegExp][] = [
  ["配件资产与版图复用",7,"parts","打开配件资产，收集单个标记、多款配件或一张版图。先核对配件与摆放，再确认是否带入版图。",/配件资产|复用|标记|版图|套用|板块/],
  ["行为资产与机制复用",11,"behavior","在机制编排里保存行动或阶段。跨作品使用前，先核对资源、牌堆和行动依赖。",/行为|机制资产|复用|阶段|资源映射/],
  ["自动试玩与平衡分析",11,"arena","为每个玩家分配策略。轮换座位检验先手优势，或只改一个数值，比较两组结果。",/平衡|策略|模拟|自动|玩家决策|先手|对照/],
+ ["游戏家族",1,"family","锁定基础游戏，新建扩展或衍生作品。在组合预演里核对变动和依赖，逐项选择冲突版本，另存成独立稿。",/游戏家族|系列|扩展包|基础游戏|组合|特典|冲突/],
  ["策略资产",11,"strategy","把玩家的行动偏好和权重收入个人库。在另一款游戏中映射同类资源、行动，再应用到指定玩家。",/策略|资产|玩家决策/],
  ["行动试验台",11,"experiment","先在机制编排里设计行动。用独立开局比较不同资源值，查明差一点时哪项条件会卡住。",/行动验证|单独验证|实验|试验|门槛/],
  ["局内回放",11,"play","在回合推演中选一个已走过的步骤，比较前后结果。回看不消耗手牌或资源。",/回放|历史步骤|复盘|局内/],
@@ -121,7 +122,7 @@ function choose(i: number) {
       <button @click="emit('assist')">{{tool===undefined?'设置':'设计助手'}}</button></article>
       <article class="topic" v-for="[title,i,anchor,hint] in hits" :key="title">
         <small>{{tools[i]}} · 直接操作</small><p>{{hint}}</p>
-        <button class="primary" @click="emit('go',i,anchor)">{{tool===undefined&&!['assets','sets','idea','knowledge','parts','behavior','strategy'].includes(anchor)?'新建文档 · ':''}}{{title}} ↗</button>
+        <button class="primary" @click="emit('go',i,anchor)">{{tool===undefined&&!['assets','sets','idea','knowledge','parts','behavior','strategy','family'].includes(anchor)?'新建文档 · ':''}}{{title}} ↗</button>
       </article>
       <template v-if="!query.trim()">
         <article class="topic">

@@ -1,3 +1,4 @@
+import { validTag, type FamilyTag } from "./familyTag.ts";
 import { validArena, type Arena } from "./arena.ts";
 import { validStudy, type Goal, type Decision } from "./study.ts";
 import { validForms, type Form, type ResponseRecord } from "./questionnaire.ts";
@@ -74,8 +75,9 @@ export type Piece = {
 export type Draft = Design & {
   sequence?: Sequence;
   arena?: Arena;
+  family?: FamilyTag;
   runs?: Run[];
-  project?: { id: string; name: string; source?: string };
+  project?: { id: string; name: string; source?: string; familySource?: string };
   ink?: Stroke[];
   routes?: Route[];
   debugSeed?: number;
@@ -229,7 +231,7 @@ export function validateDraft(d: any, local = false): Draft {
   const num = (v: any) => Number.isSafeInteger(v) && v > 0 && v <= 9999;
   if (
     !d ||
-    !validSequence(d.sequence) || !validArena(d.arena) ||
+    !validTag(d.family, v=>validateDraft(v,true)) || !validSequence(d.sequence) || !validArena(d.arena) ||
     !validDesign(d) ||
     !validRuns(d.runs) ||
     !validPress(d.press) ||
@@ -391,6 +393,7 @@ export function validateDraft(d: any, local = false): Draft {
   refreshCounts(d);
   if (local) return d;
   delete d.project;
+  if(d.family)d.family.group=crypto.randomUUID();
   if (d.runs) for (const r of d.runs) r.archive = true;
   if (d.setup) for (const s of d.setup.supplies) delete s.stockId;
   return {

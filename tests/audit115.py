@@ -160,7 +160,8 @@ def run(browser, portable, width, out, shots):
         page.goto((ROOT / "portable/index.html").as_uri() if portable else "http://localhost/index.html")
         page.locator(".splash:not(.loading)").wait_for()
         palette = [contrast(".tasks i[data-tone]")]
-        assert page.locator(".support > button").evaluate_all("""buttons => buttons.length === 4 &&
+        assert page.locator(".support > button").evaluate_all("""buttons => buttons.length === 5 &&
+            buttons.some(b => b.textContent.trim() === '游戏家族') &&
             buttons.every(b => b.offsetHeight >= 44 &&
                 getComputedStyle(b).borderColor === getComputedStyle(buttons[0]).borderColor)""")
         for i, (name, selector) in enumerate(TOOLS):

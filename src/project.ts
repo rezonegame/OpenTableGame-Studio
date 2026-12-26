@@ -13,13 +13,29 @@ export function collect(
   const docs = new Map<string, Draft>();
   const missing = new Set<string>();
   for (const d of roots) if (!known.has(d.id)) docs.set(d.id, d);
-  for (const d of docs.values())
-    for (const key of dependencies(d)) {
+  const index=new Map<string,Map<string,Draft>>();
+  for(const d of all)if(d.family){
+    const f=d.family;
+    if(!index.has(f.group))index.set(f.group,new Map());
+    index.get(f.group)!.set(f.key,d);
+  }
+  for (const d of docs.values()){
+    const refs=dependencies(d);
+    const f=d.family;
+    if(f&&f.kind!=="base"){
+      for(const key of ["base",...f.requires,...(f.recipe?.selected??[])]){
+        const dep=index.get(f.group)?.get(key);
+        if(dep)refs.push(dep.id);
+        else if(key!=="base"||f.kind==="expansion"||f.kind==="promo")missing.add(f.group+"."+key);
+      }
+    }
+    for (const key of refs) {
       if (!key || known.has(key) || docs.has(key)) continue;
       const v = available.get(key);
       if (auto && v) docs.set(key, v);
       else missing.add(key);
     }
+  }
   return { docs: [...docs.values()], missing: missing.size };
 }
 export function copyGroup(
@@ -30,7 +46,9 @@ export function copyGroup(
   resume = false,
 ) {
   const ids = new Map<string, string>();
+  const families=new Map<string,string>();
   for (const d of existing) {
+    if(d.family && d.project?.familySource)families.set(d.project.familySource,d.family.group);
     ids.set(d.id, d.id);
     if (d.project?.source) ids.set(d.project.source, d.id);
   }
@@ -38,6 +56,10 @@ export function copyGroup(
     if (typeof d.id !== "string" || !d.id || ids.has(d.id))
       throw Error("无效或重复的文档标识");
     const next = imported(JSON.stringify(d));
+    if(d.family && next.family){
+      if(!families.has(d.family.group))families.set(d.family.group,next.family.group);
+      next.family.group=families.get(d.family.group)!;
+    }
     if (resume) {
       for (const k of ["made", "tileMade", "tokenMade"] as const) {
         const rows = d[k] ?? {};
@@ -58,6 +80,7 @@ export function copyGroup(
       next.runs?.forEach((r, i) => (r.archive = d.runs![i].archive));
     }
     next.project = migration ? { ...project } : { ...project, source: d.id };
+    if(!migration&&d.family)next.project.familySource=d.family.group;
     ids.set(d.id, next.id);
     return next;
   });
@@ -163,7 +186,7 @@ export function unpack(raw: string, resume = false) {
       media[id] = pack.images[n];
       used.add(n);
     }
-    return { ...doc, media };
+    return { ...doc, ...(Object.keys(media).length || !doc.family?{media}:{}) };
   });
   if (used.size !== pack.images.length) throw invalid;
   return copyGroup(

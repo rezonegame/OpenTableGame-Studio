@@ -34,6 +34,7 @@ const emit = defineEmits<{
   resources: [];
   prototype: [];
   assets: [];
+  family: [];
   help: [];
   settings: [];
   tools: [];
@@ -211,6 +212,7 @@ function lessonHint(i: number) {
       </template>
     <div class="support">
       <button @click="emit('projects')">项目与素材</button>
+      <button @click="emit('family')">游戏家族</button>
       <button @click="emit('resources')">设计资源库</button>
       <button @click="emit('assets')">个人资料库</button>
       <Inventory />

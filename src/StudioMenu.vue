@@ -29,7 +29,7 @@ const props = defineProps<{
 const emit = defineEmits<{
   revealControl: [el:HTMLElement]; properties: []; help: []; review: []; objects: [];
   settings:[];assist:[];prototype:[];
-  workspace:[prefs:Prefs, automatic:boolean];resources:[];inventory:[];library:[];specialty:[category:"parts"|"behavior"|"strategy"];experiment:[];
+  workspace:[prefs:Prefs, automatic:boolean];resources:[];inventory:[];library:[];family:[];specialty:[category:"parts"|"behavior"|"strategy"];experiment:[];
   go: [n: number];
   open: [d: Draft];
   restore: [d: Draft];
@@ -260,6 +260,7 @@ const directory=computed(()=>!pageOnly.value && !query.value.trim());
 const resources=computed<Action[]>(()=>[
   {title:"创意原型",tag:"快速试作 · 灵感",run:()=>emit("prototype")},
   {title:"设计资源库",tag:"知识 · 设计方法",run:()=>emit("resources")},
+  {title:"游戏家族",tag:"基础游戏 · 扩展包 · 系列作品 · 组合预演 · 冲突",run:()=>emit("family")},
   {title:"个人资料库",tag:props.d?"卡牌资产 · 整组 · 模板":"卡牌资产 · 整组",run:()=>emit("library")},
   {title:"实体库存",tag:"个人配件库",run:()=>emit("inventory")},
 ]);

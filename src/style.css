@@ -475,7 +475,12 @@ hr {
 .notice {
   position: fixed;
   z-index: 10;
-  top: 65px;
+  bottom: 12px;
+  width: max-content;
+  max-width: 92vw;
+  max-height: 34dvh;
+  overflow: auto;
+  overflow-wrap: anywhere;
   left: 50%;
   transform: translateX(-50%);
   background: #ffe2ae;

@@ -243,6 +243,7 @@ const sequenceTab=ref(0);
 const destination=ref<{anchor:string}>();
 function fromGuide(i:number,anchor?:string){
   guideOpen.value=false;
+  if(anchor==="family"){showFamily();return}
   if(anchor==="assets"){showLibrary();return}
   if(anchor==="parts"||anchor==="behavior"||anchor==="strategy"){showSpecialty(anchor);return}
   if(anchor==="experiment"){experiment();return}
@@ -415,6 +416,14 @@ import {
 import { prune, connected } from "./network";
 import { blank, tile, type Shape } from "./atlas";
 const Batch = defineAsyncComponent(() => import("./Batch.vue"));
+const FamilyDesk = defineAsyncComponent(()=>import("./FamilyDesk.vue"));
+const familyDesk=shallowRef<{file?:File}>();
+function showFamily(file?:File){
+  if(!backupAvailable())return;
+  drawer.value="";
+  if(doc.value)journal();
+  familyDesk.value={file};
+}
 const Projects = defineAsyncComponent(() => import("./Projects.vue"));
 const Backup = defineAsyncComponent(() => import("./Backup.vue"));
 const backupOpen = ref(false);
@@ -1422,6 +1431,8 @@ async function load(e: Event) {
       importFile.value=file;
       if(data.format==="otgs.archive/1") backupOpen.value=true;
       else projects.value=true;
+    } else if(data?.format==="otgs.family/1"){
+      showFamily(file);
     } else if(data?.format==="otgs.strategy/1"){
       showSpecialty("strategy",undefined,file);
     } else if(data?.format==="otgs.part/1" || data?.format==="otgs.behavior/1"){
@@ -1847,6 +1858,9 @@ const dockStyle = computed(() => professional.value ?
     </section>
     <p role="status">{{ rescueMessage }}</p>
   </dialog>
+  <FamilyDesk v-if="familyDesk" :current="doc" :docs="docs" :file="familyDesk.file"
+    @close="familyDesk=undefined" @added="incorporate" @open="d=>{familyDesk=undefined;open(d)}"
+    @checkpoint="journal()"/>
   <IdeaLab v-if="idea" :seed="idea" @create="acceptIdea" @close="idea=undefined" />
   <Resources
     v-if="resourcesOpen" :d="doc" :initial-key="knowledgeKey" @prototype="startIdea" @go="knowledgeGo"
@@ -1863,7 +1877,7 @@ const dockStyle = computed(() => professional.value ?
     @transfer="text=>{testingAction=undefined;fromText('来自行动试验台',text,'待验证问题')}"
     @save="(s,a)=>{testingAction=undefined;showSpecialty('behavior',s+':'+a,undefined,true)}" />
   <Inventory headless ref="inventoryPanel"/>
-  <StudioMenu :automatic="!useDefault" @workspace="applySpace" @resources="showResources()" @prototype="ideaFromSelection()"
+  <StudioMenu @family="showFamily()" :automatic="!useDefault" @workspace="applySpace" @resources="showResources()" @prototype="ideaFromSelection()"
     @inventory="inventoryPanel?.open()" @library="showLibrary()" @specialty="showSpecialty" @experiment="experiment()"
     @reveal-control="revealControl" @properties="showProperties" @review="review=true" @objects="shelf=true" @help="help" :enabled="enabled" @settings="showAssistant(true)" @assist="showAssistant()"
     ref="menu"
@@ -1984,6 +1998,7 @@ const dockStyle = computed(() => professional.value ?
         <rect x="1.8" y="3" width="16.4" height="14" rx="2"/><path d="M12 3v14"/>
       </svg>{{compactUI ? (professional ? (showSide?'主视图':'副视图') : '分屏') : splitLabel}}
     </button>
+    <button v-if="!compactUI" aria-label="游戏家族" title="扩展包、系列作品和组合预演" @click="showFamily()">{{doc.family?'家族预演':'游戏家族'}}</button>
     <button class="guideButton" aria-label="操作指南" title="搜索操作和术语 · F1" @click="help">{{compactUI?'指南':'？ 操作指南'}}</button>
     <template v-if="!compactUI">
     <button
@@ -2015,6 +2030,7 @@ const dockStyle = computed(() => professional.value ?
       <div class="toolGrid" @click.capture="($event.target as Element).closest('button') && more?.close()">
         <button v-if="professional" @click="split">关闭分屏</button>
         <button v-if="tabs.length>1" @click="closeTab(doc!.id)">关闭当前标签</button>
+        <button @click="showFamily()">游戏家族</button>
         <button @click="showResources(true)">相关知识</button>
         <button @click="ideaFromSelection()">创意原型</button>
         <button @click="review = true">设计检查</button>
@@ -2056,7 +2072,7 @@ const dockStyle = computed(() => professional.value ?
         {{ id }} <button @click="recoveryId=id">从历史恢复副本</button>
       </p>
     </article>
-    <Launchpad :session-size="savedTabs.length" @resume-tabs="resumeTabs" @forget-tabs="forgetTabs" :docs="docs" :recent="recent" :status="status" :storage-issue="storageIssue"
+    <Launchpad @family="showFamily()" :session-size="savedTabs.length" @resume-tabs="resumeTabs" @forget-tabs="forgetTabs" :docs="docs" :recent="recent" :status="status" :storage-issue="storageIssue"
       :problem="!!unreadable.length || !!failures.size || storageIssue" :desktop="desktop"
       :muted="muted" :lesson-state="lessonState" :completed-lessons="completedLessons"
       @start="startTask" @open="open" @learn="continueLesson" @import-file="input?.click()"

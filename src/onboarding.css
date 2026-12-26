@@ -152,6 +152,5 @@
 
 .settingsLaunch {margin-left:10px;padding:5px 12px;font-size:13px}
 @media(max-width:760px) {
-  #app .notice {top:auto;bottom:12px;width:max-content;max-width:92vw;max-height:34dvh;overflow:auto}
   .settingsLaunch {min-height:40px}
 }

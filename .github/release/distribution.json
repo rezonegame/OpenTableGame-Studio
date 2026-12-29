@@ -1,14 +1,14 @@
 {
-  "version": "4.2.0",
-  "build": 87,
+  "version": "4.8.0",
+  "build": 93,
   "channel": "stable",
   "prior": {
-    "version": "4.1.1",
-    "build": 86,
-    "tagDigest": "sha256:a2916f4d431ac149798484d533df7462266f92d5ddab12feec7872e872dcdc04"
+    "version": "4.2.0",
+    "build": 87,
+    "tagDigest": "sha256:b50c4b2dc3b75f1c07765e65293db93ea3004c5dc678e01d1ca51e5f9bd69eac"
   },
   "files": {
-    "Studio-Portable.html": "2ca6ee2d9366708552d2665ca010ecb27b5848bf3226fc40e51ceb95ac1d43df",
-    "Studio-Windows-x64.exe": "c1f9f3e58c72196f8e581ee2c5d7c817930f30492e45a05d3891a187c73e82fd"
+    "Studio-Portable.html": "3935da3e3d2c647c1958d7d7415dbda84f16b2a86b2c7220c703b6c22cd03ed0",
+    "Studio-Windows-x64.exe": "30e8d818e435a8c491fec6aeb1362292c796828be8d1460981cdd3b8de4778ad"
   }
 }

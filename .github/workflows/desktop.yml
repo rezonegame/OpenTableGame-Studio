@@ -1,0 +1,55 @@
+name: Publish verified Studio distribution
+on:
+  workflow_dispatch:
+    inputs:
+      draft_id:
+        type: string
+        description: Numeric ID of the staging draft
+        required: true
+      confirmation:
+        type: string
+        description: Exact version and build (X.Y.Z+N)
+        required: true
+permissions:
+  contents: read
+concurrency:
+  group: studio-release
+  cancel-in-progress: false
+jobs:
+  manual:
+    uses: ./.github/workflows/manual.yml
+  publish:
+    if: github.ref == 'refs/heads/main'
+    needs: manual
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: write
+    env:
+      STUDIO_CHANNEL: stable
+      DRAFT_ID: ${{ inputs.draft_id }}
+      CONFIRMATION: ${{ inputs.confirmation }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - name: Check approved bytes and current channel
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          python3 .github/release/channel.py intake
+          node .github/release/guard.mjs both
+      - name: Sign verified files only
+        env:
+          STUDIO_RELEASE_KEY: ${{ secrets.STUDIO_RELEASE_KEY }}
+        run: |
+          node scripts/sign.mjs
+          node .github/release/manifest.mjs sign
+      - run: node .github/release/manifest.mjs verify
+      - name: Update stable channel
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: python3 .github/release/channel.py publish

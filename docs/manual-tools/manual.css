@@ -1,0 +1,27 @@
+*{box-sizing:border-box}
+html{background:#f6f6ef;color:#16332e;scroll-padding:24px;font:16px/1.85 "Microsoft YaHei UI","PingFang SC",sans-serif}
+body{margin:0 auto;max-width:1120px;padding:42px 24px;display:grid;grid-template-columns:192px minmax(0,1fr);gap:42px}
+aside{position:sticky;top:32px;align-self:start;max-height:90vh;overflow:auto}
+aside b{font-size:12px;letter-spacing:.13em}
+nav{margin:20px 0;border-top:1px solid #c8d6cd}
+nav a{display:block;text-decoration:none;padding:7px 0;font-size:14px}
+nav span{color:#637a6d;padding-right:10px;font-size:12px}
+a{color:#006952;text-underline-offset:.23em}
+a:hover{color:#97480a}
+main{min-width:0;overflow-wrap:anywhere}
+h1,h2,h3{line-height:1.4;letter-spacing:-.02em}
+h1{font-size:clamp(26px,4vw,38px);margin:0;padding:0 0 14px;border-bottom:4px solid #aabd32}
+h2{font-size:26px;background:#083e32;color:white;border-radius:10px;padding:12px 20px;margin:56px 0 20px}
+h3{margin:32px 0 10px}
+h2:target{box-shadow:inset 6px 0 #cbe349}
+li{margin-bottom:8px}ol,ul{padding-left:1.6em}li::marker{font-weight:bold;color:#13624e}
+p{margin:12px 0}blockquote{margin:20px 0;background:#ffefc6;border-left:4px solid #d59233;padding:2px 18px}
+.wrap{overflow:auto;border:1px solid #d6dfd7;border-radius:10px;margin:16px 0 24px}
+table{border-collapse:collapse;width:100%;font-size:15px;background:#fff}
+td,th{padding:9px 12px;text-align:left;border-bottom:1px solid #dde3dc;min-width:6em}
+th{background:#e2ebe2}tr:last-child td{border:0}td:first-child{font-weight:bold}
+img{display:block;width:100%;height:auto;border:1px solid #d6dfd7;border-radius:10px;margin:20px auto}
+img.phone{max-width:320px}
+code{font-size:.94em;background:#e7ece3;padding:2px 4px}
+@media(max-width:860px){body{display:block;padding:20px 16px}aside{position:sticky;top:0;max-height:none;z-index:2;background:#f6f6ef;padding:6px 0;border-bottom:1px solid #d6dfd7}html{scroll-padding:54px}h1{font-size:clamp(21px,6.5vw,27px)}nav{display:none}aside>a{float:right}h2{font-size:21px}td,th{font-size:14px;min-width:4.6em;padding:6px}table{line-height:1.65}aside{margin-bottom:14px}}
+@media print{body{display:block;padding:0}aside{display:none}html,table{background:white;font-size:10pt}h2{break-before:page;color:#083e32;margin:0;padding:0}h3,h2{break-after:avoid}tr,img,blockquote{break-inside:avoid}img{max-height:100mm;object-fit:contain}.wrap{overflow:visible}td,th{padding:4px}a{color:inherit}}

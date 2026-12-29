@@ -1,0 +1,120 @@
+{
+  "id": "e0a7553d-93fe-40e0-ac39-012cd62b11cb",
+  "version": 1,
+  "title": "松鼠过冬 · 开局前练习",
+  "date": 1798506615965,
+  "tool": 10,
+  "coins": 6,
+  "price": 2,
+  "items": [
+    {
+      "id": "db0d55c8-9c9d-486a-9847-5f857ab41c94",
+      "title": "采集",
+      "text": "获得 2 枚坚果",
+      "n": 1,
+      "x": 100,
+      "y": 100,
+      "kind": "note",
+      "price": null
+    },
+    {
+      "id": "948b1e6d-c649-43a5-8404-baa424d9e458",
+      "title": "储藏",
+      "text": "花 2 枚坚果建树洞，值 4 分",
+      "n": 1,
+      "x": 344,
+      "y": 100,
+      "kind": "note",
+      "price": null
+    },
+    {
+      "id": "3334ca12-84d3-4450-a7d6-c6f1fd1ee1f6",
+      "title": "搜寻",
+      "text": "获得 1 枚坚果，无树洞再得 1 枚",
+      "n": 1,
+      "x": -144,
+      "y": 100,
+      "kind": "note",
+      "price": null
+    },
+    {
+      "id": "eee759ad-a081-42ed-a565-a07fe26de237",
+      "title": "冬天",
+      "text": "无树洞失去 1 枚坚果",
+      "n": 1,
+      "x": 100,
+      "y": 282,
+      "kind": "note",
+      "price": null
+    },
+    {
+      "id": "40a6e77c-cc37-4693-8556-1d699f79db68",
+      "title": "采集",
+      "text": "获得 2 枚坚果",
+      "n": 4,
+      "x": 40,
+      "y": 494,
+      "kind": "card",
+      "price": null,
+      "sourceId": "db0d55c8-9c9d-486a-9847-5f857ab41c94",
+      "baseline": {
+        "title": "采集",
+        "text": "获得 2 枚坚果"
+      }
+    },
+    {
+      "id": "6c83d4ab-146c-49c6-8446-a228542f1e35",
+      "title": "储藏",
+      "text": "花 2 枚坚果建树洞，值 4 分",
+      "n": 3,
+      "x": 290,
+      "y": 494,
+      "kind": "card",
+      "price": null,
+      "sourceId": "948b1e6d-c649-43a5-8404-baa424d9e458",
+      "baseline": {
+        "title": "储藏",
+        "text": "花 2 枚坚果建树洞，值 4 分"
+      }
+    },
+    {
+      "id": "7cab37af-cf75-4477-98e9-947961bcdf4d",
+      "title": "搜寻",
+      "text": "获得 1 枚坚果，无树洞再得 1 枚",
+      "n": 4,
+      "x": 540,
+      "y": 494,
+      "kind": "card",
+      "price": null,
+      "sourceId": "3334ca12-84d3-4450-a7d6-c6f1fd1ee1f6",
+      "baseline": {
+        "title": "搜寻",
+        "text": "获得 1 枚坚果，无树洞再得 1 枚"
+      }
+    },
+    {
+      "id": "6771d37d-5fee-4bb0-8e06-44abb5b46f92",
+      "title": "冬天",
+      "text": "无树洞失去 1 枚坚果",
+      "n": 1,
+      "x": 40,
+      "y": 674,
+      "kind": "card",
+      "price": null,
+      "sourceId": "eee759ad-a081-42ed-a565-a07fe26de237",
+      "baseline": {
+        "title": "冬天",
+        "text": "无树洞失去 1 枚坚果"
+      }
+    }
+  ],
+  "links": [],
+  "rules": "两人各拿 2 枚坚果，洗混 12 张牌。轮流抽 1 张并执行。坚果最低为 0，付不起就跳过该效果。建成的树洞留在自己面前，其余牌结算后弃掉。每人行动一次算一轮。三轮后每枚坚果计 1 分，每个树洞计 4 分，总分高者胜，同分平局。",
+  "plays": [],
+  "made": {},
+  "table": {
+    "w": 1200,
+    "h": 800,
+    "objects": []
+  }
+}

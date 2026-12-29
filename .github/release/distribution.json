@@ -1,0 +1,14 @@
+{
+  "version": "4.1.1",
+  "build": 86,
+  "channel": "stable",
+  "prior": {
+    "version": "4.1.0",
+    "build": 85,
+    "tagDigest": "sha256:84c8dd8862b0afd251fe397badfb569ff27784f60a52d1d7948ef5cadc4d1a78"
+  },
+  "files": {
+    "Studio-Portable.html": "9ec2dcd3150f9f58368aed4f3082da3a4c2b8366627854b722ea598f6aebbe19",
+    "Studio-Windows-x64.exe": "5a15b91afbb72ffa8aaec78b81a52895596bcfc5728a4fc44a27214e115f72b7"
+  }
+}

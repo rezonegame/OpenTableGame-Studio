@@ -1,0 +1,37 @@
+name: User manual
+on:
+  workflow_call:
+  pull_request:
+  push:
+    branches: [main]
+    paths:
+      - 'docs/**'
+      - '**.md'
+      - '.github/workflows/manual.yml'
+      - '.github/workflows/desktop.yml'
+      - '.github/workflows/verify-stable.yml'
+      - '.github/release/**'
+
+permissions:
+  contents: read
+
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - run: python -m pip install -r docs/manual-tools/requirements.txt
+      - run: python docs/manual-tools/test_sync.py
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - run: node .github/release/guard.mjs inputs
+      - run: node --test .github/release/check.test.mjs
+      - name: Verify online and offline manuals against the stable edition
+        run: python docs/manual-tools/sync.py

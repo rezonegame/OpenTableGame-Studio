@@ -72,6 +72,11 @@ def exercise(page, version, build, native):
     press("确认写入")
     card = page.locator(".playing").filter(has_text="补给站")
     expect(card).to_contain_text("两份粮食")
+    def reveal_tools():
+        toggle=page.get_by_role("button",name="工作台工具",exact=True)
+        if toggle.is_visible() and toggle.get_attribute("aria-expanded")=="false":
+            toggle.click()
+    reveal_tools()
     press("工作台主题")
     press("星轨剧场")
     press("应用主题")
@@ -82,6 +87,7 @@ def exercise(page, version, build, native):
     expect(card).to_contain_text("两份粮食", timeout=15000)
     expect(page.locator("html")).to_have_attribute("data-theme", "g")
     def retest():
+        reveal_tools()
         page.locator("header .quick").click()
         page.get_by_label("搜索命令或草稿").fill("/复测")
         page.locator(".cmd").filter(has_text="安排复测").first.click()

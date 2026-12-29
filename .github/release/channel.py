@@ -47,7 +47,9 @@ elif sys.argv[1]=='publish':
     require(set(files(prior))<=set(names),'unrecognized live assets')
     old=Path('backup')
     old.mkdir()
-    for a in prior['assets']:(old/a['name']).write_bytes(download(a))
+    gh('release','download',tag,'--dir',str(old))
+    for a in prior['assets']:
+        require(digest((old/a['name']).read_bytes())==a['digest'],'backup verification failed')
     out=Path('delivery')
     out.mkdir()
     for n in names:

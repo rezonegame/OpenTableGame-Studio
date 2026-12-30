@@ -68,8 +68,10 @@ def exercise(page, version, build, native):
     page.get_by_label("便签正文", exact=True).fill("每位玩家获得两份粮食。")
     page.keyboard.press("Control+Enter")
     page.locator(".floating").get_by_text("转为卡牌", exact=True).click()
+    if page.locator(".sideTabs").is_visible():
+        page.locator(".sideTabs button").last.click()
     page.locator("dialog.transfer[open]").get_by_label("成果名称").fill("补给站")
-    press("确认写入")
+    press("生成卡牌" if page.locator("dialog.transfer.deep").count() else "确认写入")
     card = page.locator(".playing").filter(has_text="补给站")
     expect(card).to_contain_text("两份粮食")
     def reveal_tools():

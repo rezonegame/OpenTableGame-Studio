@@ -1,6 +1,6 @@
 # OpenTableGame Studio
 
-**6.0.0**　自由构思、对照备选与试玩验证
+**6.1.0**　自由构思、对照备选与试玩验证
 
 在一张画板上写下想法，把便签变成卡牌，切到测试桌面试玩，再去制作空间排版打印。作品保存在本地，断网也能完成创作，无需注册或配置 AI。
 
@@ -19,7 +19,7 @@
 2. **测试**　按[两人玩三轮](docs/manual/README.md#两人玩三轮)抽牌、换人和计分。发现问题时可以切回创意空间，改完再继续。
 3. **制作**　按[制作与打印](docs/manual/README.md#制作与打印)核对数量和纸张，导出 PDF。
 
-[在线使用手册](docs/manual/README.md) · [下载离线手册](https://raw.githubusercontent.com/rezonegame/OpenTableGame-Studio/main/docs/manual/Studio-Manual-6.0.0.html) · [练习稿](docs/manual/winter.json)
+[在线使用手册](docs/manual/README.md) · [下载离线手册](https://raw.githubusercontent.com/rezonegame/OpenTableGame-Studio/main/docs/manual/Studio-Manual-6.1.0.html) · [练习稿](docs/manual/winter.json)
 
 两版共用作品格式。换设备或更换 HTML 文件前，请在「备份与恢复」导出整库备份。你的原创作品归你所有，使用第三方素材时请核对相应许可。
 

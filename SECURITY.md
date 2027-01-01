@@ -2,7 +2,7 @@
 
 ## 当前版本
 
-6.0.0 build 97 提供跨平台发行清单及独立签名。Windows 程序暂未使用系统发布者签名。请从[官方发布页](https://github.com/rezonegame/OpenTableGame-Studio/releases/tag/studio-stable)获取文件。
+6.1.0 build 98 提供跨平台发行清单及独立签名。Windows 程序暂未使用系统发布者签名。请从[官方发布页](https://github.com/rezonegame/OpenTableGame-Studio/releases/tag/studio-stable)获取文件。
 
 ## 后续发行
 

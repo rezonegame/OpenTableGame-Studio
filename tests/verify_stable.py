@@ -67,7 +67,10 @@ def exercise(page, version, build, native):
     page.get_by_label("便签标题", exact=True).fill("雪原补给")
     page.get_by_label("便签正文", exact=True).fill("每位玩家获得两份粮食。")
     page.keyboard.press("Control+Enter")
-    page.locator(".floating").get_by_text("转为卡牌", exact=True).click()
+    if page.locator(".objectTools").count():
+        page.locator(".objectTools").get_by_text("展开",exact=True).click()
+    else:
+        page.locator(".floating").get_by_text("转为卡牌", exact=True).click()
     if page.locator(".sideTabs").is_visible():
         page.locator(".sideTabs button").last.click()
     page.locator("dialog.transfer[open]").get_by_label("成果名称").fill("补给站")

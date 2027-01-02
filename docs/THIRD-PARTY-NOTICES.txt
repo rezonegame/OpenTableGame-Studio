@@ -1,4 +1,4 @@
-OpenTableGame Studio 6.1.1 — Third-party notices
+OpenTableGame Studio 6.1.2 — Third-party notices
 Conservative dependency list. Source links identify the versions reviewed.
 MPL-2.0 source archives are listed with the corresponding packages.
 
